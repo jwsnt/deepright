@@ -62,15 +62,15 @@ public class AnthropicStream extends ProviderStream<AnthropicRequest> {
         if (StringUtils.equalsIgnoreCase(type, "content_block_delta")) {
             Map<String, Object> delta = MapUtils.getMap(body, "delta");
             String delta_type = MapUtils.getString(delta, "type");
-            if (StringUtils.equalsIgnoreCase(delta_type, "thinking_delta")) {
-                // 用于子类覆盖
-                this.addReason(delta, false);
-            } else if (StringUtils.equalsIgnoreCase(delta_type, "input_json_delta")) {
+            if (StringUtils.equalsIgnoreCase(delta_type, "input_json_delta")) {
                 // Fun Call Input
                 this.addFunRequest(body, delta);
             } else if (StringUtils.equalsIgnoreCase(delta_type, "text_delta")) {
                 // Markdown格式中，content可能为有意义的空字符
                 this.addContent(MapUtils.getString(delta, "text", ""), false);
+            } else if (StringUtils.equalsIgnoreCase(delta_type, "thinking_delta")) {
+                // 用于子类覆盖（需要在Content之后）
+                this.addReason(delta, false);
             }
             this.notify(this.seqid++, false);
         } else if (StringUtils.equalsIgnoreCase(type, "content_block_start")) {
@@ -104,10 +104,7 @@ public class AnthropicStream extends ProviderStream<AnthropicRequest> {
         Assert.notEmpty(content, "Content can not be empty");
         for (Map<String, Object> each : content) {
             String type = MapUtils.getString(each, "type");
-            if (StringUtils.equalsIgnoreCase(type, "thinking")) {
-                String thinking = MapUtils.getString(each, "thinking");
-                Assert.hasText(thinking, "Thinking can not be empty");
-            } else if (StringUtils.equalsIgnoreCase(type, "text")) {
+            if (StringUtils.equalsIgnoreCase(type, "text")) {
                 // Markdown格式中，content可能为有意义的空字符
                 this.addContent(MapUtils.getString(each, "text", ""), true);
             } else if (StringUtils.equalsIgnoreCase(type, "tool_use")) {

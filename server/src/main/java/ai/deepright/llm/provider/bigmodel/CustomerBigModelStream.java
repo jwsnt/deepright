@@ -11,6 +11,9 @@ import java.util.Map;
 
 public class CustomerBigModelStream extends CustomerOpenAiStreamFunCall {
 
+    // 是否推送推理过程
+    protected Boolean notifyReason = false;
+
     public CustomerBigModelStream(ProviderStreamConfig<OpenAiRequest> providerRequestConfig) throws Exception {
         super(providerRequestConfig);
     }
@@ -19,8 +22,10 @@ public class CustomerBigModelStream extends CustomerOpenAiStreamFunCall {
     // 子类覆盖
     protected void addReason(Map<String, Object> message, Boolean finished) throws Exception {
         super.addReason(message, finished);
-        if (finished) {
+        // 尚未推送且已经开始读取模型正文
+        if (!this.notifyReason && !this.request.getPrintReason() && !StringUtils.isEmpty(MapUtils.getString(message, "content"))) {
             RequestThinkingUtils.notifyMessage(this.notifierService, this.request.getMessage(), this.reasoning);
+            this.notifyReason = true;
         }
     }
 }

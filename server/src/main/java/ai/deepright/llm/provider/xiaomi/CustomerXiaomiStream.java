@@ -7,10 +7,15 @@ import ai.open.right.workflow.flow.llm.provider.ProviderFunCallResponse;
 import ai.open.right.workflow.flow.llm.provider.ProviderStreamConfig;
 import ai.open.right.workflow.flow.llm.provider.openai.OpenAiRequest;
 import ai.open.right.workflow.flow.llm.provider.xiaomi.XiaomiStream;
+import org.apache.commons.collections.MapUtils;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.Map;
 
 public class CustomerXiaomiStream extends XiaomiStream {
+
+    // 是否推送推理过程
+    protected Boolean notifyReason = false;
 
     public CustomerXiaomiStream(ProviderStreamConfig<OpenAiRequest> providerRequestConfig) throws Exception {
         super(providerRequestConfig);
@@ -25,8 +30,10 @@ public class CustomerXiaomiStream extends XiaomiStream {
     // 子类覆盖
     protected void addReason(Map<String, Object> message, Boolean finished) throws Exception {
         super.addReason(message, finished);
-        if (finished) {
+        // 尚未推送且已经开始读取模型正文
+        if (!this.notifyReason && !this.request.getPrintReason() && !StringUtils.isEmpty(MapUtils.getString(message, "content"))) {
             RequestThinkingUtils.notifyMessage(this.notifierService, this.request.getMessage(), this.reasoning);
+            this.notifyReason = true;
         }
     }
 }
