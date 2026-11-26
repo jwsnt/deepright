@@ -169,4 +169,15 @@ public class OpenAiRequestServiceTest {
 
         Assert.assertNull(request.getExtraBody());
     }
+
+    @Test
+    public void testExtraDoesNotEnableParallelToolWhenUnset() throws Exception {
+        OpenAiRequestService service = new OpenAiRequestService();
+        OpenAiRequest request = new OpenAiRequest();
+        request.setFunCalls(List.of(new LLMFunCall()));
+
+        service.extra(request, new LLMConfig(), ObjectBuilder.buildLLMQuery());
+
+        Assert.assertNull(request.getExtraBody());
+    }
 }

@@ -97,6 +97,24 @@ public class OpenAiRouterTest {
     }
 
     @Test
+    public void testOpenAiMessageWithAssistantFirstHistoryPrependsEmptyUser() throws Exception {
+        OpenAiRequest req = new OpenAiRequest();
+        Message msg = new MessageDelegate(ObjectBuilder.buildLLMQuery());
+        msg.setQuery("current");
+        History h = new History();
+        h.setFunction(History.FUN_CHAT);
+        h.setRole(History.ROLE_ASSISTANT);
+        h.setContent("previous answer");
+        msg.addHistory(h);
+        req.setMessage(msg);
+
+        OpenAiRouter.OpenAiMessage message = new OpenAiRouter.OpenAiMessage(req);
+
+        Assert.assertEquals(OpenAiRouter.OpenAiContent.ROLE_USER, message.getMessages().getFirst().getRole());
+        Assert.assertEquals("", message.getMessages().getFirst().getContent());
+    }
+
+    @Test
     public void testOpenAiTool_propertiesNull_skipsParameters() throws Exception {
         LLMFunCall funCall = new LLMFunCall();
         funCall.setName("fn");
@@ -133,5 +151,37 @@ public class OpenAiRouterTest {
         Assert.assertNotNull(parameters);
         Assert.assertEquals("object", parameters.get("type"));
         Assert.assertEquals(props, parameters.get("properties"));
+    }
+
+    @Test
+    public void testOpenAiTool_customTypeIsPreserved() throws Exception {
+        LLMFunCall funCall = new LLMFunCall();
+        funCall.setName("web_search");
+        funCall.setType("deepseek_web_search");
+
+        OpenAiRouter.OpenAiTool tool = new OpenAiRouter.OpenAiTool(funCall);
+
+        Assert.assertEquals("deepseek_web_search", tool.getType());
+        Assert.assertEquals("web_search", tool.getFunction().get("name"));
+    }
+
+    @Test
+    public void testOpenAiTool_withoutNameLeavesFunctionNull() throws Exception {
+        OpenAiRouter.OpenAiTool tool = new OpenAiRouter.OpenAiTool(new LLMFunCall());
+
+        Assert.assertNull(tool.getFunction());
+        Assert.assertEquals("function", tool.getType());
+    }
+
+    @Test
+    public void testOpenAiMessagePreservesExtraBody() throws Exception {
+        OpenAiRequest request = new OpenAiRequest();
+        request.setMessage(new MessageDelegate(ObjectBuilder.buildLLMQuery()));
+        Map<String, Object> extraBody = ImmutableMap.of("reasoning_effort", "high");
+        request.setExtraBody(extraBody);
+
+        OpenAiRouter.OpenAiMessage message = new OpenAiRouter.OpenAiMessage(request);
+
+        Assert.assertEquals(extraBody, message.getExtraBody());
     }
 }

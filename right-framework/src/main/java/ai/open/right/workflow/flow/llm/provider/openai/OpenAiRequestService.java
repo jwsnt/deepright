@@ -34,8 +34,6 @@ public class OpenAiRequestService extends ProviderRequestService<OpenAiRequest> 
 
     public static final String KEY_PARALLEL_TOOL = "parallel_tool_calls";
 
-    public static final String KEY_REASONING = "reasoning";
-
     public static final String KEY_TEMPERATURE = "temperature";
 
     public static final String KEY_MAX_TOKENS = "max_tokens";

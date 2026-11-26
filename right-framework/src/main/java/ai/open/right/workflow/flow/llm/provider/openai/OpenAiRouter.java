@@ -133,8 +133,6 @@ public class OpenAiRouter extends ProviderRouter<OpenAiRequest> {
             this.messages = new ArrayList<OpenAiContent>();
             // 仅在存在FunCall时读取配置
             this.parallelToolCalls = !CollectionUtils.isEmpty(openAiRequest.getFunCalls()) ? MapUtils.getBoolean(openAiRequest.getExtraBody(), OpenAiRequestService.KEY_PARALLEL_TOOL) : null;
-            this.reasoning = MapUtils.getMap(openAiRequest.getExtraBody(), OpenAiRequestService.KEY_REASONING);
-            this.thinking = MapUtils.getMap(openAiRequest.getExtraBody(), ProviderRequestService.KEY_THINKING);
             this.frequencyPenalty = openAiRequest.getFrequencyPenalty();
             this.presencePenalty = openAiRequest.getPresencePenalty();
             this.reasoningEffort = openAiRequest.getReasoningEffort();
@@ -145,6 +143,7 @@ public class OpenAiRouter extends ProviderRouter<OpenAiRequest> {
             this.model = openAiRequest.getModel();
             this.topP = openAiRequest.getTopP();
             this.tools = null;
+            this.buildExtraBody(openAiRequest);
             ///////////////////////////
             // History -> FunCall -> System Prompt -> Mime/Query
             //////////////////////////
@@ -197,6 +196,14 @@ public class OpenAiRouter extends ProviderRouter<OpenAiRequest> {
                     this.funCallResponses.put(funCallId, funCallResponse);
                     this.messages.add(new OpenAiContent(funCallRequest));
                 }
+            }
+        }
+
+        protected void buildExtraBody(OpenAiRequest openAiRequest) throws Exception {
+            if (!MapUtils.isEmpty(openAiRequest.getExtraBody())) {
+                this.extraBody = openAiRequest.getExtraBody();
+                this.reasoning = Map.class.cast(this.extraBody.remove(ProviderRequestService.KEY_REASONING));
+                this.thinking = Map.class.cast(this.extraBody.remove(ProviderRequestService.KEY_THINKING));
             }
         }
 

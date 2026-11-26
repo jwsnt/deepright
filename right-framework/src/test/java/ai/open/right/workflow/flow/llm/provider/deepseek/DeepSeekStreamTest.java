@@ -35,6 +35,43 @@ import ai.open.right.workflow.flow.llm.provider.ProviderStreamConfig;
 public class DeepSeekStreamTest {
 
     @Test
+    public void testAddReasonWithCitationsInitializesAndAppendsReasoning() throws Exception {
+        OpenAiRequest request = newStreamTestOpenAiRequestWorkflow();
+        DeepSeekStream stream = new DeepSeekStream(ProviderStreamConfig.<OpenAiRequest>builder()
+                .mediaInlineService(ObjectBuilder.buildMediaInlineService())
+                .notifierService(ObjectBuilder.buildNotifierManagerWithimplement())
+                .providerReason(ObjectBuilder.getProviderReason())
+                .historyStore(ObjectBuilder.buildMockHistoryWithNothing())
+                .namesService(ObjectBuilder.buildNamesService())
+                .request(request)
+                .build());
+
+        stream.addReason(Collections.singletonMap("annotations", List.of(
+                Collections.singletonMap("url_citation", ImmutableMap.of("title", "Title", "url", "https://example.test")))), false);
+        stream.addReason(Collections.singletonMap("annotations", List.of(
+                Collections.singletonMap("url_citation", ImmutableMap.of("title", "Title 2", "url", "https://example.test/2")))), false);
+
+        Assert.assertEquals("[{\"title\":\"Title\",\"citation\":\"https://example.test\"}][{\"title\":\"Title 2\",\"citation\":\"https://example.test/2\"}]", stream.getReasoning().toString());
+    }
+
+    @Test
+    public void testAddReasonWithoutCitationsDoesNotInitializeReasoning() throws Exception {
+        OpenAiRequest request = newStreamTestOpenAiRequestWorkflow();
+        DeepSeekStream stream = new DeepSeekStream(ProviderStreamConfig.<OpenAiRequest>builder()
+                .mediaInlineService(ObjectBuilder.buildMediaInlineService())
+                .notifierService(ObjectBuilder.buildNotifierManagerWithimplement())
+                .providerReason(ObjectBuilder.getProviderReason())
+                .historyStore(ObjectBuilder.buildMockHistoryWithNothing())
+                .namesService(ObjectBuilder.buildNamesService())
+                .request(request)
+                .build());
+
+        stream.addReason(Collections.emptyMap(), false);
+
+        Assert.assertNull(stream.getReasoning());
+    }
+
+    @Test
     public void testOnceWithFinished() throws Exception {
         NotifierServiceImpl r = ObjectBuilder.buildNotifierManagerWithimplement();
         SignalStream s = EasyMock.createMock(SignalStream.class);

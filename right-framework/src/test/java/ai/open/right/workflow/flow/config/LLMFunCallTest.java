@@ -73,6 +73,7 @@ public class LLMFunCallTest {
         llmFunCall1.setName("_name");
         llmFunCall1.setDescription("_desc");
         llmFunCall1.setRefer(false);
+        llmFunCall1.setType("deepseek_web_search");
         llmFunCall1.setRequired(List.of("C"));
         llmFunCall1.setBlackList(List.of("D"));
         llmFunCall1.setWhiteList(List.of("E"));
@@ -87,8 +88,19 @@ public class LLMFunCallTest {
         Assert.assertEquals("_desc", llmFunCall2.getDescription());
         Assert.assertEquals("B", llmFunCall2.getProperties().get("A"));
         Assert.assertEquals(false, llmFunCall2.getRefer());
+        Assert.assertEquals("deepseek_web_search", llmFunCall2.getType());
         Assert.assertEquals("C", llmFunCall2.getRequired().getFirst());
         Assert.assertEquals("D", llmFunCall2.getBlackList().getFirst());
+    }
+
+    @Test
+    public void testType() {
+        LLMFunCall funCall = new LLMFunCall();
+        Assert.assertEquals("function", funCall.getType());
+        Assert.assertTrue(funCall.isType("FUNCTION"));
+        Assert.assertFalse(funCall.isType("deepseek_web_search"));
+        funCall.setType("deepseek_web_search");
+        Assert.assertTrue(funCall.isType("DEEPSEEK_WEB_SEARCH"));
     }
 
     @Test

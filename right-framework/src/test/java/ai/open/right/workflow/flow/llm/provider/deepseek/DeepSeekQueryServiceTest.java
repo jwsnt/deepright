@@ -50,6 +50,7 @@ public class DeepSeekQueryServiceTest {
         service.setMediaInlineService(new MediaInlineServiceImpl());
         service.setNamesService(new NamesServiceImpl());
         OpenAiStream stream = service.stream(signal, request);
+        Assert.assertEquals(DeepSeekStream.class, stream.getClass());
         Assert.assertEquals(stream.getHistoryStore(), history);
         Assert.assertEquals(stream.getRequest(), request);
         Assert.assertEquals(stream.getNotifierService(), notifier);

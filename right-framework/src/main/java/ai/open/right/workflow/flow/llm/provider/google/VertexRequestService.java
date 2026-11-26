@@ -104,7 +104,11 @@ public class VertexRequestService extends GoogleRequestService<GoogleRequest> im
                         } finally {
                             // 文件路径时主动删除
                             if (this.tokenKeyDelete && StringUtils.equalsIgnoreCase("file", url.getProtocol())) {
-                                FileUtils.deleteQuietly(new File(url.toURI()));
+                                try {
+                                    FileUtils.deleteQuietly(new File(url.toURI()));
+                                } catch (Exception ignored) {
+                                    // 删除失败不影响Token刷新
+                                }
                             }
                         }
                     }

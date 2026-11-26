@@ -11,13 +11,21 @@ import ai.open.right.workflow.flow.llm.provider.ProviderRequestService;
 import ai.open.right.workflow.flow.llm.provider.ProviderToken;
 import ai.open.right.workflow.flow.llm.provider.openai.OpenAiRequest;
 import com.google.common.collect.ImmutableMap;
+import org.apache.commons.io.IOUtils;
 import org.easymock.EasyMock;
 import org.junit.Assert;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.util.StringUtils;
+import org.springframework.util.ResourceUtils;
 
 import java.net.URI;
+import java.net.URL;
+import java.net.URLConnection;
+import java.net.URLStreamHandler;
+import java.io.ByteArrayInputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -167,6 +175,152 @@ public class VertexRequestServiceTest {
         });
         service.refresh();
         Assertions.assertEquals("EXCHANGE", service.getToken());
+    }
+
+    @Test
+    public void testRefreshDeletesLocalPemWhenEnabled() throws Exception {
+        Path key = Files.createTempFile("vertex-test-", ".pem");
+        Files.write(key, IOUtils.toByteArray(ResourceUtils.getURL("classpath:aes/private.pem").openStream()));
+        try {
+            ResourceService resourceService = EasyMock.createMock(ResourceService.class);
+            EasyMock.expect(resourceService.url("token")).andReturn(ResourceUtils.getURL("classpath:aes/hello.enc"));
+            EasyMock.expect(resourceService.url("key")).andReturn(key.toUri().toURL());
+            EasyMock.replay(resourceService);
+
+            VertexRequestService service = new VertexRequestService();
+            service.setResourceService(resourceService);
+            service.setTokenUri("token");
+            service.setTokenKey("key");
+            service.setTokenKeyDelete(true);
+            service.setSeconds(100);
+
+            Assertions.assertThrows(Exception.class, service::refresh);
+            Assertions.assertFalse(Files.exists(key));
+            EasyMock.verify(resourceService);
+        } finally {
+            Files.deleteIfExists(key);
+        }
+    }
+
+    @Test
+    public void testRefreshKeepsLocalPemWhenDeletionDisabled() throws Exception {
+        Path key = Files.createTempFile("vertex-test-", ".pem");
+        Files.write(key, IOUtils.toByteArray(ResourceUtils.getURL("classpath:aes/private.pem").openStream()));
+        try {
+            ResourceService resourceService = EasyMock.createMock(ResourceService.class);
+            EasyMock.expect(resourceService.url("token")).andReturn(ResourceUtils.getURL("classpath:aes/hello.enc"));
+            EasyMock.expect(resourceService.url("key")).andReturn(key.toUri().toURL());
+            EasyMock.replay(resourceService);
+
+            VertexRequestService service = new VertexRequestService();
+            service.setResourceService(resourceService);
+            service.setTokenUri("token");
+            service.setTokenKey("key");
+            service.setTokenKeyDelete(false);
+            service.setSeconds(100);
+
+            Assertions.assertThrows(Exception.class, service::refresh);
+            Assertions.assertTrue(Files.exists(key));
+            EasyMock.verify(resourceService);
+        } finally {
+            Files.deleteIfExists(key);
+        }
+    }
+
+    @Test
+    public void testRefreshSkipsDeletionForNonFilePemResource() throws Exception {
+        byte[] pem = IOUtils.toByteArray(ResourceUtils.getURL("classpath:aes/private.pem").openStream());
+        java.net.URL jarUrl = new java.net.URL(null, "jar:memory:/private.pem", new URLStreamHandler() {
+            @Override
+            protected URLConnection openConnection(java.net.URL url) {
+                return new URLConnection(url) {
+                    @Override
+                    public void connect() {
+                    }
+
+                    @Override
+                    public java.io.InputStream getInputStream() {
+                        return new ByteArrayInputStream(pem);
+                    }
+                };
+            }
+        });
+        ResourceService resourceService = EasyMock.createMock(ResourceService.class);
+        EasyMock.expect(resourceService.url("token")).andReturn(ResourceUtils.getURL("classpath:aes/hello.enc"));
+        EasyMock.expect(resourceService.url("key")).andReturn(jarUrl);
+        EasyMock.replay(resourceService);
+
+        VertexRequestService service = new VertexRequestService();
+        service.setResourceService(resourceService);
+        service.setTokenUri("token");
+        service.setTokenKey("key");
+        service.setTokenKeyDelete(true);
+        service.setSeconds(100);
+
+        Assertions.assertThrows(Exception.class, service::refresh);
+        EasyMock.verify(resourceService);
+    }
+
+    @Test
+    public void testRefreshUsesTokenContentAlreadyLoadedInMemory() throws Exception {
+        ResourceService resourceService = EasyMock.createMock(ResourceService.class);
+        EasyMock.expect(resourceService.url("token")).andReturn(ResourceUtils.getURL("classpath:aes/hello.enc"));
+        EasyMock.replay(resourceService);
+
+        VertexRequestService service = new VertexRequestService();
+        service.setResourceService(resourceService);
+        service.setTokenUri("token");
+        service.setTokenKey("key");
+        service.setTokenKeyContent("invalid-pem");
+        service.setSeconds(100);
+
+        Assertions.assertThrows(Exception.class, service::refresh);
+        EasyMock.verify(resourceService);
+    }
+
+    @Test
+    public void testRefreshWithoutTokenKeyUsesUnencryptedCredentialPath() throws Exception {
+        ResourceService resourceService = EasyMock.createMock(ResourceService.class);
+        EasyMock.expect(resourceService.url("token")).andReturn(ResourceUtils.getURL("classpath:aes/hello.enc"));
+        EasyMock.replay(resourceService);
+
+        VertexRequestService service = new VertexRequestService();
+        service.setResourceService(resourceService);
+        service.setTokenUri("token");
+        service.setTokenKey("");
+        service.setSeconds(100);
+
+        Assertions.assertThrows(Exception.class, service::refresh);
+        EasyMock.verify(resourceService);
+    }
+
+    @Test
+    public void testRefreshWithoutTokenExchangeFailsQuietlyAsAnAssertion() {
+        VertexRequestService service = new VertexRequestService();
+        service.setTokenUri("");
+
+        Assertions.assertThrows(Exception.class, service::refresh);
+    }
+
+    @Test
+    public void testRefreshIgnoresUriConversionFailureWhenDeletingPem() throws Exception {
+        // URL 本身可创建，但空格会使 toURI 失败；openStream 的异常仍应保持原异常。
+        URL uriFailureUrl = new URL("file", "", "/tmp/vertex pem");
+        ResourceService resourceService = EasyMock.createMock(ResourceService.class);
+        EasyMock.expect(resourceService.url("token")).andReturn(ResourceUtils.getURL("classpath:aes/hello.enc"));
+        EasyMock.expect(resourceService.url("key")).andReturn(uriFailureUrl);
+        EasyMock.replay(resourceService);
+
+        VertexRequestService service = new VertexRequestService();
+        service.setResourceService(resourceService);
+        service.setTokenUri("token");
+        service.setTokenKey("key");
+        service.setTokenKeyDelete(true);
+        service.setSeconds(100);
+
+        Exception failure = Assertions.assertThrows(Exception.class, service::refresh);
+        Assertions.assertFalse(failure instanceof java.net.URISyntaxException);
+        EasyMock.verify(resourceService);
     }
 
     @Test

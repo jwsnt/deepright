@@ -15,6 +15,7 @@ import org.junit.Assert;
 import org.junit.Test;
 
 import java.util.Collections;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -151,5 +152,44 @@ public class DeepSeekRequestServiceTest {
         DeepSeekRequestService service = new DeepSeekRequestService();
         service.setModel("deepseek-chat");
         Assert.assertEquals("deepseek-chat", service.getModel(ObjectBuilder.buildWorkflowTask()));
+    }
+
+    @Test
+    public void testToolsWithWebSearchAddsDeepSeekTools() throws Exception {
+        DeepSeekRequestService service = new DeepSeekRequestService();
+        OpenAiRequest request = new OpenAiRequest();
+        request.setMetadata(Collections.singletonMap("__tools", List.of("other", "web_search")));
+
+        MethodUtils.invokeMethod(service, true, "tools", request, new LLMConfig(), ObjectBuilder.buildLLMQuery());
+
+        Assert.assertEquals(2, request.getFunCalls().size());
+        Assert.assertEquals("deepseek_web_search", request.getFunCalls().get(0).getType());
+        Assert.assertEquals("deepseek_read_url", request.getFunCalls().get(1).getType());
+    }
+
+    @Test
+    public void testToolsWithoutWebSearchDoesNotAddTools() throws Exception {
+        DeepSeekRequestService service = new DeepSeekRequestService();
+        OpenAiRequest request = new OpenAiRequest();
+        request.setMetadata(Collections.singletonMap("__tools", List.of("other")));
+
+        MethodUtils.invokeMethod(service, true, "tools", request, new LLMConfig(), ObjectBuilder.buildLLMQuery());
+
+        Assert.assertNull(request.getFunCalls());
+    }
+
+    @Test
+    public void testToolsWithMissingOrNonListValueDoesNotAddTools() throws Exception {
+        DeepSeekRequestService service = new DeepSeekRequestService();
+        for (Object value : Arrays.asList(null, "web_search")) {
+            OpenAiRequest request = new OpenAiRequest();
+            if (value != null) {
+                request.setMetadata(Collections.singletonMap("__tools", value));
+            }
+
+            MethodUtils.invokeMethod(service, true, "tools", request, new LLMConfig(), ObjectBuilder.buildLLMQuery());
+
+            Assert.assertNull(request.getFunCalls());
+        }
     }
 }

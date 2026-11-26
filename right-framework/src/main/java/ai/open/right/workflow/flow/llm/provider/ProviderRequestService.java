@@ -47,6 +47,8 @@ abstract public class ProviderRequestService<T extends ProviderRequest> {
 
     public static final String KEY_EXTRA_BODY = "extra_body";
 
+    public static final String KEY_REASONING = "reasoning";
+
     public static final String KEY_THINKING = "thinking";
 
     public static final String KEY_MIMETYPE = "mimeType";

@@ -89,6 +89,25 @@ public class AnthropicRouterTest {
     }
 
     @Test
+    public void testAnthropicMessageWithAssistantFirstHistoryPrependsEmptyUser() throws Exception {
+        AnthropicRequest request = new AnthropicRequest();
+        Message message = new MessageDelegate(ObjectBuilder.buildLLMQuery());
+        message.setQuery("current");
+        History history = new History();
+        history.setFunction(History.FUN_CHAT);
+        history.setRole(History.ROLE_ASSISTANT);
+        history.setContent("previous answer");
+        history.setCreated(1L);
+        message.addHistory(history);
+        request.setMessage(message);
+
+        AnthropicRouter.AnthropicMessage anthropicMessage = new AnthropicRouter.AnthropicMessage(request);
+
+        Assertions.assertEquals("user", anthropicMessage.getMessages().getFirst().getRole());
+        Assertions.assertEquals("", anthropicMessage.getMessages().getFirst().getContent());
+    }
+
+    @Test
     public void testUrl() throws Exception {
         AnthropicRequest request = mockAnthropicRequest();
         EasyMock.expect(request.getMessage()).andReturn(new MessageDelegate(ObjectBuilder.buildLLMQuery())).anyTimes();
