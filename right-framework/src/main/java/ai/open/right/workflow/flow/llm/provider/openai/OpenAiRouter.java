@@ -86,6 +86,9 @@ public class OpenAiRouter extends ProviderRouter<OpenAiRequest> {
         @JsonProperty("response_format")
         protected Map<String, Object> responseFormat;
 
+        @JsonProperty("extra_body")
+        protected Map<String, Object> extraBody;
+
         @JsonProperty("reasoning")
         protected Map<String, Object> reasoning;
 
@@ -147,9 +150,15 @@ public class OpenAiRouter extends ProviderRouter<OpenAiRequest> {
             //////////////////////////
             // History
             this.buildFunCallRequest(openAiRequest);
-            this.buildHistories(openAiRequest.getMessage().getHistories());
+            if (openAiRequest.getMessage().hasHistory()) {
+                this.buildHistories(openAiRequest.getMessage().getHistories());
+            }
             this.buildUserQuery(openAiRequest);
             this.messages.sort(Comparator.comparing(OpenAiContent::getCreated, Comparator.nullsFirst(Long::compareTo)));
+            if (openAiRequest.getMessage().hasHistory()) {
+                // An assistant message must follow a user message (DeepSeek)
+                this.appendQuery(openAiRequest);
+            }
             this.buildFunCallResponse(openAiRequest);
             if (openAiRequest.hasFunCall()) {
                 this.tools = new ArrayList<OpenAiTool>();
@@ -254,6 +263,20 @@ public class OpenAiRouter extends ProviderRouter<OpenAiRequest> {
                 }
             }
         }
+
+        protected void appendQuery(OpenAiRequest openAiRequest) throws Exception {
+            // 如果最早的历史消息（多轮消息）角色不是User，则填充角色=User的空白Query
+            if (!StringUtils.equalsIgnoreCase("user", this.messages.getFirst().getRole())) {
+                Long firstTimeline = History.buildFirstTimeline(openAiRequest.getMessage().getHistories());
+                Long created = openAiRequest.getMessage().getCreated();
+                if (firstTimeline != null) {
+                    created = Math.min(created, firstTimeline);
+                }
+                created = Long.MIN_VALUE == created ? created : created - 1;
+                // Empty Query
+                this.messages.addFirst(new OpenAiContent(OpenAiContent.ROLE_USER, "", created));
+            }
+        }
     }
 
     @Getter
@@ -355,15 +378,20 @@ public class OpenAiRouter extends ProviderRouter<OpenAiRequest> {
     @Getter
     public static class OpenAiTool {
 
-        protected final Map<String, Object> function = new HashMap<String, Object>();
+        protected Map<String, Object> function;
 
-        protected final String type = "function";
+        protected String type = "function";
 
         public OpenAiTool(ProviderFunCall providerFunCall) throws Exception {
-            this.function.put("description", providerFunCall.getDescription());
-            this.function.put("name", providerFunCall.getName());
-            if (!MapUtils.isEmpty(providerFunCall.getProperties())) {
-                this.function.put("parameters", ImmutableMap.of("properties", providerFunCall.getProperties(), "type", "object"));
+            String name = providerFunCall.getName();
+            this.type = providerFunCall.getType();
+            if (!StringUtils.isEmpty(name)) {
+                this.function = new HashMap<String, Object>();
+                this.function.put("description", providerFunCall.getDescription());
+                this.function.put("name", name);
+                if (!MapUtils.isEmpty(providerFunCall.getProperties())) {
+                    this.function.put("parameters", ImmutableMap.of("properties", providerFunCall.getProperties(), "type", "object"));
+                }
             }
         }
     }

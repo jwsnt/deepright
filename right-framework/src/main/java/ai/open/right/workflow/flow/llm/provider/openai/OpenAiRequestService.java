@@ -42,6 +42,8 @@ public class OpenAiRequestService extends ProviderRequestService<OpenAiRequest> 
 
     public static final String KEY_TOP_P = "top_p";
 
+    public static final String TOOL_WEB_SEARCH = "web_search";
+
     public static final String NAME = "OpenAiRequestService";
 
     protected String reasoningEffort;
@@ -151,7 +153,7 @@ public class OpenAiRequestService extends ProviderRequestService<OpenAiRequest> 
 
     protected void extra(OpenAiRequest request, LLMConfig llmConfig, LLMQuery llmQuery) throws Exception {
         // ParallelTool在无工具时禁止开启
-        if (this.parallelTool && !CollectionUtils.isEmpty(request.getFunCalls())) {
+        if (this.parallelTool != null && this.parallelTool && !CollectionUtils.isEmpty(request.getFunCalls())) {
             request.setExtra(OpenAiRequestService.KEY_PARALLEL_TOOL, true);
         }
     }

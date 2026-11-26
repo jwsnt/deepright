@@ -75,9 +75,9 @@ public class GeminiRequestService extends GoogleRequestService<GoogleRequest> im
         // Gemini Policy
         protected String policy;
 
-        @Value("${gemini.model:gemini-3.6-flash")
+        @Value("${gemini.model:gemini-4-neon}")
         // Gemini模型，同步GeminiRouter
-        protected String model = "gemini-3.6-flash";
+        protected String model = "gemini-4-neon";
 
         @Value("${gemini.token:}")
         // Gemini Token

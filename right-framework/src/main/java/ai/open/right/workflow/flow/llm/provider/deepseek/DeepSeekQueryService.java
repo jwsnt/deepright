@@ -30,7 +30,7 @@ public class DeepSeekQueryService extends OpenAiQueryService {
 
     @Override
     public OpenAiStream stream(SignalStream signalStream, OpenAiRequest request) throws Exception {
-        return new OpenAiStreamFunCall(ProviderStreamConfig.<OpenAiRequest>builder()
+        return new DeepSeekStream(ProviderStreamConfig.<OpenAiRequest>builder()
                 .providerStorePolicy(this.providerStorePolicy)
                 .trackFunCallService(this.trackFunCallService)
                 .mediaInlineService(this.mediaInlineService)

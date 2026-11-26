@@ -1,7 +1,5 @@
 package ai.deepright.llm.optimize;
 
-import static org.springframework.util.ObjectUtils.isEmpty;
-
 import ai.deepright.feature.FeatureFlag;
 import ai.deepright.llm.provider.RequestProviderUtils;
 import ai.deepright.memory.MemoryService;
@@ -44,31 +42,33 @@ public class RequestFunCall {
             Iterator<ProviderFunCall> funCallData = providerRequest.getFunCalls().iterator();
             while (funCallData.hasNext()) {
                 ProviderFunCall funCall = funCallData.next();
-                String funCallName = SplitUtils.join(this.namesService.decode(funCall.getName()));
-                if (!this.isProviderSupport(providerRequest, llmConfig, llmQuery, funCallName)) {
-                    funCallData.remove();
-                    if (log.isInfoEnabled()) {
-                        log.info("The fun call {} has been removed by `isProviderSupport`", funCallName);
-                    }
-                } else if (!this.isMemorySupport(providerRequest, llmConfig, llmQuery, funCallName)) {
-                    funCallData.remove();
-                    if (log.isDebugEnabled()) {
-                        log.debug("The fun call {} has been removed by `isMemorySupport`", funCallName);
-                    }
-                } else if (!this.isOpenTeamMode(providerRequest, llmConfig, llmQuery, funCallName)) {
-                    funCallData.remove();
-                    if (log.isDebugEnabled()) {
-                        log.debug("The fun call {} has been removed by `isOpenTeamMode`", funCallName);
-                    }
-                } else if (!this.shouldPlanCreate(providerRequest, llmConfig, llmQuery, funCallName)) {
-                    funCallData.remove();
-                    if (log.isInfoEnabled()) {
-                        log.info("The fun call {} has been removed by `shouldPlanCreate`", funCallName);
-                    }
-                } else if (!this.shouldPlanUpdate(providerRequest, llmConfig, llmQuery, funCallName)) {
-                    funCallData.remove();
-                    if (log.isInfoEnabled()) {
-                        log.info("The fun call {} has been removed by `shouldPlanUpdate`", funCallName);
+                if (funCall.isType(ProviderFunCall.FUNCTION)) {
+                    String funCallName = SplitUtils.join(this.namesService.decode(funCall.getName()));
+                    if (!this.isProviderSupport(providerRequest, llmConfig, llmQuery, funCallName)) {
+                        funCallData.remove();
+                        if (log.isInfoEnabled()) {
+                            log.info("The fun call {} has been removed by `isProviderSupport`", funCallName);
+                        }
+                    } else if (!this.isMemorySupport(providerRequest, llmConfig, llmQuery, funCallName)) {
+                        funCallData.remove();
+                        if (log.isDebugEnabled()) {
+                            log.debug("The fun call {} has been removed by `isMemorySupport`", funCallName);
+                        }
+                    } else if (!this.isOpenTeamMode(providerRequest, llmConfig, llmQuery, funCallName)) {
+                        funCallData.remove();
+                        if (log.isDebugEnabled()) {
+                            log.debug("The fun call {} has been removed by `isOpenTeamMode`", funCallName);
+                        }
+                    } else if (!this.shouldPlanCreate(providerRequest, llmConfig, llmQuery, funCallName)) {
+                        funCallData.remove();
+                        if (log.isInfoEnabled()) {
+                            log.info("The fun call {} has been removed by `shouldPlanCreate`", funCallName);
+                        }
+                    } else if (!this.shouldPlanUpdate(providerRequest, llmConfig, llmQuery, funCallName)) {
+                        funCallData.remove();
+                        if (log.isInfoEnabled()) {
+                            log.info("The fun call {} has been removed by `shouldPlanUpdate`", funCallName);
+                        }
                     }
                 }
             }

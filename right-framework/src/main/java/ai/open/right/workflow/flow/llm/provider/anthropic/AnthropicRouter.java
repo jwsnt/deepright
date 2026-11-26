@@ -126,12 +126,16 @@ public class AnthropicRouter extends ProviderRouter<AnthropicRequest> {
             ///////////////////////////
             // System Prompt(top-level) -> History/FunCall/MimeQuery(sorted by created)
             //////////////////////////
+            this.buildFunCallRequest(anthropicRequest);
             if (anthropicRequest.getMessage().hasHistory()) {
                 this.buildHistories(anthropicRequest.getMessage().getHistories());
             }
-            this.buildFunCallRequest(anthropicRequest);
             this.buildUserQuery(anthropicRequest);
             this.messages.sort(Comparator.comparing(AnthropicContent::getCreated, Comparator.nullsFirst(Long::compareTo)));
+            if (anthropicRequest.getMessage().hasHistory()) {
+                // An assistant message must follow a user message (DeepSeek)
+                this.appendQuery(anthropicRequest);
+            }
             this.buildFunCallResponse(anthropicRequest);
             if (anthropicRequest.hasFunCall()) {
                 this.tools = new ArrayList<AnthropicTool>();
@@ -255,6 +259,20 @@ public class AnthropicRouter extends ProviderRouter<AnthropicRequest> {
 
         protected void buildChat(History history) throws Exception {
             this.messages.add(new AnthropicContent(history));
+        }
+
+        protected void appendQuery(AnthropicRequest anthropicRequest) throws Exception {
+            // 如果最早的历史消息（多轮消息）角色不是User，则填充角色=User的空白Query
+            if (!StringUtils.equalsIgnoreCase("user", this.messages.getFirst().getRole())) {
+                Long firstTimeline = History.buildFirstTimeline(anthropicRequest.getMessage().getHistories());
+                Long created = anthropicRequest.getMessage().getCreated();
+                if (firstTimeline != null) {
+                    created = Math.min(created, firstTimeline);
+                }
+                created = Long.MIN_VALUE == created ? created : created - 1;
+                // Empty Query
+                this.messages.addFirst(new AnthropicContent(AnthropicContent.ROLE_USER, "", created));
+            }
         }
     }
 

@@ -169,9 +169,9 @@ public class VertexRequestService extends GoogleRequestService<GoogleRequest> im
         protected String policy;
 
         // https://cloud.google.com/vertex-ai/generative-ai/docs/learn/models?hl=zh-cn
-        @Value("${vertex.model:gemini-3.6-flash}")
+        @Value("${vertex.model:gemini-4-neon}")
         // Vertex模型，同步VertexRouter
-        protected String model;
+        protected String model = "gemini-4-neon";
 
         @Bean(name = VertexRequestService.NAME)
         @ConditionalOnMissingBean(name = VertexRequestService.NAME)

@@ -4,9 +4,7 @@ import ai.open.right.utils.CollectionsUtils;
 import ai.open.right.utils.SplitUtils;
 import ai.open.right.workflow.flow.config.AllowedConfig;
 import ai.open.right.workflow.flow.llm.provider.ProviderFunCall;
-import lombok.Getter;
-import lombok.Setter;
-import lombok.ToString;
+import lombok.*;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.util.CollectionUtils;
@@ -45,6 +43,8 @@ public class LLMFunCall extends AllowedConfig implements ProviderFunCall {
     // 当Refer=True表示当前Fun Call为MCP型，会从MCP配置加载
     protected Boolean refer;
 
+    protected String type = ProviderFunCall.FUNCTION;
+
     // 思考链（Workflow）型Fun Call的Name属性
     protected String name;
 
@@ -63,6 +63,7 @@ public class LLMFunCall extends AllowedConfig implements ProviderFunCall {
             this.suffix = StringUtils.defaultIfBlank(this.suffix, llmFunCall.suffix);
             this.name = StringUtils.defaultIfBlank(this.name, llmFunCall.name);
             this.refer = llmFunCall.refer;
+            this.type = llmFunCall.type;
         }
         return this;
     }
@@ -102,5 +103,10 @@ public class LLMFunCall extends AllowedConfig implements ProviderFunCall {
         String name = SplitUtils.join(workflow, biz);
         // 全匹配 或 者尾部匹配
         return StringUtils.equalsIgnoreCase(this.getName(), name) || StringUtils.endsWithIgnoreCase(name, this.getName());
+    }
+
+    @Override
+    public Boolean isType(String type) {
+        return StringUtils.equalsIgnoreCase(type, this.getType());
     }
 }

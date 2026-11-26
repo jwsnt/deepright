@@ -10,17 +10,22 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Slf4j
+@Getter
+@Setter
 public class CustomerDeepSeekQueryService extends DeepSeekQueryService {
+
+    protected Integer webSearch;
 
     @Override
     public OpenAiStream stream(SignalStream signalStream, OpenAiRequest request) throws Exception {
-        return new CustomerDeepseekStream(ProviderStreamConfig.<OpenAiRequest>builder()
+        return new CustomerDeepSeekStream(ProviderStreamConfig.<OpenAiRequest>builder()
                 .providerStorePolicy(this.providerStorePolicy)
                 .trackFunCallService(this.trackFunCallService)
                 .mediaInlineService(this.mediaInlineService)
@@ -31,7 +36,7 @@ public class CustomerDeepSeekQueryService extends DeepSeekQueryService {
                 .namesService(this.namesService)
                 .signalStream(signalStream)
                 .request(request)
-                .build().check());
+                .build().check(), this.webSearch);
     }
 
     @ConditionalOnProperty(name = "deepseek.enable", havingValue = "true", matchIfMissing = false)
@@ -39,6 +44,9 @@ public class CustomerDeepSeekQueryService extends DeepSeekQueryService {
     @Setter
     @Getter
     public static class CustomerInitConfig extends InitConfig {
+
+        @Value("${deepseek.url.websearch:5000}")
+        protected Integer webSearch;
 
         @Override
         @Bean(name = LLMQueryService.LLM_DEEPSEEK)

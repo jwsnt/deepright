@@ -29,7 +29,7 @@ import java.util.concurrent.ScheduledExecutorService;
 @Slf4j
 @Getter
 @Setter
-public class CustomerDeepseekRouter extends DeepSeekRouter {
+public class CustomerDeepSeekRouter extends DeepSeekRouter {
 
     protected ScheduledExecutorService scheduled;
 
@@ -89,7 +89,7 @@ public class CustomerDeepseekRouter extends DeepSeekRouter {
         @Bean(DeepSeekRouter.NAME)
         @ConditionalOnMissingBean(name = DeepSeekRouter.NAME)
         public DeepSeekRouter deepSeekRouter() {
-            CustomerDeepseekRouter deepSeekRouter = new CustomerDeepseekRouter();
+            CustomerDeepSeekRouter deepSeekRouter = new CustomerDeepSeekRouter();
             BeanUtils.copyProperties(this, deepSeekRouter);
             log.info("CustomerDeepseekModelRouter inited");
             return deepSeekRouter;

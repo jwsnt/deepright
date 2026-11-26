@@ -1,21 +1,32 @@
 package ai.deepright.llm.provider.deepseek;
 
+import ai.deepright.complex.ComplexityMode;
+import ai.deepright.complex.ComplexityUtils;
 import ai.deepright.llm.RetryUtils;
+import ai.deepright.llm.notifier.MultiSourceNotifier;
 import ai.deepright.llm.provider.RequestContextUtils;
 import ai.deepright.llm.provider.RequestModelSelect;
+import ai.open.right.utils.SplitUtils;
 import ai.open.right.workflow.flow.llm.LLMQuery;
 import ai.open.right.workflow.flow.llm.config.LLMConfig;
 import ai.open.right.workflow.flow.llm.provider.deepseek.DeepSeekRequestService;
 import ai.open.right.workflow.flow.llm.provider.openai.OpenAiRequest;
+import ai.open.right.workflow.flow.llm.provider.openai.OpenAiRequestService;
+import com.google.common.collect.ImmutableMap;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Getter
@@ -56,6 +67,27 @@ public class CustomerDeepSeekRequestService extends DeepSeekRequestService {
                 .build()));
     }
 
+    protected void webSearch(OpenAiRequest request) throws Exception {
+        // 仅在main@main时开启联网搜索
+        if (StringUtils.equalsIgnoreCase(MultiSourceNotifier.MAIN, SplitUtils.join(request.getMessage()))) {
+            request.getMetadata().put("__tools", List.of(OpenAiRequestService.TOOL_WEB_SEARCH));
+        }
+    }
+
+    @Override
+    protected void extra(OpenAiRequest request, LLMConfig llmConfig, LLMQuery llmQuery) throws Exception {
+        this.webSearch(request);
+        super.extra(request, llmConfig, llmQuery);
+        ComplexityMode lastResult = ComplexityUtils.result(request.getMessage());
+        if (lastResult.is(ComplexityMode.DEEP_THINKING, ComplexityMode.TASK_PLANNING)) {
+            Map<String, Object> extra = request.getExtraBody();
+            extra = extra != null ? extra : new HashMap<String, Object>();
+            extra.put("reasoning_effort", lastResult.is(ComplexityMode.DEEP_THINKING) ? "high" : "max");
+            extra.put("thinking", ImmutableMap.of("type", "enabled"));
+            request.setExtraBody(extra);
+        }
+    }
+
     @ConditionalOnProperty(name = "deepseek.enable", havingValue = "true", matchIfMissing = false)
     @Configuration
     @Setter
@@ -68,7 +100,7 @@ public class CustomerDeepSeekRequestService extends DeepSeekRequestService {
         @Value("${deepseek.model.thinkingHigh:high}")
         protected String thinkingHigh;
 
-        @Value("${deepseek.model.multiInput:deepseek-v4-flash-vision-exp}")
+        @Value("${deepseek.model.multiInput:deepseek-v4-flash}")
         protected String multiInput;
 
         @Value("${deepseek.model.thinking:deepseek-v4-pro}")

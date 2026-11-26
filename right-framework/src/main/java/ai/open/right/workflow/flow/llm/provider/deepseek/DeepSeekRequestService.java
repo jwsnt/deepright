@@ -3,6 +3,8 @@ package ai.open.right.workflow.flow.llm.provider.deepseek;
 import ai.open.right.workflow.flow.WorkflowTask;
 import ai.open.right.workflow.flow.llm.LLMQuery;
 import ai.open.right.workflow.flow.llm.config.LLMConfig;
+import ai.open.right.workflow.flow.llm.config.LLMFunCall;
+import ai.open.right.workflow.flow.llm.provider.ProviderFunCall;
 import ai.open.right.workflow.flow.llm.provider.ProviderRequestModel;
 import ai.open.right.workflow.flow.llm.provider.ProviderRequestService;
 import ai.open.right.workflow.flow.llm.provider.openai.OpenAiRequest;
@@ -21,6 +23,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.util.Assert;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 @Setter
@@ -79,6 +83,26 @@ public class DeepSeekRequestService extends OpenAiRequestService implements Prov
 
     @Override
     protected void extra(OpenAiRequest request, LLMConfig llmConfig, LLMQuery llmQuery) throws Exception {
+        this.tools(request, llmConfig, llmQuery);
+        super.extra(request, llmConfig, llmQuery);
+    }
+
+    protected void tools(OpenAiRequest request, LLMConfig llmConfig, LLMQuery llmQuery) throws Exception {
+        Object tools = MapUtils.getObject(request.getMetadata(), ProviderRequestService.KEY_INTERNAL + "tools");
+        if (tools != null && List.class.isAssignableFrom(tools.getClass())) {
+            for (Object tool : List.class.cast(tools)) {
+                // 加入Deepseek联网搜索服务
+                if (OpenAiRequestService.TOOL_WEB_SEARCH.equals(tool)) {
+                    LLMFunCall webSearch = new LLMFunCall();
+                    // 负责主动搜索，模型根据问题自行决定是否搜索、搜索什么，并在服务端完成抓取和推理
+                    webSearch.setType("deepseek_web_search");
+                    LLMFunCall readUrl = new LLMFunCall();
+                    // 负责被动阅读链接，识别用户消息里已经存在的URL，然后抓取该网页的内容来作答
+                    readUrl.setType("deepseek_read_url");
+                    request.setFunCalls(new ArrayList<ProviderFunCall>(List.of(webSearch, readUrl)));
+                }
+            }
+        }
     }
 
     @ConditionalOnProperty(name = "deepseek.enable", havingValue = "true", matchIfMissing = false)

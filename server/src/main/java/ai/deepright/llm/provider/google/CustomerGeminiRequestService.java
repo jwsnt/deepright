@@ -75,7 +75,7 @@ public class CustomerGeminiRequestService extends GeminiRequestService {
     @Configuration
     @Setter
     @Getter
-    public static class CustomerInitConfig extends InitConfig {
+    public static class CustomerInitConfig extends GeminiRequestService.InitConfig {
 
         @Value("${gemini.model.thinkingMedium:medium}")
         protected String thinkingMedium;
@@ -86,16 +86,16 @@ public class CustomerGeminiRequestService extends GeminiRequestService {
         @Value("${gemini.model.multiOutput:gemini-3.1-flash-image-preview}")
         protected String multiOutput;
 
-        @Value("${gemini.model.multiInput:gemini-3.6-flash}")
+        @Value("${gemini.model.multiInput:gemini-4-neon}")
         protected String multiInput;
 
-        @Value("${gemini.model.thinking:gemini-3.1-pro-preview}")
+        @Value("${gemini.model.thinking:gemini-4-neon}")
         protected String thinking;
 
-        @Value("${gemini.model.fast:gemini-3.6-flash}")
+        @Value("${gemini.model.fast:gemini-4-carbon}")
         protected String fast;
 
-        @Value("${gemini.model.base:gemini-3.6-flash}")
+        @Value("${gemini.model.base:gemini-4-neon}")
         protected String base;
 
         @Value("${gemini.model.rate:0.65}")

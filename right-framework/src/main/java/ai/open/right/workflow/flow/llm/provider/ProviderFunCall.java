@@ -6,7 +6,11 @@ import java.util.Map;
 // Fun Call
 public interface ProviderFunCall {
 
+    public static final String FUNCTION = "function";
+
     public void setName(String name);
+
+    public void setType(String type);
 
     public void setDescription(String description);
 
@@ -21,4 +25,8 @@ public interface ProviderFunCall {
     public String getDescription();
 
     public String getName();
+
+    public String getType();
+
+    public Boolean isType(String type);
 }

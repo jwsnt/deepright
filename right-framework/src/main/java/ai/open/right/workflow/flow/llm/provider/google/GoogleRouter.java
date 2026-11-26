@@ -94,13 +94,15 @@ abstract public class GoogleRouter extends ProviderRouter<GoogleRequest> {
             // System Prompt(top-level) -> History/FunCall/MimeQuery(sorted by created)
             //////////////////////////
             if (googleRequest.getMessage().hasHistory()) {
-                // Gemini compatibility: keep a synthetic empty user turn ahead of recalled user-first history.
-                this.appendQuery(googleRequest);
                 this.buildHistories(googleRequest, googleRequest.getMessage().getHistories());
             }
             this.buildFunCallRequest(googleRequest);
             this.buildUserQuery(googleRequest);
             this.contents.sort(Comparator.comparing(GoogleContent::getCreated, Comparator.nullsFirst(Long::compareTo)));
+            if (googleRequest.getMessage().hasHistory()) {
+                // Gemini compatibility: keep a synthetic empty user turn ahead of recalled user-first history.
+                this.appendQuery(googleRequest);
+            }
             this.buildFunCallResponse(googleRequest);
             // FunCall Config
             if (googleRequest.hasFunCall()) {
@@ -203,7 +205,8 @@ abstract public class GoogleRouter extends ProviderRouter<GoogleRequest> {
 
         protected void appendQuery(GoogleRequest googleRequest) throws Exception {
             // https://discuss.ai.google.dev/t/about-the-gemini-api-400-please-ensure-that-function-call-turns-come-immediately-after-a-user-turn-or-after-a-function-response-turn-error/46213
-            if (History.ROLE_USER.equals(googleRequest.getMessage().getHistories().getFirst().getRole())) {
+            // 如果最早的历史消息（多轮消息）角色不是User，则填充角色=User的空白Query
+            if (!StringUtils.equalsIgnoreCase("user", this.contents.getFirst().getRole())) {
                 Long firstTimeline = History.buildFirstTimeline(googleRequest.getMessage().getHistories());
                 Long created = googleRequest.getMessage().getCreated();
                 if (firstTimeline != null) {
@@ -211,7 +214,7 @@ abstract public class GoogleRouter extends ProviderRouter<GoogleRequest> {
                 }
                 created = Long.MIN_VALUE == created ? created : created - 1;
                 // Empty Query
-                this.contents.add(new GoogleContent("", GoogleContent.ROLE_USER, created));
+                this.contents.addFirst(new GoogleContent("", GoogleContent.ROLE_USER, created));
             }
         }
 
