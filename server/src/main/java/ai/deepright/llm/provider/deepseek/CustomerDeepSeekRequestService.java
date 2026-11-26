@@ -2,6 +2,8 @@ package ai.deepright.llm.provider.deepseek;
 
 import ai.deepright.complex.ComplexityMode;
 import ai.deepright.complex.ComplexityUtils;
+import ai.deepright.feature.FeatureFlag;
+import ai.deepright.feature.FeatureUtils;
 import ai.deepright.llm.RetryUtils;
 import ai.deepright.llm.notifier.MultiSourceNotifier;
 import ai.deepright.llm.provider.RequestContextUtils;
@@ -69,7 +71,7 @@ public class CustomerDeepSeekRequestService extends DeepSeekRequestService {
 
     protected void webSearch(OpenAiRequest request) throws Exception {
         // 仅在main@main时开启联网搜索
-        if (StringUtils.equalsIgnoreCase(MultiSourceNotifier.MAIN, SplitUtils.join(request.getMessage()))) {
+        if (StringUtils.equalsIgnoreCase(MultiSourceNotifier.MAIN, SplitUtils.join(request.getMessage())) && FeatureFlag.isResponseSchema(request.getMessage())) {
             request.getMetadata().put("__tools", List.of(OpenAiRequestService.TOOL_WEB_SEARCH));
         }
     }
