@@ -12,6 +12,7 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections.MapUtils;
+import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.BeanUtils;
@@ -26,7 +27,9 @@ import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.util.Assert;
 
+import java.io.File;
 import java.io.InputStream;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
@@ -43,6 +46,10 @@ public class VertexRequestService extends GoogleRequestService<GoogleRequest> im
     protected VertexTokenExchange vertexTokenExchange;
 
     protected ResourceService resourceService;
+
+    protected Boolean tokenKeyDelete;
+
+    protected String tokenKeyContent;
 
     // Vertex Token资源文件位置（URI）
     protected String tokenUri;
@@ -85,8 +92,21 @@ public class VertexRequestService extends GoogleRequestService<GoogleRequest> im
             // 如果有Token文件则使用Token文件（tokenKey 非空时 URL 指向私钥 PEM，密文见 VertexToken）
             try (InputStream created = this.resourceService.url(this.tokenUri).openStream()) {
                 if (!StringUtils.isEmpty(this.tokenKey)) {
-                    try (InputStream key = this.resourceService.url(this.tokenKey).openStream()) {
-                        this.token = VertexToken.token(IOUtils.toByteArray(created), IOUtils.toString(key, StandardCharsets.UTF_8), this.seconds);
+                    if (!StringUtils.isEmpty(this.tokenKeyContent)) {
+                        // 读取内存
+                        this.token = VertexToken.token(IOUtils.toByteArray(created), this.tokenKeyContent, this.seconds);
+                    } else {
+                        URL url = this.resourceService.url(this.tokenKey);
+                        // 读取磁盘，并尝试删除tokenKey的文件，PEM仅保留在内存
+                        try (InputStream key = url.openStream()) {
+                            this.tokenKeyContent = IOUtils.toString(key, StandardCharsets.UTF_8);
+                            this.token = VertexToken.token(IOUtils.toByteArray(created), this.tokenKeyContent, this.seconds);
+                        } finally {
+                            // 文件路径时主动删除
+                            if (this.tokenKeyDelete && StringUtils.equalsIgnoreCase("file", url.getProtocol())) {
+                                FileUtils.deleteQuietly(new File(url.toURI()));
+                            }
+                        }
                     }
                 } else {
                     this.token = VertexToken.token(IOUtils.toByteArray(created), null, this.seconds);
@@ -153,6 +173,9 @@ public class VertexRequestService extends GoogleRequestService<GoogleRequest> im
 
         @Autowired
         protected ResourceService resourceService;
+
+        @Value("${vertex.token.key.delete:true}")
+        protected Boolean tokenKeyDelete;
 
         @Value("${vertex.token.uri:}")
         // Vertex Token资源文件位置（URI）
