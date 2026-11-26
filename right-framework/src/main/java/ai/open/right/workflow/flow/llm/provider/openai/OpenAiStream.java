@@ -34,7 +34,12 @@ public class OpenAiStream extends ProviderStream<OpenAiRequest> {
 
     @Override
     public Boolean stream(String source) throws Exception {
-        Assert.isTrue(StringUtils.startsWithIgnoreCase(source, "data:"), "Invalid data");
+        if (!StringUtils.startsWithIgnoreCase(source, "data:")) {
+            if (log.isInfoEnabled()) {
+                log.info("OpenAiStream received unexpected data={}", source);
+            }
+            return false;
+        }
         Map<String, Object> body = JsonUtils.read(source.replaceFirst("data:", ""), Map.class);
         Assert.notNull(body, "Body can not be empty");
         Assert.notNull(body.get("id"), "Body id can not be empty");
