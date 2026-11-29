@@ -4,6 +4,14 @@
 
 Proxy 是一个可独立运行的 Golang 模块，既可以作为 HTTP 代理服务接收并转发 `/v1/chat/completions`，也可以作为 CLI 工具直接创建定时任务元数据。
 
+## DeepSeek 语音识别（20261129-1）
+
+Proxy 提供 `POST /api/asr`。请求体为单段完整的 16 位单声道 PCM WAV 或 Ogg Opus，最大 8 MiB；Proxy 从共享 token store 读取 `deepseek` token，通过 multipart 的 `file` 字段转发到 `https://api.deepseek.com/v1/tools/asr`。网页不提交 token，客户端断开会取消上游请求。
+
+成功返回 `status: 0`、`text`、`request_id` 和 `duration_ms`；token 缺失、格式错误、超限、上游错误或超时返回 `status: 1` 和 `content`，不会泄露 token。Site 按语音配置切段（默认 15 秒，范围 1–60 秒），并负责严格排序、最多三次重试和失败后的草稿保留。
+
+每个成功 ASR 分段都会写入一条共享费用明细，记录当前会话 Agent、模型 `deepseek`、用途 `语音识别` 和识别耗时；失败分段不写入。Site 可在设置中把分段截断时长配置为 1–60 秒整数，默认 15 秒。`/api/consume` 支持 `kind=model|voice` 按当前时间范围筛选，并返回 `voiceAvailable`。
+
 本模块当前同时提供三类能力：
 
 - OpenAI 兼容接口的 SSE 流式代理

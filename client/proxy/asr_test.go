@@ -1,0 +1,150 @@
+package main
+
+import (
+	"bytes"
+	"database/sql"
+	"encoding/binary"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	tokenconsume "proxy/consume"
+	"strings"
+	"testing"
+)
+
+func proxyTestASRWAV() []byte {
+	body := make([]byte, 46)
+	copy(body[0:4], "RIFF")
+	binary.LittleEndian.PutUint32(body[4:8], 38)
+	copy(body[8:12], "WAVE")
+	copy(body[12:16], "fmt ")
+	binary.LittleEndian.PutUint32(body[16:20], 16)
+	binary.LittleEndian.PutUint16(body[20:22], 1)
+	binary.LittleEndian.PutUint16(body[22:24], 1)
+	binary.LittleEndian.PutUint32(body[24:28], 16000)
+	binary.LittleEndian.PutUint32(body[28:32], 32000)
+	binary.LittleEndian.PutUint16(body[32:34], 2)
+	binary.LittleEndian.PutUint16(body[34:36], 16)
+	copy(body[36:40], "data")
+	binary.LittleEndian.PutUint32(body[40:44], 2)
+	binary.LittleEndian.PutUint16(body[44:46], 0)
+	return body
+}
+
+type proxyASRRoundTripper func(*http.Request) (*http.Response, error)
+
+func (fn proxyASRRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) {
+	return fn(r)
+}
+
+func proxyASRTestDB(t *testing.T) *sql.DB {
+	t.Helper()
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "data"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writeTokenStore(db, map[string]string{"deepseek": "stored-token"}); err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	previous := sharedDataDB
+	path, err := getDataDBPath()
+	if err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	sharedDataDB = pooledDB{path: path, db: db}
+	t.Cleanup(func() {
+		sharedDataDB = previous
+		db.Close()
+	})
+	return db
+}
+
+func TestProxyHandleASRForwardsStoredTokenAndFile(t *testing.T) {
+	db := proxyASRTestDB(t)
+	if err := tokenconsume.EnsureSchema(db); err != nil {
+		t.Fatal(err)
+	}
+	wantAudio := proxyTestASRWAV()
+	client := &http.Client{Transport: proxyASRRoundTripper(func(r *http.Request) (*http.Response, error) {
+		if r.URL.String() != proxyDeepSeekASREndpoint {
+			t.Fatalf("upstream URL = %s", r.URL)
+		}
+		if r.Header.Get("Authorization") != "Bearer stored-token" {
+			t.Fatalf("authorization = %q", r.Header.Get("Authorization"))
+		}
+		reader, err := r.MultipartReader()
+		if err != nil {
+			t.Fatalf("multipart reader: %v", err)
+		}
+		part, err := reader.NextPart()
+		if err != nil || part.FormName() != "file" {
+			t.Fatalf("multipart part: %v", err)
+		}
+		gotAudio, err := io.ReadAll(part)
+		if err != nil || !bytes.Equal(gotAudio, wantAudio) {
+			t.Fatalf("forwarded audio differs: %v", err)
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"text":"你好","request_id":"req-1","duration_ms":12}`)), Request: r}, nil
+	})}
+	req := httptest.NewRequest(http.MethodPost, "/api/asr", bytes.NewReader(wantAudio))
+	req.Header.Set("Content-Type", "audio/wav")
+	req.Header.Set(proxyASRAgentHeader, "agent-a")
+	rec := httptest.NewRecorder()
+	(&ProxyServer{Client: client}).HandleASR(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"text":"你好"`) {
+		t.Fatalf("response = %d %s", rec.Code, rec.Body.String())
+	}
+	var model, agentID, functionName string
+	var durationMS int64
+	if err := db.QueryRow(`SELECT model, agent_id, function_name, voice_duration_ms FROM token_consume_log`).Scan(&model, &agentID, &functionName, &durationMS); err != nil {
+		t.Fatalf("voice usage record = %v", err)
+	}
+	if model != "deepseek" || agentID != "agent-a" || functionName != "语音识别" || durationMS != 12 {
+		t.Fatalf("voice usage record = model %q agent %q function %q duration %d", model, agentID, functionName, durationMS)
+	}
+}
+
+func TestProxyHandleASRDoesNotRecordFailedRecognition(t *testing.T) {
+	db := proxyASRTestDB(t)
+	if err := tokenconsume.EnsureSchema(db); err != nil {
+		t.Fatal(err)
+	}
+	client := &http.Client{Transport: proxyASRRoundTripper(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusBadGateway, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"error":{"message":"upstream failed"}}`)), Request: r}, nil
+	})}
+	req := httptest.NewRequest(http.MethodPost, "/api/asr", bytes.NewReader(proxyTestASRWAV()))
+	req.Header.Set("Content-Type", "audio/wav")
+	req.Header.Set(proxyASRAgentHeader, "agent-a")
+	rec := httptest.NewRecorder()
+	(&ProxyServer{Client: client}).HandleASR(rec, req)
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("failed response = %d %s", rec.Code, rec.Body.String())
+	}
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM token_consume_log WHERE function_name = ?`, "语音识别").Scan(&count); err != nil {
+		t.Fatalf("failed voice usage query = %v", err)
+	}
+	if count != 0 {
+		t.Fatalf("failed recognition recorded %d voice usage rows", count)
+	}
+}
+
+func TestProxyHandleASRRejectsInvalidAudio(t *testing.T) {
+	proxyASRTestDB(t)
+	called := false
+	client := &http.Client{Transport: proxyASRRoundTripper(func(r *http.Request) (*http.Response, error) {
+		called = true
+		return nil, nil
+	})}
+	req := httptest.NewRequest(http.MethodPost, "/api/asr", strings.NewReader("not-audio"))
+	req.Header.Set("Content-Type", "audio/wav")
+	req.Header.Set(proxyASRAgentHeader, "agent-a")
+	rec := httptest.NewRecorder()
+	(&ProxyServer{Client: client}).HandleASR(rec, req)
+	if rec.Code != http.StatusUnsupportedMediaType || called {
+		t.Fatalf("invalid audio response = %d, upstream called = %v", rec.Code, called)
+	}
+}

@@ -12,6 +12,14 @@ Integration 提供 `/api/sam2/check` 及 `/api/sam2/tasks` 队列接口，用于
 
 Integration 将 cli-get、proxy、cron、static 四个模块整合为一个完整的 HTTP 服务，统一端口、共享参数，并共享同一份 SQLite 数据。
 
+## DeepSeek 语音识别（20261126-1）
+
+统一 HTTP 服务提供 `POST /api/asr`。请求体是单段完整音频，接受 16 位单声道 PCM WAV 或 Ogg Opus，最大 8 MiB；服务端从共享 token store 读取 `deepseek` token，以 multipart 的 `file` 字段转发到 `https://api.deepseek.com/v1/tools/asr`。浏览器不应提交 token，客户端断开会取消上游请求。
+
+成功响应包含 `status: 0`、`text`、`request_id` 和 `duration_ms`；失败响应包含 `status: 1` 与 `content`，不泄露 token。切段、顺序、重试和自动发送由 Site 负责。
+
+每个成功 ASR 分段会记录一条语音费用明细，包含当前会话 Agent、模型 `deepseek`、用途 `语音识别` 和 `duration_ms`；失败分段不记录。Site 可在设置中把分段截断时长配置为 1–60 秒整数，默认 15 秒。`/api/consume` 支持 `kind=model|voice` 按当前时间范围查询，并返回 `voiceAvailable`。
+
 ## 工作区加载与技能元数据
 
 右侧工作区会优先按当前 Agent 直接解析工作区路径，再读取目录内容；首次打开或切换 Agent 时不会为了展示文件而遍历全部 Agent 的 `skills` 目录。页面在当前浏览器会话内会缓存已确认的工作区路径，切回该 Agent 时无需重复解析路径。

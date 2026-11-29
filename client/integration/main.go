@@ -12508,14 +12508,27 @@ func handleConsume() http.HandlerFunc {
 			}
 			limit = parsed
 		}
-		result, err := tokenconsume.QueryLatestRange(cronDB, r.URL.Query().Get("agentId"), startTimestamp, closeTimestamp, limit)
+		kind := strings.TrimSpace(r.URL.Query().Get("kind"))
+		if kind != "" && kind != "model" && kind != "voice" {
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "kind must be model or voice"})
+			return
+		}
+		agentID := r.URL.Query().Get("agentId")
+		result, err := tokenconsume.QueryLatestRangeByKind(cronDB, agentID, startTimestamp, closeTimestamp, limit, kind)
 		if err != nil {
 			w.Header().Set("Content-Type", "application/json")
 			json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "query error: " + err.Error()})
 			return
 		}
+		voiceAvailable, err := tokenconsume.HasVoiceRecords(cronDB, agentID, startTimestamp, closeTimestamp)
+		if err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "query voice usage error: " + err.Error()})
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": 0, "details": result.Details, "summary": result.Summary})
+		json.NewEncoder(w).Encode(map[string]interface{}{"status": 0, "details": result.Details, "summary": result.Summary, "voiceAvailable": voiceAvailable})
 	}
 }
 
@@ -21847,6 +21860,7 @@ func runIntegrationForeground(args []string, stderr io.Writer) int {
 	mux.HandleFunc("/api/upload", handleUpload(&cfg))
 	mux.HandleFunc("/api/config", handleSwarm(&cfg))
 	mux.HandleFunc("/api/token", handleToken())
+	mux.HandleFunc("/api/asr", handleDeepSeekASR(proxyClient))
 	mux.HandleFunc("/api/model_provider", handleModelProviderCatalog(&cfg))
 	mux.HandleFunc("/api/model/test", handleModelTest(&cfg, proxyClient))
 	mux.HandleFunc("/api/runtime_config", handleRuntimeConfig())

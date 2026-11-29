@@ -2065,6 +2065,19 @@ body.rs-url-preview-expanded .rs-url-preview-expanded-backdrop{opacity:1;visibil
 .input-wrapper.queue-panel-active,.input-wrapper.queue-panel-active.model-dropdown-active{z-index:6;isolation:isolate}
 .input-wrapper.model-dropdown-active{z-index:4}
 .input-wrapper:focus-within{border-color:color-mix(in srgb,var(--accent) 72%,#fff 28%);box-shadow:0 0 0 1px rgba(255,255,255,.18),0 0 24px rgba(var(--accent-rgb),.18),inset 0 1px 0 rgba(255,255,255,.48)}
+.voice-input-btn{position:absolute;right:14px;top:calc(100% - 6px);z-index:8;width:24px;height:24px;padding:0;border:1px solid color-mix(in srgb,var(--accent) 48%,var(--border) 52%);border-radius:50%;background:linear-gradient(145deg,color-mix(in srgb,var(--bg-card) 92%,#fff 8%),color-mix(in srgb,var(--accent) 18%,var(--bg-input) 82%));color:var(--accent);box-shadow:0 6px 14px rgba(var(--accent-rgb),.18),inset 0 1px 0 rgba(255,255,255,.76);cursor:pointer;opacity:0;visibility:hidden;pointer-events:none;transform:translateY(-4px) scale(.82);transition:opacity .24s ease,visibility 0s linear .24s,transform .24s cubic-bezier(.22,1,.36,1),background .18s ease,border-color .18s ease,box-shadow .18s ease,color .18s ease;touch-action:none;user-select:none;-webkit-user-select:none}
+.voice-input-btn.is-visible{opacity:1;visibility:visible;pointer-events:auto;transform:translateY(0) scale(1);transition-delay:0s}
+.voice-input-btn:hover,.voice-input-btn:focus-visible{outline:none;border-color:color-mix(in srgb,var(--accent) 72%,#fff 28%);box-shadow:0 14px 30px rgba(var(--accent-rgb),.3),0 0 0 4px rgba(var(--accent-rgb),.1),inset 0 1px 0 rgba(255,255,255,.86)}
+.voice-input-btn:active,.voice-input-btn.recording{background:linear-gradient(145deg,color-mix(in srgb,var(--error) 82%,#fff 18%),var(--error));border-color:color-mix(in srgb,var(--error) 80%,#fff 20%);color:#fff;box-shadow:0 7px 17px rgba(255,90,107,.24),0 0 0 4px rgba(255,90,107,.08),inset 0 1px 0 rgba(255,255,255,.42);transform:translateY(0) scale(1.04)}
+.voice-input-btn.recording{animation:voiceInputPulse 1.2s ease-in-out infinite}
+.voice-input-btn:disabled{cursor:not-allowed;pointer-events:none}
+.voice-input-btn svg{width:12px;height:12px;display:block;margin:auto;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.voice-input-btn::after{content:attr(data-tooltip);position:absolute;right:0;bottom:calc(100% + 7px);z-index:20;padding:4px 8px;border:1px solid color-mix(in srgb,var(--accent) 35%,var(--border) 65%);border-radius:6px;background:var(--bg-card);color:var(--text-primary);font-size:12px;font-weight:500;line-height:1.3;white-space:nowrap;box-shadow:0 5px 14px rgba(0,0,0,.14);opacity:0;visibility:hidden;pointer-events:none}
+.voice-input-btn:hover::after,.voice-input-btn:focus-visible::after{opacity:1;visibility:visible}
+.voice-input-btn.recording::after{content:'';opacity:0;visibility:hidden}
+@keyframes voiceInputPulse{0%,100%{box-shadow:0 12px 30px rgba(255,90,107,.3),0 0 0 4px rgba(255,90,107,.1),inset 0 1px 0 rgba(255,255,255,.42)}50%{box-shadow:0 14px 34px rgba(255,90,107,.42),0 0 0 9px rgba(255,90,107,.04),inset 0 1px 0 rgba(255,255,255,.5)}}
+[data-theme="dark"] .voice-input-btn{background:linear-gradient(145deg,rgba(29,55,86,.98),rgba(15,31,57,.98));border-color:rgba(94,218,255,.64);color:#baf4ff;box-shadow:0 12px 28px rgba(0,0,0,.36),0 0 20px rgba(0,212,255,.15),inset 0 1px 0 rgba(255,255,255,.1)}
+[data-theme="dark"] .voice-input-btn:active,[data-theme="dark"] .voice-input-btn.recording{background:linear-gradient(145deg,#ff7180,#d92f4e);border-color:#ff98a8;color:#fff}
 body.queued-center-sort-active,body.queued-center-sort-active *{user-select:none;-webkit-user-select:none}
 .input-wrapper textarea{flex:1;border:none;outline:none;background:transparent;color:var(--text-primary);font-size:15px;resize:none;max-height:120px;line-height:1.5;font-family:inherit;text-align:center}
 .input-wrapper textarea::placeholder{color:var(--text-muted);text-align:center}
@@ -2336,8 +2349,40 @@ body.queued-center-sort-active,body.queued-center-sort-active *{user-select:none
 .settings-version{display:inline-flex;align-items:center;min-height:20px;padding:2px 7px;border:1px solid color-mix(in srgb,var(--border) 84%,var(--accent) 16%);border-radius:999px;background:color-mix(in srgb,var(--modal-field-bg) 88%,transparent);color:var(--text-muted);font-size:11px;font-weight:700;letter-spacing:.03em;line-height:1;white-space:nowrap;user-select:none}
 .settings-copy-btn{width:20px;height:20px;border:none;border-radius:999px;background:transparent;color:var(--text-muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:var(--transition);padding:0}
 .settings-copy-btn svg{width:14px;height:14px;animation:settingsCopySpin 6s linear infinite}
-.settings-host-btn svg{animation:none}
+.settings-host-btn svg,.settings-voice-btn svg{animation:none}
 .settings-copy-btn:hover{color:var(--text-primary);background:rgba(var(--accent-rgb),.08)}
+.settings-voice-overlay{position:absolute;inset:14px;display:flex;align-items:center;justify-content:center;padding:8px;box-sizing:border-box;background:linear-gradient(180deg,rgba(238,246,255,.74),rgba(228,239,255,.78));backdrop-filter:blur(10px) saturate(138%);-webkit-backdrop-filter:blur(10px) saturate(138%);border-radius:20px;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .22s ease,visibility 0s linear .22s;z-index:40}
+.settings-voice-overlay.show{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .22s ease}
+.settings-voice-card{width:min(430px,100%);display:flex;flex-direction:column;gap:14px;padding:18px 18px 16px;border-radius:24px;border:1px solid rgba(var(--accent-rgb),.18);background:linear-gradient(180deg,rgba(255,252,249,.96),rgba(249,236,226,.92));box-shadow:0 24px 60px rgba(91,34,29,.16),inset 0 1px 0 rgba(255,255,255,.82);transform:translateY(10px) scale(.98);transition:transform .24s cubic-bezier(.22,1,.36,1),opacity .24s ease}
+.settings-voice-overlay.show .settings-voice-card{transform:translateY(0) scale(1)}
+.settings-panel.voice-config-active{width:min(470px,calc(100vw - 40px));max-height:none;padding:0;background:transparent;border-color:transparent;box-shadow:none;overflow:visible}
+.settings-panel.voice-config-active .settings-form{opacity:0;transform:translateY(-12px) scale(.985);filter:blur(7px);pointer-events:none;user-select:none;max-height:0;overflow:hidden;margin:0}
+.settings-panel.voice-config-active .settings-voice-overlay{position:relative;inset:auto;padding:0;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;border-radius:0}
+.settings-panel.voice-config-active .settings-voice-card{width:100%}
+.settings-voice-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.settings-voice-kicker{font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#0a9dff}
+.settings-voice-title{margin-top:4px;font-size:18px;font-weight:700;color:var(--text-primary)}
+.settings-voice-subtitle{margin-top:6px;font-size:12px;line-height:1.55;color:var(--text-secondary)}
+.settings-voice-close{width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:1px solid rgba(var(--accent-rgb),.16);border-radius:10px;background:rgba(255,255,255,.48);color:var(--text-muted);cursor:pointer}
+.settings-voice-close:hover,.settings-voice-close:focus-visible{color:var(--accent);border-color:rgba(var(--accent-rgb),.34);outline:none}
+.settings-voice-close svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.settings-voice-field{display:flex;flex-direction:column;gap:6px}
+.settings-voice-field-label{font-size:12px;color:var(--text-muted);line-height:18px}
+.settings-voice-number{width:120px;box-sizing:border-box;padding:8px 10px;border:1px solid rgba(var(--accent-rgb),.18);border-radius:12px;background:rgba(255,252,248,.9);color:var(--text-primary);font-size:13px;outline:none}
+.settings-voice-number:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(var(--accent-soft-rgb),.14)}
+.settings-voice-shortcut-row{display:flex;align-items:center;gap:8px}
+.settings-voice-shortcut-capture{min-width:190px;min-height:34px;padding:7px 10px;border:1px solid rgba(var(--accent-rgb),.2);border-radius:12px;background:rgba(255,252,248,.9);color:var(--text-primary);font-size:12px;text-align:left;cursor:pointer;outline:none}
+.settings-voice-shortcut-capture.is-capturing{border-color:var(--accent);box-shadow:0 0 0 3px rgba(var(--accent-soft-rgb),.14);color:var(--accent)}
+.settings-voice-shortcut-capture:focus-visible{border-color:var(--accent);box-shadow:0 0 0 3px rgba(var(--accent-soft-rgb),.14)}
+.settings-voice-shortcut-clear{min-height:34px;padding:7px 10px;border:1px solid rgba(var(--accent-rgb),.16);border-radius:12px;background:rgba(255,255,255,.46);color:var(--text-secondary);font-size:12px;cursor:pointer}
+.settings-voice-shortcut-clear:hover,.settings-voice-shortcut-clear:focus-visible{color:var(--accent);border-color:rgba(var(--accent-rgb),.32);outline:none}
+.settings-voice-hint{font-size:11px;line-height:1.45;color:var(--text-muted)}
+.settings-voice-error{min-height:18px;color:var(--error);font-size:12px;line-height:1.45}
+.settings-voice-footer{display:flex;justify-content:flex-end;gap:8px;padding-top:2px}
+[data-theme="dark"] .settings-voice-overlay{background:linear-gradient(180deg,rgba(19,34,56,.78),rgba(18,31,53,.82))}
+[data-theme="dark"] .settings-voice-card{background:linear-gradient(180deg,rgba(29,44,67,.98),rgba(19,32,54,.96));border-color:rgba(94,218,255,.2);box-shadow:0 24px 60px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.08)}
+[data-theme="dark"] .settings-voice-number,[data-theme="dark"] .settings-voice-shortcut-capture{background:rgba(11,24,44,.72);border-color:rgba(94,218,255,.24)}
+[data-theme="dark"] .settings-voice-shortcut-clear,[data-theme="dark"] .settings-voice-close{background:rgba(11,24,44,.52);border-color:rgba(94,218,255,.2)}
 #settingsCopyDeviceBtn{transform:translateX(-3px)}
 @keyframes settingsCopySpin{0%,92%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}
 .settings-form{display:flex;flex-direction:column;flex:1;min-height:0}
@@ -3751,6 +3796,8 @@ body.quick-fan-transition-active{cursor:progress}
 .consume-input:disabled{opacity:.6;cursor:not-allowed}
 .consume-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px}
 .consume-actions .btn{min-width:88px}
+.consume-actions .consume-mode-btn{min-width:56px;padding-inline:12px}
+.consume-actions .consume-query-btn{min-width:64px;padding-inline:12px}
 .consume-actions .consume-clear-btn{border-color:color-mix(in srgb,var(--error) 38%,var(--border));background:color-mix(in srgb,var(--error) 8%,var(--bg-input));color:var(--error)}
 .consume-actions .consume-clear-btn:hover,.consume-actions .consume-clear-btn:focus-visible{border-color:var(--error);background:color-mix(in srgb,var(--error) 14%,var(--bg-input));outline:none}
 .consume-error{display:none;font-size:12px;line-height:1.6;color:var(--error);font-weight:600}
@@ -3816,6 +3863,7 @@ body.quick-fan-transition-active{cursor:progress}
 .consume-view-tab:hover,.consume-view-tab:focus-visible{border-color:var(--accent);color:var(--text-primary);outline:none}
 .consume-view-tab.active{border-color:color-mix(in srgb,var(--accent) 72%,transparent);background:rgba(var(--accent-rgb),.12);color:var(--accent);box-shadow:inset 0 0 0 1px rgba(var(--accent-rgb),.14)}
 .consume-view-section{display:none;flex:1 1 auto;min-height:0}
+.consume-card[data-consume-mode="voice"] .consume-viewbar{display:none}
 .consume-body[data-consume-view="summary"] #consumeSummarySection{display:flex}
 .consume-body[data-consume-view="detail"] #consumeDetailSection{display:flex}
 .consume-body[data-consume-view="function"] #consumeFunctionSection{display:flex}
@@ -5330,6 +5378,9 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
         <button class="icon-btn send" id="sendBtn" onclick="handleSend(event)">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg>
         </button>
+        <button type="button" class="voice-input-btn" id="voiceInputBtn" aria-label="长按录音" aria-hidden="true" data-tooltip="长按录音" title="" onpointerdown="voiceInputPointerDown(event)" onpointerup="voiceInputPointerUp(event)" onpointercancel="voiceInputPointerUp(event)" onlostpointercapture="voiceInputPointerUp(event)" oncontextmenu="return false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="8" height="12" rx="4"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7"></path></svg>
+        </button>
       </div>
       <div class="input-side-actions">
         <button class="input-folder-btn" id="inputReloadBtn" onclick="toggleInputReloadConfirm(event)" title="重新加载会话">
@@ -6159,8 +6210,8 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
     <div class="consume-header">
       <div class="consume-title-wrap">
         <div class="consume-kicker">Token Usage</div>
-        <div class="consume-title">Token 用量</div>
-        <div class="consume-subtitle">默认查询最近 7 天的消费明细，可切换查看聚合维度。</div>
+        <div class="consume-title" id="consumeTitle">Token 用量</div>
+        <div class="consume-subtitle" id="consumeSubtitle">默认查询最近 7 天的消费明细，可切换查看聚合维度。</div>
       </div>
       <button class="consume-close" id="consumeCloseBtn" type="button" onclick="closeConsumeOverlay()" aria-label="关闭 Token 用量浮层">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -6180,7 +6231,9 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
         <input class="consume-input" id="consumeLimitInput" type="number" min="1" step="1" />
       </label>
       <div class="consume-actions">
-        <button class="btn btn-primary" type="button" id="consumeQueryBtn" onclick="submitConsumeQuery()">查询</button>
+        <button class="btn btn-secondary consume-mode-btn" type="button" id="consumeVoiceBtn" hidden onclick="switchConsumeMode('voice')">语音</button>
+        <button class="btn btn-secondary consume-mode-btn" type="button" id="consumeModelBtn" hidden onclick="switchConsumeMode('model')">模型</button>
+        <button class="btn btn-primary consume-query-btn" type="button" id="consumeQueryBtn" onclick="submitConsumeQuery()">查询</button>
         <button class="btn btn-secondary consume-clear-btn" type="button" id="consumeClearBtn" onclick="clearConsumeRecords()">清空记录</button>
       </div>
     </div>
@@ -7266,6 +7319,9 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
       <div class="settings-scroll">
         <div class="settings-title">
           <h3>设置</h3>
+          <button class="settings-copy-btn settings-voice-btn" id="settingsVoiceBtn" type="button" onclick="openVoiceConfigPanel()" title="语音配置" aria-label="语音配置">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3M8 22h8"/></svg>
+          </button>
           <button class="settings-copy-btn settings-host-btn" id="settingsHostBtn" type="button" onclick="openRuntimeHostPanelFromSettings()" title="修改服务地址" aria-label="修改服务地址" hidden>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h.01M7 12h.01M7 16h.01M11 8h6M11 12h6M11 16h6"/></svg>
           </button>
@@ -7378,6 +7434,37 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
         </div>
       </div>
     </form>
+    <div class="settings-voice-overlay" id="voiceConfigOverlay" aria-hidden="true" onclick="handleVoiceConfigOverlayClick(event)">
+      <div class="settings-voice-card" id="voiceConfigCard" onclick="event.stopPropagation()">
+        <div class="settings-voice-head">
+          <div>
+            <div class="settings-voice-kicker">Voice Input</div>
+            <div class="settings-voice-title">语音配置</div>
+            <div class="settings-voice-subtitle">配置从下一次录音开始生效。快捷键仅在主页面有效。</div>
+          </div>
+          <button class="settings-voice-close" type="button" onclick="closeVoiceConfigPanel()" title="关闭" aria-label="关闭">
+            <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <label class="settings-voice-field" for="voiceSegmentSecondsInput">
+          <span class="settings-voice-field-label">截断时长（秒，1–60 的整数）</span>
+          <input class="settings-voice-number" id="voiceSegmentSecondsInput" type="number" min="1" max="60" step="1" inputmode="numeric" autocomplete="off">
+        </label>
+        <div class="settings-voice-field">
+          <span class="settings-voice-field-label">语音识别快捷键</span>
+          <div class="settings-voice-shortcut-row">
+            <button class="settings-voice-shortcut-capture" id="voiceShortcutCaptureBtn" type="button" onclick="beginVoiceShortcutCapture()">未设置，点击后按快捷键</button>
+            <button class="settings-voice-shortcut-clear" type="button" onclick="clearVoiceShortcutDraft()">清空</button>
+          </div>
+          <div class="settings-voice-hint">必须包含修饰键，最多 2 个按键；录音中释放任意一个按键即结束。</div>
+          <div class="settings-voice-error" id="voiceConfigError" aria-live="polite"></div>
+        </div>
+        <div class="settings-voice-footer">
+          <button class="btn btn-secondary" type="button" onclick="closeVoiceConfigPanel()">取消</button>
+          <button class="btn btn-primary" type="button" onclick="saveVoiceConfigPanel()">保存</button>
+        </div>
+      </div>
+    </div>
     <div class="settings-media-overlay" id="mediaConfigOverlay" aria-hidden="true" onclick="handleMediaConfigOverlayClick(event)">
       <div class="settings-media-card" id="mediaConfigCard" onclick="event.stopPropagation()">
         <div class="settings-media-head">
@@ -8419,6 +8506,34 @@ async function detectBrowserPerfProfile() {
 }
 
 const BOOT_BROWSER_PERF_PROFILE = detectBrowserPerfProfileSync();
+const VOICE_INPUT_DEFAULT_SEGMENT_SECONDS = 15;
+const VOICE_INPUT_SETTINGS_VERSION = 2;
+const VOICE_INPUT_MIN_SEGMENT_SECONDS = 1;
+const VOICE_INPUT_MAX_SEGMENT_SECONDS = 60;
+const VOICE_SHORTCUT_MODIFIER_KEYS = new Set(['Control', 'Meta', 'Alt', 'Shift']);
+
+function normalizeVoiceSegmentSeconds(value) {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed)) return VOICE_INPUT_DEFAULT_SEGMENT_SECONDS;
+  return Math.min(VOICE_INPUT_MAX_SEGMENT_SECONDS, Math.max(VOICE_INPUT_MIN_SEGMENT_SECONDS, parsed));
+}
+
+function normalizeVoiceShortcutKeys(value) {
+  if (!Array.isArray(value) || value.length > 2) return [];
+  const keys = value.map(item => String(item || '').trim()).filter(Boolean);
+  if (keys.length !== value.length || new Set(keys).size !== keys.length) return [];
+  if (!keys.some(key => VOICE_SHORTCUT_MODIFIER_KEYS.has(key))) return [];
+  return keys;
+}
+
+function normalizeVoiceSettings(value) {
+  const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  return {
+    segmentSeconds: normalizeVoiceSegmentSeconds(source.segmentSeconds),
+    shortcutKeys: normalizeVoiceShortcutKeys(source.shortcutKeys)
+  };
+}
+
 const BOOT_LOADING_MIN_VISIBLE_MS = 700;
 const BOOT_LOADING_SLOW_HINT_MS = 2400;
 
@@ -8431,7 +8546,7 @@ let state = {
   activeChat: null,
   chats: {},       // {id: {id, messages:[], lastMsg:''}}
   chatOrder: [],   // ordered ids
-  settings: { agentId: '', models: {}, knowledgeDisableByAgent: {} },
+  settings: { agentId: '', models: {}, knowledgeDisableByAgent: {}, voice: normalizeVoiceSettings(null) },
   selectedModel: null,
   displayedCount: 0,
   quickPlugins: [],
@@ -9346,7 +9461,9 @@ let consumeState = {
   requestSeq: 0,
   lastLimit: DEFAULT_CONSUME_LIMIT,
   lastResultStats: null,
-  view: 'log'
+  view: 'log',
+  mode: 'model',
+  voiceAvailable: false
 };
 const CHAT_SESSION_LOG_TRIGGER_CLICKS = 10;
 const CHAT_SESSION_LOG_TRIGGER_IDLE_MS = 900;
@@ -9461,6 +9578,11 @@ function normalizeConsumeTimestamp(value) {
   return num < 1000000000000 ? Math.round(num * 1000) : Math.round(num);
 }
 
+function normalizeConsumeDuration(value) {
+  const num = Number(value);
+  return Number.isFinite(num) && num >= 0 ? Math.round(num) : 0;
+}
+
 function normalizeConsumeDetail(item) {
   const data = item && typeof item === 'object' ? item : {};
   return {
@@ -9471,6 +9593,7 @@ function normalizeConsumeDetail(item) {
     input: normalizeConsumeNumber(data.input),
     total: normalizeConsumeNumber(data.total),
     cache: normalizeConsumeNumber(data.cache),
+    durationMs: normalizeConsumeDuration(data.durationMs || data.duration_ms),
     timestamp: normalizeConsumeTimestamp(data.timestamp)
   };
 }
@@ -9488,6 +9611,10 @@ function getConsumeAgentDisplayLabel(agentId) {
 
 function formatConsumeMetric(value) {
   return String(normalizeConsumeNumber(value));
+}
+
+function formatConsumeDuration(value) {
+  return (normalizeConsumeDuration(value) / 1000).toFixed(2) + ' 秒';
 }
 
 function formatConsumeTotalK(value) {
@@ -9607,9 +9734,36 @@ function setConsumeError(message) {
   if (el) el.textContent = String(message || '').trim();
 }
 
+function syncConsumeModeUI() {
+  const voiceMode = consumeState.mode === 'voice';
+  const card = document.getElementById('consumePanel');
+  const voiceBtn = document.getElementById('consumeVoiceBtn');
+  const modelBtn = document.getElementById('consumeModelBtn');
+  const title = document.getElementById('consumeTitle');
+  const subtitle = document.getElementById('consumeSubtitle');
+  if (card) card.dataset.consumeMode = voiceMode ? 'voice' : 'model';
+  if (voiceBtn) voiceBtn.hidden = voiceMode || !consumeState.voiceAvailable;
+  if (modelBtn) modelBtn.hidden = !voiceMode;
+  if (title) title.textContent = voiceMode ? '语音费用' : 'Token 用量';
+  if (subtitle) subtitle.textContent = voiceMode ? '当前查询范围内的语音识别费用明细。' : '默认查询最近 7 天的消费明细，可切换查看聚合维度。';
+}
+
+function switchConsumeMode(mode) {
+  if (!consumeState.visible || consumeState.loading) return;
+  const next = mode === 'voice' ? 'voice' : 'model';
+  if (next === 'voice' && !consumeState.voiceAvailable) return;
+  consumeState.mode = next;
+  consumeState.lastResultStats = null;
+  setConsumeError('');
+  setConsumeView('log');
+  syncConsumeModeUI();
+  renderConsumeResultState([], { queried: false });
+  void submitConsumeQuery(next);
+}
+
 function setConsumeLoading(loading) {
   consumeState.loading = !!loading;
-  const ids = ['consumeStartInput', 'consumeCloseInput', 'consumeLimitInput', 'consumeClearBtn', 'consumeQueryBtn', 'consumeCloseBtn'];
+  const ids = ['consumeStartInput', 'consumeCloseInput', 'consumeLimitInput', 'consumeClearBtn', 'consumeQueryBtn', 'consumeVoiceBtn', 'consumeModelBtn', 'consumeCloseBtn'];
   ids.forEach(id => {
     const el = document.getElementById(id);
     if (el) el.disabled = !!loading;
@@ -9773,6 +9927,7 @@ function renderConsumeLogs(details) {
     list.innerHTML = '<div class="consume-empty">当前查询范围内没有可展示的原始记录。</div>';
     return;
   }
+  const voiceMode = consumeState.mode === 'voice';
   list.innerHTML = `<table class="consume-log-table">
     <thead>
       <tr>
@@ -9780,10 +9935,7 @@ function renderConsumeLogs(details) {
         <th>AgentId</th>
         <th>模型</th>
         <th>用途</th>
-        <th>THINKING</th>
-        <th>INPUT</th>
-        <th>TOTAL</th>
-        <th>CACHE</th>
+        ${voiceMode ? '<th>耗时</th>' : '<th>THINKING</th><th>INPUT</th><th>TOTAL</th><th>CACHE</th>'}
       </tr>
     </thead>
     <tbody>
@@ -9795,10 +9947,7 @@ function renderConsumeLogs(details) {
         <td class="consume-log-agent" title="${esc(agentLabel)}">${esc(agentDisplayLabel)}</td>
         <td>${esc(item.model || '未标记模型')}</td>
         <td>${esc(item.functionName || '未标记用途')}</td>
-        <td>${esc(formatConsumeMetric(item.thinking))}</td>
-        <td>${esc(formatConsumeMetric(item.input))}</td>
-        <td>${esc(formatConsumeMetric(item.total))}</td>
-        <td>${esc(formatConsumeMetric(item.cache))}</td>
+        ${voiceMode ? '<td>' + esc(formatConsumeDuration(item.durationMs)) + '</td>' : '<td>' + esc(formatConsumeMetric(item.thinking)) + '</td><td>' + esc(formatConsumeMetric(item.input)) + '</td><td>' + esc(formatConsumeMetric(item.total)) + '</td><td>' + esc(formatConsumeMetric(item.cache)) + '</td>'}
       </tr>`;
       }).join('')}
     </tbody>
@@ -9819,14 +9968,19 @@ function updateConsumeFooter(limit, stats) {
     footerMeta.textContent = '查询失败';
     return;
   }
+  if (consumeState.mode === 'voice') {
+    footerMeta.textContent = '语音识别记录 ' + stats.details + ' 条';
+    return;
+  }
   footerMeta.textContent = '原始记录 ' + stats.details + ' 条 | Agent ' + stats.summary + ' 个 | Agent + 模型 ' + stats.detail + ' 条 | Agent + 用途 ' + stats.function + ' 条';
 }
 
 function renderConsumeResultState(details, options) {
   const normalized = (Array.isArray(details) ? details : []).map(normalizeConsumeDetail);
-  const summaryItems = buildConsumeAgentSummary(normalized);
-  const detailItems = buildConsumeAgentModelSummary(normalized);
-  const functionItems = buildConsumeAgentFunctionSummary(normalized);
+  const voiceMode = consumeState.mode === 'voice';
+  const summaryItems = voiceMode ? [] : buildConsumeAgentSummary(normalized);
+  const detailItems = voiceMode ? [] : buildConsumeAgentModelSummary(normalized);
+  const functionItems = voiceMode ? [] : buildConsumeAgentFunctionSummary(normalized);
   consumeState.lastResultStats = {
     queried: !!(options && options.queried),
     error: !!(options && options.error),
@@ -9873,14 +10027,17 @@ function openConsumeOverlay(event) {
   if (!overlay) return;
   showExclusiveOverlay(overlay);
   consumeState.visible = true;
+  consumeState.mode = 'model';
+  consumeState.voiceAvailable = false;
   consumeState.lastResultStats = null;
   setConsumeView('log');
+  syncConsumeModeUI();
   resetConsumeQueryInputs();
   renderConsumeResultState([], { queried: false });
   void submitConsumeQuery();
 }
 
-async function submitConsumeQuery() {
+async function submitConsumeQuery(modeOverride) {
   if (!consumeState.visible || consumeState.loading) return;
   let query;
   try {
@@ -9894,27 +10051,44 @@ async function submitConsumeQuery() {
   updateConsumeFooter(query.limit, consumeState.lastResultStats);
   setConsumeLoading(true);
   const requestSeq = ++consumeState.requestSeq;
-  const params = new URLSearchParams();
-  params.set('starTime', query.starTime);
-  params.set('closeTime', query.closeTime);
-  params.set('limit', String(query.limit));
-  params.set('_', String(Date.now()));
+  let queryMode = modeOverride === 'voice' || modeOverride === 'model' ? modeOverride : consumeState.mode;
   try {
-    const resp = await fetchExecApi('/api/consume?' + params.toString(), { cache: 'no-store' });
-    let data = null;
-    try { data = await resp.json(); } catch {}
-    if (requestSeq !== consumeState.requestSeq) return;
-    if (!resp.ok || !data || data.status !== 0) {
-      const message = (data && (data.content || data.message)) || ('查询失败: HTTP ' + resp.status);
-      throw new Error(message);
+    while (true) {
+      const params = new URLSearchParams();
+      params.set('starTime', query.starTime);
+      params.set('closeTime', query.closeTime);
+      params.set('limit', String(query.limit));
+      params.set('kind', queryMode);
+      params.set('_', String(Date.now()));
+      const resp = await fetchExecApi('/api/consume?' + params.toString(), { cache: 'no-store' });
+      let data = null;
+      try { data = await resp.json(); } catch {}
+      if (requestSeq !== consumeState.requestSeq) return;
+      if (!resp.ok || !data || data.status !== 0) {
+        const message = (data && (data.content || data.message)) || ('查询失败: HTTP ' + resp.status);
+        throw new Error(message);
+      }
+      consumeState.voiceAvailable = !!data.voiceAvailable;
+      if (queryMode === 'voice' && !consumeState.voiceAvailable) {
+        queryMode = 'model';
+        consumeState.mode = 'model';
+        syncConsumeModeUI();
+        continue;
+      }
+      consumeState.mode = queryMode;
+      syncConsumeModeUI();
+      renderConsumeResultState(Array.isArray(data.details) ? data.details : [], { queried: true });
+      break;
     }
-    renderConsumeResultState(Array.isArray(data.details) ? data.details : [], { queried: true });
   } catch (err) {
     if (requestSeq !== consumeState.requestSeq) return;
     setConsumeError(err && err.message ? err.message : '查询 Token 用量失败');
     renderConsumeResultState([], { error: true });
   } finally {
-    if (requestSeq === consumeState.requestSeq) setConsumeLoading(false);
+    if (requestSeq === consumeState.requestSeq) {
+      setConsumeLoading(false);
+      syncConsumeModeUI();
+    }
   }
 }
 
@@ -9933,6 +10107,9 @@ async function clearConsumeRecords() {
       const message = (data && (data.content || data.message)) || ('清空失败: HTTP ' + resp.status);
       throw new Error(message);
     }
+    consumeState.voiceAvailable = false;
+    consumeState.mode = 'model';
+    syncConsumeModeUI();
     renderConsumeResultState([], { queried: true });
     const footerMeta = document.getElementById('consumeFooterMeta');
     if (footerMeta) footerMeta.textContent = '已清空 ' + Math.max(0, Number(data.deleted) || 0) + ' 条 Token 记录';
@@ -30672,6 +30849,14 @@ function restoreSettingsFromStorage() {
     if (s && typeof s === 'object') {
       state.settings.agentId = s.agentId || '';
       state.settings.knowledgeDisableByAgent = normalizeKnowledgeDisableByAgentMap(s.knowledge_disable_by_agent);
+      const storedVoice = s.voice && typeof s.voice === 'object' && !Array.isArray(s.voice) ? s.voice : null;
+      const legacyDefaultVoice = storedVoice
+        && Number(s.voice_config_version || 0) < VOICE_INPUT_SETTINGS_VERSION
+        && Number(storedVoice.segmentSeconds) === 3;
+      state.settings.voice = normalizeVoiceSettings(legacyDefaultVoice
+        ? { ...storedVoice, segmentSeconds: VOICE_INPUT_DEFAULT_SEGMENT_SECONDS }
+        : storedVoice);
+      if (legacyDefaultVoice) saveSettingsToStorage();
     }
   } catch {}
   ensureKnowledgeDisableSettings();
@@ -30687,7 +30872,9 @@ async function loadSettings(options = {}) {
 function saveSettingsToStorage() {
   localStorage.setItem(STORE_KEY, JSON.stringify({
     agentId: state.settings.agentId || '',
-    knowledge_disable_by_agent: normalizeKnowledgeDisableByAgentMap(state.settings.knowledgeDisableByAgent)
+    knowledge_disable_by_agent: normalizeKnowledgeDisableByAgentMap(state.settings.knowledgeDisableByAgent),
+    voice: normalizeVoiceSettings(state.settings.voice),
+    voice_config_version: VOICE_INPUT_SETTINGS_VERSION
   }));
 }
 async function loadTokenSettings() {
@@ -30712,6 +30899,7 @@ async function loadTokenSettings() {
       state.selectedModel = activeChatModel;
     }
   }
+  syncVoiceInputUI();
 }
 
 function applyChatsStoragePayload(payload) {
@@ -32399,8 +32587,12 @@ function isChatRestorePolling(chatId) {
 }
 
 function isChatBusy(chatId) {
+  const chat = state.chats && state.chats[chatId];
   const cs = chatStreaming[chatId];
-  return !!(cs && cs.streaming) || isChatRestorePolling(chatId) || isChatCancellationConfirmationPending(chatId);
+  // A request can temporarily outlive the live SSE state while its pending
+  // assistant result is being restored or finalized. It is still executing
+  // from the user's perspective, so follow-up text/voice input must queue.
+  return !!(chat && chat.pendingRequest) || !!(cs && cs.streaming) || isChatRestorePolling(chatId) || isChatCancellationConfirmationPending(chatId);
 }
 
 function hasGlobalPendingSseResponse() {
@@ -34305,6 +34497,13 @@ function queueCenterMessageAfterBusy(chatId, rawText, agentId, fileOwners, optio
   bumpQueuedCenterBadge();
   vfsShowUploadToast(`已加入待发送列表（${queue.items.length}/${QUEUED_CENTER_REQUEST_LIMIT}）`, false);
   if (!hasQueuedCenterTourClickRecord()) queueQueuedCenterTourOnboarding(chatId, resolvedAgentId, itemId);
+  // Recognition can finish in the small window where the active request has
+  // just completed and its completion callback has already attempted a drain.
+  // In that case the item was added after the last drain and would otherwise
+  // remain in the input/queue until the next manual send. Re-check here so a
+  // newly queued voice or text message is dispatched as soon as the chat is
+  // actually idle; the drain guard still prevents dispatch while it is busy.
+  scheduleQueuedCenterRequestDrain(chatId, resolvedAgentId);
   return true;
 }
 
@@ -34850,12 +35049,14 @@ function submitCustomChatId() {
 }
 
 function handleNewChatButtonClick() {
+  if (isVoiceInputSessionLocked()) return;
   if (isOnboardingActive()) return;
   if (startInputTourOnboarding()) return;
   createNewChat();
 }
 
 function createNewChat(preferredId) {
+  if (isVoiceInputSessionLocked()) return false;
   closeQuickFanMenu();
   closeAllSkillExtractPopovers();
   closeInstallAppPopover();
@@ -35050,6 +35251,7 @@ function bindDeleteConfirmActions() {
 }
 
 function switchChat(id) {
+  if (isVoiceInputSessionLocked()) return;
   if (state.activeChat === id) {
     if (clearChatCompletionStar(id)) renderChatList();
     feRenderDependencyInstallNotice(id);
@@ -35436,6 +35638,7 @@ function hideAgentSelectOverlay() {
 }
 
 function bindAgentToChat(chatId, agentId) {
+  if (isVoiceInputSessionLocked()) return;
   const resolvedChatId = String(chatId || '').trim();
   if (!resolvedChatId) return;
   const resolvedAgentId = String(agentId || '').trim();
@@ -41268,6 +41471,417 @@ function handleCenterInputClick() {
   showModelSelectToast();
 }
 
+const VOICE_INPUT_MAX_MS = 60000;
+const VOICE_INPUT_MAX_ATTEMPTS = 3;
+const voiceInputState = {
+  generation: 0,
+  activation: '',
+  pointerId: null,
+  pressActive: false,
+  starting: false,
+  stopRequested: false,
+  active: false,
+  failed: false,
+  failureMessage: '',
+  agentId: '',
+  stream: null,
+  audioContext: null,
+  source: null,
+  processor: null,
+  silentGain: null,
+  sampleRate: 0,
+  segmentMs: VOICE_INPUT_DEFAULT_SEGMENT_SECONDS * 1000,
+  sampleChunks: [],
+  sampleCount: 0,
+  segmentTimer: 0,
+  maxTimer: 0,
+  segmentSerial: 0,
+  recognitionChain: Promise.resolve(),
+  requestControllers: new Set(),
+  stopPromise: null
+};
+
+function voiceInputSleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, Math.max(0, Number(ms) || 0)));
+}
+
+function getVoiceInputSegmentMS() {
+  return normalizeVoiceSegmentSeconds(getVoiceSettings().segmentSeconds) * 1000;
+}
+
+function setVoiceInputButtonRecording(recording, title) {
+  const button = document.getElementById('voiceInputBtn');
+  if (!button) return;
+  button.classList.toggle('recording', !!recording);
+  button.setAttribute('aria-pressed', recording ? 'true' : 'false');
+  button.title = '';
+  button.dataset.tooltip = recording ? '' : '长按录音';
+  button.setAttribute('aria-label', String(title || (recording ? '松开结束录音' : '长按录音')));
+}
+
+function isVoiceInputSessionLocked() {
+  return typeof voiceInputState !== 'undefined' && !!(voiceInputState.active || voiceInputState.starting);
+}
+
+function syncVoiceInputUI() {
+  const button = document.getElementById('voiceInputBtn');
+  const input = document.getElementById('msgInput');
+  if (!button) return;
+  const editable = !!(input && !input.classList.contains('locked') && input.getAttribute('contenteditable') !== 'false');
+  const hasToken = !!getModelToken('deepseek');
+  const available = editable && hasToken;
+  button.classList.toggle('is-visible', available);
+  button.setAttribute('aria-hidden', available ? 'false' : 'true');
+  button.tabIndex = available ? 0 : -1;
+  if (!available && (voiceInputState.active || voiceInputState.starting)) {
+    voiceInputState.pressActive = false;
+    voiceInputState.stopRequested = true;
+    // A short composer lock can happen while another request is being
+    // dispatched. Keep the recognized draft and let the normal queue path
+    // handle it; only stop without sending when the DeepSeek token vanished.
+    void stopVoiceInput({ send: hasToken });
+  }
+}
+
+function voiceInputWriteASCII(view, offset, value) {
+  for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i) & 0xff);
+}
+
+function encodeVoiceInputWAV(chunks, sampleCount, sampleRate) {
+  const count = Math.max(0, Number(sampleCount) || 0);
+  const rate = Math.max(8000, Number(sampleRate) || 48000);
+  const buffer = new ArrayBuffer(44 + count * 2);
+  const view = new DataView(buffer);
+  voiceInputWriteASCII(view, 0, 'RIFF');
+  view.setUint32(4, 36 + count * 2, true);
+  voiceInputWriteASCII(view, 8, 'WAVE');
+  voiceInputWriteASCII(view, 12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  voiceInputWriteASCII(view, 36, 'data');
+  view.setUint32(40, count * 2, true);
+  let offset = 44;
+  chunks.forEach(chunk => {
+    for (let i = 0; i < chunk.length; i++) {
+      const sample = Math.max(-1, Math.min(1, Number(chunk[i]) || 0));
+      view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+      offset += 2;
+    }
+  });
+  return new Blob([buffer], { type: 'audio/wav' });
+}
+
+function voiceInputFlushSegment(generation) {
+  const current = voiceInputState;
+  if (generation !== current.generation || current.failed || current.sampleCount <= 0) return false;
+  const chunks = current.sampleChunks;
+  const sampleCount = current.sampleCount;
+  current.sampleChunks = [];
+  current.sampleCount = 0;
+  const audio = encodeVoiceInputWAV(chunks, sampleCount, current.sampleRate);
+  current.segmentSerial += 1;
+  const segmentNumber = current.segmentSerial;
+  const request = requestVoiceInputTranscript(audio, generation, segmentNumber)
+    .then(text => ({ ok: true, text }))
+    .catch(error => {
+      if (generation === current.generation && !current.failed) failVoiceInput(error);
+      return { ok: false, text: '' };
+    });
+  current.recognitionChain = current.recognitionChain
+    .then(async () => {
+      const result = await request;
+      if (current.failed || generation !== current.generation || !result.ok || !result.text) return;
+      await appendVoiceInputTranscript(result.text, generation);
+    });
+  return true;
+}
+
+async function requestVoiceInputTranscript(audio, generation, segmentNumber) {
+  let lastError = new Error('语音识别请求失败');
+  for (let attempt = 1; attempt <= VOICE_INPUT_MAX_ATTEMPTS; attempt++) {
+    if (voiceInputState.failed || generation !== voiceInputState.generation) throw lastError;
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    if (controller) voiceInputState.requestControllers.add(controller);
+    try {
+      const response = await fetch('/api/asr', {
+        method: 'POST',
+        headers: { 'Content-Type': 'audio/wav', 'X-DeepRight-Agent-Id': voiceInputState.agentId },
+        body: audio,
+        signal: controller ? controller.signal : undefined,
+        cache: 'no-store'
+      });
+      let data = null;
+      try { data = await response.json(); } catch {}
+      if (response.ok && data && data.status === 0) return String(data.text || '').trim();
+      lastError = new Error(String(data && data.content || ('HTTP ' + response.status)));
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error || '网络异常'));
+    } finally {
+      if (controller) voiceInputState.requestControllers.delete(controller);
+    }
+    if (voiceInputState.failed || generation !== voiceInputState.generation) throw lastError;
+    if (attempt < VOICE_INPUT_MAX_ATTEMPTS) await voiceInputSleep(180 * attempt);
+  }
+  throw new Error('第 ' + segmentNumber + ' 段识别失败：' + (lastError.message || '请检查网络或服务配置'));
+}
+
+async function appendVoiceInputTranscript(text, generation) {
+  const transcript = String(text || '').trim();
+  if (!transcript || generation !== voiceInputState.generation) return;
+  let input = document.getElementById('msgInput');
+  for (let i = 0; i < 240; i++) {
+    if (voiceInputState.failed || generation !== voiceInputState.generation) return;
+    input = document.getElementById('msgInput');
+    if (input && !input.classList.contains('locked') && input.getAttribute('contenteditable') !== 'false') break;
+    await voiceInputSleep(25);
+  }
+  if (!input || input.classList.contains('locked') || input.getAttribute('contenteditable') === 'false') return;
+  const existing = getInputText();
+  const needsSpace = /[A-Za-z0-9]$/.test(existing) && /^[A-Za-z0-9]/.test(transcript);
+  input.appendChild(document.createTextNode((needsSpace ? ' ' : '') + transcript));
+  syncCenterComposerState(state.activeChat);
+}
+
+function stopVoiceInputDevices() {
+  const current = voiceInputState;
+  if (current.segmentTimer) clearInterval(current.segmentTimer);
+  if (current.maxTimer) clearTimeout(current.maxTimer);
+  current.segmentTimer = 0;
+  current.maxTimer = 0;
+  if (current.processor) {
+    current.processor.onaudioprocess = null;
+    try { current.processor.disconnect(); } catch {}
+  }
+  if (current.source) {
+    try { current.source.disconnect(); } catch {}
+  }
+  if (current.silentGain) {
+    try { current.silentGain.disconnect(); } catch {}
+  }
+  if (current.stream) current.stream.getTracks().forEach(track => track.stop());
+  const audioContext = current.audioContext;
+  current.processor = null;
+  current.source = null;
+  current.silentGain = null;
+  current.stream = null;
+  current.audioContext = null;
+  current.active = false;
+  current.activation = '';
+  setVoiceInputButtonRecording(false);
+  if (audioContext && typeof audioContext.close === 'function') {
+    audioContext.close().catch(() => {});
+  }
+}
+
+function failVoiceInput(error) {
+  const current = voiceInputState;
+  if (current.failed) return;
+  current.failed = true;
+  current.requestControllers.forEach(controller => {
+    try { controller.abort(); } catch {}
+  });
+  current.requestControllers.clear();
+  current.failureMessage = String(error && error.message || '语音识别失败');
+  current.pressActive = false;
+  current.stopRequested = true;
+  current.activation = '';
+  stopVoiceInputDevices();
+  if (typeof vfsShowUploadToast === 'function') vfsShowUploadToast('语音识别失败：' + current.failureMessage, true);
+}
+
+async function sendVoiceInputDraft(generation) {
+  if (voiceInputState.failed || generation !== voiceInputState.generation) return false;
+  const input = document.getElementById('msgInput');
+  const chatId = String(state.activeChat || '').trim();
+  if (!input || !chatId) return false;
+  const isModelWorking = () => {
+    const workingIndicator = document.getElementById('workingIndicator');
+    return isChatBusy(chatId)
+      || isChatSendDispatching(chatId)
+      || !!preflightTimers[chatId]
+      || isChatSseResponsePending(chatId)
+      || (state.activeChat === chatId && !!(workingIndicator && workingIndicator.classList.contains('show')));
+  };
+  const queueDraft = () => {
+    const text = getInputText();
+    if (!text) return false;
+    const composedText = composePageAnnotationsForSend(chatId, text);
+    if (!composedText) return false;
+    return queueCenterMessageAfterBusy(chatId, composedText, getChatAgentId(chatId), collectFileOwnersFromInput(input), {
+      includePageAnnotations: false
+    });
+  };
+  // Queue directly while the current model request is executing. This avoids
+  // losing the voice draft when the composer is temporarily locked or when
+  // the live stream and pending-request flags change between recognition and
+  // the final automatic send.
+  if (isModelWorking()) return queueDraft();
+  for (let i = 0; i < 240; i++) {
+    if (voiceInputState.failed || generation !== voiceInputState.generation) return false;
+    if (!input.classList.contains('locked') && input.getAttribute('contenteditable') !== 'false') break;
+    await voiceInputSleep(25);
+  }
+  if (voiceInputState.failed || generation !== voiceInputState.generation) return false;
+  if (input.classList.contains('locked') || input.getAttribute('contenteditable') === 'false') {
+    return isModelWorking() ? queueDraft() : false;
+  }
+  try {
+    const sent = await handleSend();
+    if (sent || !isModelWorking()) return sent;
+    return queueDraft();
+  } catch {
+    return isModelWorking() ? queueDraft() : false;
+  }
+}
+
+async function stopVoiceInput(options) {
+  const current = voiceInputState;
+  const opts = options || {};
+  current.pressActive = false;
+  current.stopRequested = true;
+  if (current.starting && !current.active) {
+    setVoiceInputButtonRecording(false);
+    return false;
+  }
+  if (!current.active && !current.stopPromise) {
+    current.activation = '';
+    setVoiceInputButtonRecording(false);
+    return false;
+  }
+  if (current.stopPromise) return current.stopPromise;
+  const generation = current.generation;
+  current.stopPromise = (async () => {
+    let shouldSend = false;
+    let sessionFailed = false;
+    try {
+      voiceInputFlushSegment(generation);
+      stopVoiceInputDevices();
+      await current.recognitionChain;
+      sessionFailed = !!current.failed;
+      shouldSend = !sessionFailed && opts.send !== false;
+    } finally {
+      // The stop promise only represents capture and recognition. Do not keep
+      // it occupied while sendVoiceInputDraft waits for the model response:
+      // that would make the next recording reuse the previous stop promise
+      // and leave its transcript in the composer instead of queueing it.
+      current.starting = false;
+      current.active = false;
+      current.pressActive = false;
+      current.activation = '';
+      setVoiceInputButtonRecording(false);
+      syncVoiceInputUI();
+      current.stopPromise = null;
+    }
+    if (shouldSend) await sendVoiceInputDraft(generation);
+    return !sessionFailed;
+  })();
+  return current.stopPromise;
+}
+
+async function startVoiceInput() {
+  const current = voiceInputState;
+  if (current.starting || current.active || !current.pressActive) return;
+  const generation = ++current.generation;
+  current.starting = true;
+  current.stopRequested = false;
+  current.failed = false;
+  current.failureMessage = '';
+  current.activation = current.activation || 'pointer';
+  current.segmentMs = getVoiceInputSegmentMS();
+  current.agentId = String((state.activeChat && getChatAgentId(state.activeChat)) || state.settings.agentId || '').trim();
+  current.sampleChunks = [];
+  current.sampleCount = 0;
+  current.segmentSerial = 0;
+  current.recognitionChain = Promise.resolve();
+  setVoiceInputButtonRecording(true, '正在准备麦克风…');
+  try {
+    if (!current.agentId) throw new Error('当前会话没有可用 Agent');
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') throw new Error('当前浏览器不支持麦克风采集');
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    if (!current.pressActive || generation !== current.generation) {
+      current.starting = false;
+      stream.getTracks().forEach(track => track.stop());
+      setVoiceInputButtonRecording(false);
+      return;
+    }
+    const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextCtor) throw new Error('当前浏览器不支持音频采集');
+    const audioContext = new AudioContextCtor();
+    const source = audioContext.createMediaStreamSource(stream);
+    const processor = audioContext.createScriptProcessor(4096, 1, 1);
+    const silentGain = audioContext.createGain();
+    silentGain.gain.value = 0;
+    current.stream = stream;
+    current.audioContext = audioContext;
+    current.source = source;
+    current.processor = processor;
+    current.silentGain = silentGain;
+    current.sampleRate = audioContext.sampleRate;
+    current.active = true;
+    current.starting = false;
+    processor.onaudioprocess = event => {
+      if (!current.active || generation !== current.generation || current.failed) return;
+      const sourceSamples = event.inputBuffer.getChannelData(0);
+      const samples = new Float32Array(sourceSamples.length);
+      samples.set(sourceSamples);
+      current.sampleChunks.push(samples);
+      current.sampleCount += samples.length;
+    };
+    source.connect(processor);
+    processor.connect(silentGain);
+    silentGain.connect(audioContext.destination);
+    if (audioContext.state === 'suspended') await audioContext.resume();
+    if (!current.pressActive || current.stopRequested || current.failed || generation !== current.generation) {
+      current.starting = false;
+      stopVoiceInputDevices();
+      return;
+    }
+    setVoiceInputButtonRecording(true, '松开结束录音');
+    current.segmentTimer = setInterval(() => voiceInputFlushSegment(generation), current.segmentMs);
+    current.maxTimer = setTimeout(() => {
+      current.pressActive = false;
+      void stopVoiceInput({ send: true });
+    }, VOICE_INPUT_MAX_MS);
+    if (!current.pressActive || current.stopRequested) void stopVoiceInput({ send: true });
+  } catch (error) {
+    current.starting = false;
+    stopVoiceInputDevices();
+    if (current.pressActive) failVoiceInput(error);
+  }
+}
+
+function voiceInputPointerDown(event) {
+  if (event) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+  const button = document.getElementById('voiceInputBtn');
+  if (!button || !button.classList.contains('is-visible') || voiceInputState.active || voiceInputState.starting) return;
+  voiceInputState.activation = 'pointer';
+  voiceInputState.pointerId = event && event.pointerId != null ? event.pointerId : null;
+  voiceInputState.pressActive = true;
+  try { if (event && button.setPointerCapture) button.setPointerCapture(event.pointerId); } catch {}
+  void startVoiceInput();
+}
+
+function voiceInputPointerUp(event) {
+  if (event) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+  const pointerId = event && event.pointerId != null ? event.pointerId : null;
+  if (voiceInputState.activation !== 'pointer') return;
+  if (voiceInputState.pointerId != null && pointerId != null && pointerId !== voiceInputState.pointerId) return;
+  voiceInputState.pressActive = false;
+  setVoiceInputButtonRecording(false);
+  void stopVoiceInput({ send: true });
+}
+
 function handleKey(e) {
   const target = e && e.currentTarget instanceof Element ? e.currentTarget : (e && e.target instanceof Element ? e.target : null);
   const isMessageEditInput = !!(target && target.id === 'messageEditInput');
@@ -43517,7 +44131,242 @@ function syncCenterComposerState(chatId, options) {
   if (btn) btn.disabled = dispatching;
   const nextMode = busy && (!hasSendableContent || queueFull) ? 'stop' : 'send';
   setSendBtnMode(nextMode, { flash: !!(options && options.flashSend) });
+  syncVoiceInputUI();
   return { busy, hasText, hasSendableContent, queueFull, inputLocked, mode: nextMode, dispatching };
+}
+
+let voiceConfigDraft = null;
+let voiceShortcutCaptureActive = false;
+let voiceShortcutCaptureHeld = [];
+let voiceShortcutCaptureError = false;
+
+function getVoiceSettings() {
+  state.settings.voice = normalizeVoiceSettings(state.settings.voice);
+  return state.settings.voice;
+}
+
+function voiceShortcutTokenFromEvent(event) {
+  if (!event) return '';
+  if (VOICE_SHORTCUT_MODIFIER_KEYS.has(String(event.key || ''))) return String(event.key);
+  return String(event.code || event.key || '').trim();
+}
+
+function voiceShortcutKeyLabel(token) {
+  const labels = { Control: 'Ctrl', Meta: '⌘', Alt: 'Alt', Shift: 'Shift' };
+  if (labels[token]) return labels[token];
+  if (/^Key[A-Z]$/.test(token)) return token.slice(3);
+  if (/^Digit[0-9]$/.test(token)) return token.slice(5);
+  if (/^Numpad/.test(token)) return token.replace(/^Numpad/, '数字键 ');
+  return token.replace(/^Arrow/, '方向');
+}
+
+function formatVoiceShortcutKeys(keys) {
+  return normalizeVoiceShortcutKeys(keys).map(voiceShortcutKeyLabel).join(' + ');
+}
+
+function setVoiceConfigError(message) {
+  const error = document.getElementById('voiceConfigError');
+  if (error) error.textContent = String(message || '');
+}
+
+function renderVoiceConfigDraft() {
+  const draft = normalizeVoiceSettings(voiceConfigDraft);
+  voiceConfigDraft = { segmentSeconds: draft.segmentSeconds, shortcutKeys: draft.shortcutKeys.slice() };
+  const secondsInput = document.getElementById('voiceSegmentSecondsInput');
+  const captureBtn = document.getElementById('voiceShortcutCaptureBtn');
+  if (secondsInput) secondsInput.value = String(draft.segmentSeconds);
+  if (captureBtn) {
+    captureBtn.textContent = draft.shortcutKeys.length ? formatVoiceShortcutKeys(draft.shortcutKeys) : '未设置，点击后按快捷键';
+    captureBtn.classList.toggle('is-capturing', voiceShortcutCaptureActive);
+  }
+}
+
+function openVoiceConfigPanel() {
+  const settingsPanel = getSettingsPanel();
+  const overlay = document.getElementById('voiceConfigOverlay');
+  if (!settingsPanel || !overlay) return;
+  voiceConfigDraft = normalizeVoiceSettings(getVoiceSettings());
+  voiceShortcutCaptureActive = false;
+  voiceShortcutCaptureHeld = [];
+  voiceShortcutCaptureError = false;
+  setVoiceConfigError('');
+  renderVoiceConfigDraft();
+  settingsPanel.classList.add('voice-config-active');
+  overlay.classList.add('show');
+  overlay.setAttribute('aria-hidden', 'false');
+  const secondsInput = document.getElementById('voiceSegmentSecondsInput');
+  if (secondsInput) secondsInput.focus();
+}
+
+function closeVoiceConfigPanel() {
+  const settingsPanel = getSettingsPanel();
+  const overlay = document.getElementById('voiceConfigOverlay');
+  voiceShortcutCaptureActive = false;
+  voiceShortcutCaptureHeld = [];
+  voiceShortcutCaptureError = false;
+  voiceConfigDraft = null;
+  if (overlay) {
+    overlay.classList.remove('show');
+    overlay.setAttribute('aria-hidden', 'true');
+  }
+  if (settingsPanel) settingsPanel.classList.remove('voice-config-active');
+}
+
+function handleVoiceConfigOverlayClick(event) {
+  if (event && event.target === event.currentTarget) closeVoiceConfigPanel();
+}
+
+function beginVoiceShortcutCapture() {
+  if (!voiceConfigDraft) voiceConfigDraft = normalizeVoiceSettings(getVoiceSettings());
+  voiceShortcutCaptureActive = true;
+  voiceShortcutCaptureHeld = [];
+  voiceShortcutCaptureError = false;
+  setVoiceConfigError('请按下至少一个修饰键，可再组合一个按键');
+  renderVoiceConfigDraft();
+  const button = document.getElementById('voiceShortcutCaptureBtn');
+  if (button) button.focus();
+}
+
+function clearVoiceShortcutDraft() {
+  if (!voiceConfigDraft) voiceConfigDraft = normalizeVoiceSettings(getVoiceSettings());
+  voiceShortcutCaptureActive = false;
+  voiceShortcutCaptureHeld = [];
+  voiceShortcutCaptureError = false;
+  voiceConfigDraft.shortcutKeys = [];
+  setVoiceConfigError('');
+  renderVoiceConfigDraft();
+}
+
+function finishVoiceShortcutCapture() {
+  const keys = normalizeVoiceShortcutKeys(voiceShortcutCaptureHeld);
+  if (keys.length < 1) {
+    voiceShortcutCaptureError = true;
+    setVoiceConfigError('快捷键必须包含至少一个修饰键');
+    return;
+  }
+  voiceConfigDraft.shortcutKeys = keys;
+  voiceShortcutCaptureActive = false;
+  voiceShortcutCaptureHeld = [];
+  voiceShortcutCaptureError = false;
+  setVoiceConfigError('');
+  renderVoiceConfigDraft();
+}
+
+function handleVoiceShortcutCaptureKeydown(event) {
+  if (!voiceShortcutCaptureActive) return false;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if (event.repeat) return true;
+  const token = voiceShortcutTokenFromEvent(event);
+  if (!token) return true;
+  if (!voiceShortcutCaptureHeld.includes(token)) voiceShortcutCaptureHeld.push(token);
+  if (voiceShortcutCaptureHeld.length > 2) {
+    voiceShortcutCaptureActive = false;
+    voiceShortcutCaptureHeld = [];
+    voiceShortcutCaptureError = true;
+    setVoiceConfigError('快捷键最多只能包含 2 个按键');
+    renderVoiceConfigDraft();
+  } else {
+    const button = document.getElementById('voiceShortcutCaptureBtn');
+    if (button) button.textContent = voiceShortcutCaptureHeld.map(voiceShortcutKeyLabel).join(' + ');
+  }
+  return true;
+}
+
+function handleVoiceShortcutCaptureKeyup(event) {
+  if (!voiceShortcutCaptureActive) return false;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if (voiceShortcutCaptureHeld.includes(voiceShortcutTokenFromEvent(event))) finishVoiceShortcutCapture();
+  return true;
+}
+
+function isVoiceShortcutMainPage() {
+  const settingsOverlay = document.getElementById('settingsOverlay');
+  if (settingsOverlay && settingsOverlay.classList.contains('show')) return false;
+  return !Array.from(document.querySelectorAll('.overlay.show')).some(el => {
+    return el.id !== 'limitToast' && el.id !== 'modelSelectToast' && el.id !== 'cmdToast';
+  });
+}
+
+function isVoiceShortcutMatch(event) {
+  const keys = normalizeVoiceShortcutKeys(getVoiceSettings().shortcutKeys);
+  if (keys.length < 1 || keys.length > 2) return false;
+  const modifiers = { Control: !!event.ctrlKey, Meta: !!event.metaKey, Alt: !!event.altKey, Shift: !!event.shiftKey };
+  for (const modifier of VOICE_SHORTCUT_MODIFIER_KEYS) {
+    if (modifiers[modifier] !== keys.includes(modifier)) return false;
+  }
+  const nonModifier = keys.find(key => !VOICE_SHORTCUT_MODIFIER_KEYS.has(key));
+  return nonModifier
+    ? voiceShortcutTokenFromEvent(event) === nonModifier
+    : keys.includes(voiceShortcutTokenFromEvent(event));
+}
+
+function handleVoiceShortcutKeydown(event) {
+  if (voiceShortcutCaptureActive && handleVoiceShortcutCaptureKeydown(event)) return;
+  if (event.defaultPrevented || event.repeat || !isVoiceShortcutMainPage()) return;
+  const button = document.getElementById('voiceInputBtn');
+  if (!button || !button.classList.contains('is-visible') || isVoiceInputSessionLocked()) return;
+  if (!isVoiceShortcutMatch(event)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const input = document.getElementById('msgInput');
+  if (input && document.activeElement === input && typeof input.blur === 'function') input.blur();
+  voiceInputState.activation = 'shortcut';
+  voiceInputState.pressActive = true;
+  voiceInputState.pointerId = null;
+  void startVoiceInput();
+}
+
+function handleVoiceShortcutKeyup(event) {
+  if (voiceShortcutCaptureActive && handleVoiceShortcutCaptureKeyup(event)) return;
+  if (voiceInputState.activation !== 'shortcut') return;
+  const keys = normalizeVoiceShortcutKeys(getVoiceSettings().shortcutKeys);
+  if (!keys.includes(voiceShortcutTokenFromEvent(event))) return;
+  event.preventDefault();
+  voiceInputState.pressActive = false;
+  setVoiceInputButtonRecording(false);
+  void stopVoiceInput({ send: true });
+}
+
+document.addEventListener('keydown', handleVoiceShortcutKeydown, true);
+document.addEventListener('keyup', handleVoiceShortcutKeyup, true);
+window.addEventListener('blur', () => {
+  if (voiceInputState.activation === 'shortcut') {
+    voiceInputState.pressActive = false;
+    setVoiceInputButtonRecording(false);
+    void stopVoiceInput({ send: true });
+  }
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' || voiceInputState.activation !== 'shortcut') return;
+  voiceInputState.pressActive = false;
+  setVoiceInputButtonRecording(false);
+  void stopVoiceInput({ send: true });
+});
+
+function saveVoiceConfigPanel() {
+  const secondsInput = document.getElementById('voiceSegmentSecondsInput');
+  if (voiceShortcutCaptureActive || voiceShortcutCaptureError) {
+    setVoiceConfigError('请先完成快捷键录入，或点击清空');
+    return;
+  }
+  const rawSeconds = String(secondsInput && secondsInput.value || '').trim();
+  const seconds = Number(rawSeconds);
+  if (!rawSeconds || !Number.isInteger(seconds) || seconds < VOICE_INPUT_MIN_SEGMENT_SECONDS || seconds > VOICE_INPUT_MAX_SEGMENT_SECONDS) {
+    setVoiceConfigError('截断时长必须是 1–60 的整数');
+    if (secondsInput) secondsInput.focus();
+    return;
+  }
+  const shortcutKeys = normalizeVoiceShortcutKeys(voiceConfigDraft && voiceConfigDraft.shortcutKeys);
+  if (voiceConfigDraft && voiceConfigDraft.shortcutKeys.length && !shortcutKeys.length) {
+    setVoiceConfigError('快捷键必须包含至少一个修饰键，且最多 2 个按键');
+    return;
+  }
+  state.settings.voice = { segmentSeconds: seconds, shortcutKeys };
+  saveSettingsToStorage();
+  syncVoiceInputUI();
+  closeVoiceConfigPanel();
 }
 
 // ===== Settings =====
@@ -43886,6 +44735,7 @@ function updateSettingsFooterActions() {
 }
 
 async function openSettings() {
+  if (isVoiceInputSessionLocked()) return;
   if (isOnboardingActive() && ['vfs-intro', 'vfs-create', 'vfs-upload'].includes(String(onboardingState.step || '').trim())) return;
   closeQuickFanMenu();
   closePluginModal();
@@ -43899,6 +44749,7 @@ async function openSettings() {
   hideModelSelectToast();
   hideInputReloadConfirm();
   closeRuntimeHostPanel();
+  closeVoiceConfigPanel();
   updateSettingsHostButton();
   hideNewAgentInput();
   hideAgentImportChooser();
@@ -43969,6 +44820,7 @@ function closeSettings(force) {
   cancelAllModelConfigurationTests({ silent: true });
   hideModelKeyHintPreview();
   hideModelConfigOverflowPreview();
+  closeVoiceConfigPanel();
   closeMediaConfigPanel({ force: true, restoreEntry: false, preserveDraft: false });
   closeModelCurlImportPanel({ restoreFocus: false });
   closeRuntimeHostPanel();
@@ -47722,6 +48574,12 @@ function applyThinkingVerifyAppearance(toggle, label, enabled) {
 }
 
 function onAgentSelectChange() {
+  if (isVoiceInputSessionLocked()) {
+    const select = document.getElementById('agentSelect');
+    const currentAgentId = String((state.activeChat && getChatAgentId(state.activeChat)) || state.settings.agentId || '').trim();
+    if (select) select.value = currentAgentId;
+    return;
+  }
   // Close swarm panel when switching agent
   hideNewAgentInput();
   hideSwarmPanel();
@@ -49235,6 +50093,7 @@ async function removeModelEntry(btn) {
       }
       state.settings.models = normalizeModelMap(data.models || {});
       syncModelRuntimeTokenCacheFromSettings();
+      syncVoiceInputUI();
       clearDeletedMultimodalProviderReferences(persistedModel);
       state.selectedModel = resolveSelectableConfiguredModelName(state.selectedModel, state.settings.models || {}) || null;
     } catch (e) {
@@ -49713,7 +50572,7 @@ async function confirmSettingsSaveDraftConfirm() {
 }
 
 async function saveSettings() {
-  if (isSwarmTourInteractionLocked() || isRemoteAgentTourInteractionLocked()) return;
+  if (isVoiceInputSessionLocked() || isSwarmTourInteractionLocked() || isRemoteAgentTourInteractionLocked()) return;
   if (isRemoteReadonlySiteAccess()) return;
   if (settingsSaveDraftConfirmState.action) return;
   const draftAction = getSettingsSaveDraftConfirmAction();
@@ -49725,7 +50584,7 @@ async function saveSettings() {
 }
 
 async function saveSettingsAsync() {
-  if (isRemoteReadonlySiteAccess()) return;
+  if (isVoiceInputSessionLocked() || isRemoteReadonlySiteAccess()) return;
   const agentId = document.getElementById('agentSelect').value;
   const nextOnboardingEnabled = getSettingsOnboardingDraftEnabled();
   if (!agentId) { setSettingsErrorMessage('Agent 为必填项'); return; }
@@ -49823,6 +50682,7 @@ async function saveSettingsAsync() {
       }
       state.settings.models = normalizeModelMap(data.models || {});
       syncModelRuntimeTokenCacheFromSettings();
+      syncVoiceInputUI();
       normalizedRemovedModels.forEach(clearDeletedMultimodalProviderReferences);
       document.querySelectorAll('#modelEntries .model-entry').forEach(entry => {
         const model = normalizeModelName(entry.querySelector('select') && entry.querySelector('select').value);

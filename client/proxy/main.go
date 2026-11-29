@@ -5578,14 +5578,27 @@ func (p *ProxyServer) HandleConsume(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = parsed
 	}
-	result, err := tokenconsume.QueryLatestRange(db, r.URL.Query().Get("agentId"), startTimestamp, closeTimestamp, limit)
+	kind := strings.TrimSpace(r.URL.Query().Get("kind"))
+	if kind != "" && kind != "model" && kind != "voice" {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "kind must be model or voice"})
+		return
+	}
+	agentID := r.URL.Query().Get("agentId")
+	result, err := tokenconsume.QueryLatestRangeByKind(db, agentID, startTimestamp, closeTimestamp, limit, kind)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "query error: " + err.Error()})
 		return
 	}
+	voiceAvailable, err := tokenconsume.HasVoiceRecords(db, agentID, startTimestamp, closeTimestamp)
+	if err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "query voice usage error: " + err.Error()})
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]interface{}{"status": 0, "details": result.Details, "summary": result.Summary})
+	json.NewEncoder(w).Encode(map[string]interface{}{"status": 0, "details": result.Details, "summary": result.Summary, "voiceAvailable": voiceAvailable})
 }
 
 func proxySandboxTarget(r *http.Request) (string, string, error) {
@@ -11117,6 +11130,7 @@ func runServe(opts serveOptions) {
 	mux.HandleFunc("/api/upload", proxy.HandleUpload)
 	mux.HandleFunc("/api/config", proxy.HandleSwarm)
 	mux.HandleFunc("/api/token", proxy.HandleToken)
+	mux.HandleFunc("/api/asr", proxy.HandleASR)
 	mux.HandleFunc("/api/consume", proxy.HandleConsume)
 	mux.HandleFunc("/api/sandbox", proxy.HandleSandbox)
 	mux.HandleFunc("/api/sandbox=off", proxy.HandleSandbox)
