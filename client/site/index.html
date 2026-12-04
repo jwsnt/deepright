@@ -4626,7 +4626,8 @@ body.quick-fan-transition-active{cursor:progress}
 
 /* File Editor Overlay */
 .file-editor-overlay{position:fixed;inset:0;padding:16px;box-sizing:border-box;z-index:240;display:flex;align-items:center;justify-content:center;background:rgba(14,22,38,.2);backdrop-filter:blur(10px) saturate(135%);-webkit-backdrop-filter:blur(10px) saturate(135%);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .3s,visibility 0s linear .3s}
-.file-editor-path-lock{width:18px;height:18px;padding:0;border:none;background:transparent;color:var(--text-muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto;border-radius:6px;transition:color .16s ease,background .16s ease,transform .16s ease}
+.file-editor-path-actions{display:flex;align-items:center;gap:1px;flex:0 0 auto}
+.file-editor-path-lock{width:18px;height:18px;padding:0;border:none;background:transparent;color:var(--text-muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 18px;border-radius:6px;transition:color .16s ease,background .16s ease,transform .16s ease}
 .file-editor-path-lock:hover,.file-editor-path-lock:focus-visible{color:var(--accent);background:rgba(var(--accent-rgb),.1);transform:translateY(-1px);outline:none}
 .file-editor-path-lock.locked{color:#c56a1d}
 .file-editor-path-lock svg{width:16px;height:16px;display:block;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
@@ -4650,9 +4651,9 @@ body.quick-fan-transition-active{cursor:progress}
 .file-editor-panel.media-preview .fe-video-stage .fe-video{width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain}
 .file-editor-panel:not(.auto-size){height:700px}
 .file-editor-header{padding:8px 12px;font-size:12px;color:var(--text-muted);border-bottom:1px solid color-mix(in srgb,var(--border) 56%,rgba(255,255,255,.26));display:flex;align-items:center;gap:8px;flex-shrink:0;background:linear-gradient(180deg,rgba(255,255,255,.58),rgba(255,255,255,.3))}
-.file-editor-path-wrap{display:flex;align-items:center;gap:7px;min-width:0;flex:1}
+.file-editor-path-wrap{display:flex;align-items:center;gap:5px;min-width:0;flex:1}
 #fileEditorPath{color:#40577f;font-weight:600;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.file-editor-path-copy{width:28px;height:28px;flex:0 0 28px;padding:0;border:0;border-radius:8px;background:transparent;color:#48638f;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:var(--transition)}.file-editor-path-copy svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.file-editor-path-copy:hover:not(:disabled),.file-editor-path-copy:focus-visible{outline:none;background:rgba(var(--accent-rgb),.12);color:var(--accent);transform:translateY(-1px)}.file-editor-path-copy:disabled{opacity:.45;cursor:not-allowed}
+.file-editor-path-copy{width:18px;height:18px;flex:0 0 18px;padding:0;border:0;border-radius:6px;background:transparent;color:#48638f;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:var(--transition)}.file-editor-path-copy svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.file-editor-path-copy:hover:not(:disabled),.file-editor-path-copy:focus-visible{outline:none;background:rgba(var(--accent-rgb),.12);color:var(--accent);transform:translateY(-1px)}.file-editor-path-copy:disabled{opacity:.45;cursor:not-allowed}
 [data-theme="dark"] .file-editor-path-copy{color:#d5e4ff}[data-theme="dark"] .file-editor-path-copy:hover:not(:disabled),[data-theme="dark"] .file-editor-path-copy:focus-visible{background:rgba(255,255,255,.1);color:#fff}
 .file-editor-content{flex:1;overflow-y:auto;padding:12px;background:rgba(255,250,246,.94)}
 [data-theme="dark"] .file-editor-content{background:rgba(8,16,30,.94)}
@@ -7066,12 +7067,14 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
   <div class="file-editor-panel">
     <div class="file-editor-header">
       <div class="file-editor-path-wrap">
-        <button class="file-editor-path-copy" type="button" id="fileEditorPathCopyBtn" onclick="feCopyPreviewAbsolutePath()" aria-label="复制文件绝对路径" title="复制文件绝对路径" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
-        </button>
-        <button class="file-editor-path-lock" type="button" id="fileEditorAutoUpdateLockBtn" onclick="feToggleAutoUpdateDisable(event)" aria-label="禁止自动更新" title="禁止自动更新" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v3"/></svg>
-        </button>
+        <div class="file-editor-path-actions">
+          <button class="file-editor-path-copy" type="button" id="fileEditorPathCopyBtn" onclick="feCopyPreviewAbsolutePath()" aria-label="复制文件绝对路径" title="复制文件绝对路径" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
+          </button>
+          <button class="file-editor-path-lock" type="button" id="fileEditorAutoUpdateLockBtn" onclick="feToggleAutoUpdateDisable(event)" aria-label="禁止自动更新" title="禁止自动更新" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v3"/></svg>
+          </button>
+        </div>
         <span id="fileEditorPath"></span>
       </div>
       <div class="file-editor-header-actions">
