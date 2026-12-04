@@ -50,6 +50,23 @@ go build -o integration ./
 
 ## 本次联动更新
 
+### Soul.md / User.md 自动更新锁定
+
+虚拟文件系统根目录中的 `Soul.md` 或 `User.md`（文件名不区分大小写）支持按 Agent 独立锁定“禁止自动更新”。在预览/编辑页文件名左侧、复制路径按钮右侧点击锁定按钮，或直接点击对应文件图标，确认后即可切换锁定状态；确认框支持“取消”/“确定”，也支持 `Esc` 取消和 `Enter` 确定。解锁时再次点击同一按钮并确认即可。
+
+锁定状态持久化在对应 Agent 目录的 `config.json`：
+
+```json
+{
+  "soul_update_disable": true,
+  "user_update_disable": true
+}
+```
+
+这两个字段分别对应 `Soul.md` 与 `User.md`，互不影响。锁定只提示服务端不要通过 CLI 自动修改对应文件，不会阻止用户在虚拟文件系统中预览、编辑和手动保存。状态变更只影响后续请求；未锁定时，转发 metadata 中完全省略对应字段。聊天、备忘录定时任务和飞书/邮件等插件消息会在请求生成时实时读取当前 Agent 状态，并按需携带 `soul_update_disable: true` 或 `user_update_disable: true`。
+
+默认规则：新建 Agent 两个文件均为锁定，复制 Agent 后目标 Agent 两个文件均为未锁定；升级前已有且缺少字段的 Agent 按未锁定处理。
+
 - `agent`
   - Agent metadata 中的 `git` 路径改为每次实时探测，不再跟随共享缓存返回旧值
   - Agent metadata 中的 `skills[].compatibility` 兼容字符串和数组两种写法，并统一输出为字符串

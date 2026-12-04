@@ -1009,6 +1009,28 @@ func hydrateAgentOutput(output *AgentOutput, chatID string) {
 	}
 }
 
+func injectAgentAutoUpdateDisableMetadata(metaMap map[string]interface{}, output *AgentOutput) {
+	if metaMap == nil {
+		return
+	}
+	delete(metaMap, "soul_update_disable")
+	delete(metaMap, "user_update_disable")
+	if output == nil {
+		return
+	}
+	agentID, _ := metaMap["agentId"].(string)
+	agent := findAgent(output.Agents, strings.TrimSpace(agentID))
+	if agent == nil {
+		return
+	}
+	if agent.SoulUpdateDisable {
+		metaMap["soul_update_disable"] = true
+	}
+	if agent.UserUpdateDisable {
+		metaMap["user_update_disable"] = true
+	}
+}
+
 func disabledSkillPathsForChat(chatID string) ([]string, error) {
 	chatID = strings.TrimSpace(chatID)
 	if chatID == "" {
@@ -4225,7 +4247,8 @@ func appendTimestampToFilename(path string, ts time.Time) string {
 	return base + "_" + stamp + ext
 }
 
-// HandleEdit serves POST /api/edit?agentId=xxx&path=yyy, writing content to a file under the agent's workspace.
+// HandleEdit serves POST /api/edit?agentId=xxx&path=yyy, writing content to a
+// file under the agent's workspace or to an explicitly supplied absolute path.
 func (p *ProxyServer) HandleEdit(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -4239,15 +4262,22 @@ func (p *ProxyServer) HandleEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Reject absolute paths
-	if filepath.IsAbs(relPath) || strings.HasPrefix(relPath, "~") {
-		writeEditResponse(w, EditResponse{AgentID: agentID, Path: relPath, Content: "只支持相对路径", Status: 1})
+	expandedPath, err := ExpandPath(relPath)
+	if err != nil {
+		writeEditResponse(w, EditResponse{AgentID: agentID, Path: relPath, Content: "路径解析失败: " + err.Error(), Status: 1})
 		return
 	}
-	cleanRelPath := filepath.Clean(relPath)
-	if cleanRelPath == "." || cleanRelPath == "" || cleanRelPath == ".." || strings.HasPrefix(cleanRelPath, ".."+string(filepath.Separator)) {
-		writeEditResponse(w, EditResponse{AgentID: agentID, Path: relPath, Content: "只支持 workspace 下的相对路径", Status: 1})
-		return
+	absolutePath := filepath.IsAbs(expandedPath)
+	cleanPath := filepath.Clean(expandedPath)
+	if !absolutePath {
+		if strings.HasPrefix(relPath, "~") {
+			writeEditResponse(w, EditResponse{AgentID: agentID, Path: relPath, Content: "路径必须是相对路径或绝对路径", Status: 1})
+			return
+		}
+		if cleanPath == "." || cleanPath == "" || cleanPath == ".." || strings.HasPrefix(cleanPath, ".."+string(filepath.Separator)) {
+			writeEditResponse(w, EditResponse{AgentID: agentID, Path: relPath, Content: "只支持 workspace 下的相对路径或绝对路径", Status: 1})
+			return
+		}
 	}
 	saveAsNew := strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("saveAsNew")), "true")
 
@@ -4269,19 +4299,27 @@ func (p *ProxyServer) HandleEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	targetRelPath := cleanRelPath
+	targetPath := cleanPath
 	if saveAsNew {
-		targetRelPath = appendTimestampToFilename(cleanRelPath, time.Now())
+		targetPath = appendTimestampToFilename(cleanPath, time.Now())
 	}
 
-	resolved, err := resolveCaseInsensitiveUnderRoot(workspace, targetRelPath)
-	if err != nil {
-		writeEditResponse(w, EditResponse{AgentID: agentID, Path: relPath, Content: "路径解析失败: " + err.Error(), Status: 1})
-		return
-	}
-	if !ensurePathWithinRoot(workspace, resolved) {
-		writeEditResponse(w, EditResponse{AgentID: agentID, Path: relPath, Content: "只支持 workspace 下的相对路径", Status: 1})
-		return
+	var resolved string
+	if absolutePath {
+		// Absolute paths are explicitly requested by the caller and are not
+		// constrained to the Agent workspace. Keep the cleaned path as-is so
+		// missing files and parent directories can be created normally.
+		resolved = targetPath
+	} else {
+		resolved, err = resolveCaseInsensitiveUnderRoot(workspace, targetPath)
+		if err != nil {
+			writeEditResponse(w, EditResponse{AgentID: agentID, Path: relPath, Content: "路径解析失败: " + err.Error(), Status: 1})
+			return
+		}
+		if !ensurePathWithinRoot(workspace, resolved) {
+			writeEditResponse(w, EditResponse{AgentID: agentID, Path: relPath, Content: "只支持 workspace 下的相对路径或绝对路径", Status: 1})
+			return
+		}
 	}
 
 	// Check if target is a directory
@@ -4661,12 +4699,93 @@ func (p *ProxyServer) HandleAgentInit(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "failed to copy default-dir: " + err.Error()})
 		return
 	}
+	if err := agentcore.UpdateAutoUpdateDisable(agentDir, boolPtr(true), boolPtr(true)); err != nil {
+		_ = os.RemoveAll(agentDir)
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "failed to initialize auto-update locks: " + err.Error()})
+		return
+	}
 
 	// Flush agent cache
 	flushAgentCache()
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{"status": 0, "name": name, "path": agentDir})
+}
+
+func boolPtr(value bool) *bool { return &value }
+
+func writeAgentJSONResponse(w http.ResponseWriter, statusCode int, payload map[string]interface{}) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(statusCode)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+// HandleAgentAutoUpdateDisable updates one persistent Agent-level lock.
+func (p *ProxyServer) HandleAgentAutoUpdateDisable(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		agentID := strings.TrimSpace(r.URL.Query().Get("agentId"))
+		if agentID == "" {
+			writeAgentJSONResponse(w, http.StatusBadRequest, map[string]interface{}{"status": 1, "content": "agentId is required"})
+			return
+		}
+		metadata, err := getAgentOutput(p.AgentDir, p.DeviceID, p.CacheTTL)
+		if err != nil {
+			writeAgentJSONResponse(w, http.StatusInternalServerError, map[string]interface{}{"status": 1, "content": "agent metadata error: " + err.Error()})
+			return
+		}
+		agent := findAgent(metadata.Agents, agentID)
+		if agent == nil {
+			writeAgentJSONResponse(w, http.StatusNotFound, map[string]interface{}{"status": 1, "content": "agent not found: " + agentID})
+			return
+		}
+		writeAgentJSONResponse(w, http.StatusOK, map[string]interface{}{"status": 0, "agentId": agentID, "soul_update_disable": agent.SoulUpdateDisable, "user_update_disable": agent.UserUpdateDisable})
+		return
+	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	agentID := strings.TrimSpace(r.URL.Query().Get("agentId"))
+	if agentID == "" {
+		writeAgentJSONResponse(w, http.StatusBadRequest, map[string]interface{}{"status": 1, "content": "agentId is required"})
+		return
+	}
+	var payload struct {
+		File     string `json:"file"`
+		Disabled *bool  `json:"disabled"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil || payload.Disabled == nil {
+		writeAgentJSONResponse(w, http.StatusBadRequest, map[string]interface{}{"status": 1, "content": "file and disabled are required"})
+		return
+	}
+	file := strings.TrimSpace(payload.File)
+	if filepath.Base(file) != file || (!strings.EqualFold(file, "SOUL.md") && !strings.EqualFold(file, "USER.md")) {
+		writeAgentJSONResponse(w, http.StatusBadRequest, map[string]interface{}{"status": 1, "content": "file must be Soul.md or User.md"})
+		return
+	}
+	metadata, err := getAgentOutput(p.AgentDir, p.DeviceID, p.CacheTTL)
+	if err != nil {
+		writeAgentJSONResponse(w, http.StatusInternalServerError, map[string]interface{}{"status": 1, "content": "agent metadata error: " + err.Error()})
+		return
+	}
+	agent := findAgent(metadata.Agents, agentID)
+	if agent == nil {
+		writeAgentJSONResponse(w, http.StatusNotFound, map[string]interface{}{"status": 1, "content": "agent not found: " + agentID})
+		return
+	}
+	var soul, user *bool
+	if strings.EqualFold(file, "SOUL.md") {
+		soul = payload.Disabled
+	} else {
+		user = payload.Disabled
+	}
+	if err := agentcore.UpdateAutoUpdateDisable(agent.Workspace, soul, user); err != nil {
+		writeAgentJSONResponse(w, http.StatusInternalServerError, map[string]interface{}{"status": 1, "content": err.Error()})
+		return
+	}
+	flushAgentCache()
+	writeAgentJSONResponse(w, http.StatusOK, map[string]interface{}{"status": 0, "agentId": agentID, "file": file, "disabled": *payload.Disabled})
 }
 
 // HandleAgentDelete serves GET /api/agent/delete?name=xxx, deleting an agent directory.
@@ -6136,8 +6255,7 @@ func (p *ProxyServer) HandleSwarm(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "description exceeds 200 characters"})
 		return
 	}
-	out, _ := json.MarshalIndent(sc, "", "  ")
-	if err := os.WriteFile(filepath.Join(workspace, "config.json"), out, 0644); err != nil {
+	if err := agentcore.UpdateAgentConfig(workspace, body); err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "write failed: " + err.Error()})
 		return
@@ -9973,6 +10091,7 @@ func runDueTask(p *ProxyServer, db *sql.DB, task dueTask, alreadyStarted bool) b
 	metaMap["verify"] = task.Verify
 	metaMap["router_disable"] = task.RouterDisable
 	injectProxyApplicationDataDirMetadata(metaMap, p.AgentDir)
+	injectAgentAutoUpdateDisableMetadata(metaMap, metadata)
 	mediaByAgentID := injectLiveAgentMediaIntoAgentList(metaMap)
 	selectedAgent := selectedAgentMetadata(metadata, task.AgentID)
 	attachLiveAgentMedia(selectedAgent, workspaceForAgent(metadata, task.AgentID), mediaByAgentID[strings.TrimSpace(task.AgentID)])
@@ -10386,6 +10505,7 @@ func (p *ProxyServer) HandleChatCompletions(w http.ResponseWriter, r *http.Reque
 	// merged body as-is without any query-based metadata expansion.
 	sharedutil.MergeMetadataFields(metaMap, reqData["metadata"])
 	injectProxyApplicationDataDirMetadata(metaMap, p.AgentDir)
+	injectAgentAutoUpdateDisableMetadata(metaMap, metadata)
 	if db, err := getDataDB(); err != nil {
 		log.Printf("provider config lookup failed: %v", err)
 		http.Error(w, "Failed to read provider config", http.StatusInternalServerError)
@@ -11125,6 +11245,7 @@ func runServe(opts serveOptions) {
 	mux.HandleFunc("/api/heartbeat", proxy.HandleHeartbeat)
 	mux.HandleFunc("/api/log_cleanup_status", handleProxyLogCleanupStatus)
 	mux.HandleFunc("/api/agent/init", proxy.HandleAgentInit)
+	mux.HandleFunc("/api/agent/auto-update-disable", proxy.HandleAgentAutoUpdateDisable)
 	mux.HandleFunc("/api/agent/delete", proxy.HandleAgentDelete)
 	mux.HandleFunc("/api/agent/create", proxy.HandleAgentCreate)
 	mux.HandleFunc("/api/upload", proxy.HandleUpload)

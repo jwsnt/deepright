@@ -1666,8 +1666,8 @@ POST /api/sandbox=off?agentId=A&chatId=chat-001
 
 ### `/api/edit`
 
-- 用于向 Agent workspace 写入或新建文件
-- 拒绝越界路径和非法绝对路径
+- 用于向 Agent workspace 写入或新建文件，也支持传入绝对路径写入指定文件
+- 相对路径必须位于对应 Agent workspace 内；绝对路径不受 workspace 限制
 - 当前前端在回写 `config.json` 时，请求体也会兼容额外的 `media` 字段，便于与 `/api/config` 共用同一份 Agent 级多模态输出配置结构
 
 ### `media` 字段说明

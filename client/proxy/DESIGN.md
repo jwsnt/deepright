@@ -772,8 +772,11 @@ sandbox helper 路径来源于 `config/config.json` 里的：
 
 `proxy` 当前文件接口并不完全一致，分成两类：
 
-- 受 workspace 约束的接口
+- 支持相对路径和绝对路径的写入接口
   - `POST /api/edit`
+  - `/api/edit` 的相对路径必须落在对应 Agent workspace 下，绝对路径可直接写入
+
+- 受 workspace 约束的接口
   - `GET /api/del`
   - 相对路径必须落在对应 Agent workspace 下
 
@@ -788,6 +791,7 @@ sandbox helper 路径来源于 `config/config.json` 里的：
 - `/api/edit`
   - 文本文件直接写入
   - 二进制后缀文件要求 body 里的 `content` 为 base64
+  - 支持 workspace 内相对路径和文件系统绝对路径
   - `saveAsNew=true` 时会自动追加时间戳另存
 
 - `/api/raw`
@@ -995,7 +999,7 @@ CLI `proxy log-skill ...` 直接复用同一导出函数 `exportRoundLog(...)`�
 - `proxy` 与 `integration` 已统一使用主应用 `config/config.json` 记录运行态启动配置
 - `serve` 的 `--port` 参数优先于 `config/config.json.port`，未配置时回退至 `8080`
 - 帮助文案已暴露 `proxy sandbox ...`，但 `main()` 尚未把它注册成正式顶层 CLI 子命令
-- 文件接口的安全边界并不完全统一：`/api/edit`、`/api/del` 严格限制在 workspace，下游的 `/api/data`、`/api/files`、`/api/raw`、`/api/folder?path=...` 则仍允许绝对路径能力
+- 文件接口的安全边界并不完全统一：`/api/edit` 的相对路径与 `/api/del` 严格限制在 workspace，`/api/edit` 也支持调用方明确提供的绝对路径；下游的 `/api/data`、`/api/files`、`/api/raw`、`/api/folder?path=...` 则仍允许绝对路径能力
 - 许多实现细节直接依赖共享 sqlite 同文件协作，而不是明确的服务边界；这让它与 `knowledge`、`connect`、`agentcore` 的运行时耦合较深
 
 ## 总结

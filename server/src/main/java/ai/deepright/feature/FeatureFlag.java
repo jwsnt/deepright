@@ -16,6 +16,10 @@ public class FeatureFlag {
     // 是否为主动更新知识库请求
     public static final String KEY_KNOWLEDGE_COMMIT = "knowledge_commit";
 
+    public static final String KEY_SOUL_UPDATE = "soul_update_disable";
+
+    public static final String KEY_USER_UPDATE = "user_update_disable";
+
     // 是否为主动更新偏好请求
     public static final String KEY_PROFILE_COMMIT = "profile_commit";
 
@@ -78,6 +82,20 @@ public class FeatureFlag {
         } else {
             return false;
         }
+    }
+
+    public static Boolean isDisabledProfile(WorkflowTask workTask) throws Exception {
+        // Soul或User全关闭更新
+        return FeatureFlag.isDisabledSoul(workTask) && FeatureFlag.isDisableUser(workTask);
+    }
+
+    public static Boolean isDisabledSoul(WorkflowTask workTask) throws Exception {
+        // 默认允许更新
+        return MapUtils.getBoolean(workTask.getMetadata(), "soul_update_disable", false);
+    }
+
+    public static Boolean isDisableUser(WorkflowTask workTask) throws Exception {
+        return MapUtils.getBoolean(workTask.getMetadata(), "user_update_disable", false);
     }
 
     public static Boolean isSandbox(WorkflowTask workTask) throws Exception {

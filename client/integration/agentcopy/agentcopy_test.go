@@ -52,7 +52,7 @@ func TestCopyCopiesManagedEntriesAndKnowledge(t *testing.T) {
 	assertAgentCopyTestFile(t, filepath.Join(agentRoot, targetAgentID, "SOUL.md"), "source soul")
 	assertAgentCopyTestFile(t, filepath.Join(agentRoot, targetAgentID, "USER.md"), "source user")
 	assertAgentCopyTestFile(t, filepath.Join(agentRoot, targetAgentID, "Knowledge.md"), "source uppercase knowledge")
-	assertAgentCopyTestFile(t, filepath.Join(agentRoot, targetAgentID, "config.json"), `{"keep":true}`)
+	assertAgentCopyTestFile(t, filepath.Join(agentRoot, targetAgentID, "config.json"), "{\n  \"keep\": true,\n  \"soul_update_disable\": false,\n  \"user_update_disable\": false\n}\n")
 	assertAgentCopyTestFile(t, filepath.Join(agentRoot, targetAgentID, "workspace", "keep.md"), "keep target workspace")
 	assertAgentCopyTestFile(t, filepath.Join(knowledgeRoot, targetAgentID, "wiki", "index.md"), "source knowledge")
 
@@ -81,7 +81,7 @@ func TestCopyRemovesTargetManagedEntriesWhenSourceMissing(t *testing.T) {
 	assertAgentCopyTestMissing(t, filepath.Join(agentRoot, "TargetAgent", "USER.md"))
 	assertAgentCopyTestMissing(t, filepath.Join(agentRoot, "TargetAgent", "Knowledge.md"))
 	assertAgentCopyTestMissing(t, filepath.Join(knowledgeRoot, "TargetAgent"))
-	assertAgentCopyTestFile(t, filepath.Join(agentRoot, "TargetAgent", "config.json"), `{"keep":true}`)
+	assertAgentCopyTestFile(t, filepath.Join(agentRoot, "TargetAgent", "config.json"), "{\n  \"keep\": true,\n  \"soul_update_disable\": false,\n  \"user_update_disable\": false\n}\n")
 }
 
 func writeAgentCopyTestFile(t *testing.T, path, content string) {

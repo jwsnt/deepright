@@ -1,6 +1,7 @@
-package ai.deepright.memory;
+package ai.deepright.memory.rag;
 
 import ai.deepright.feature.FeatureFlag;
+import ai.deepright.memory.MemoryService;
 import ai.deepright.memory.impl.DefMemoryService;
 import ai.open.right.WorkflowException;
 import ai.open.right.resouce.ResourceService;
@@ -31,7 +32,7 @@ import java.nio.charset.StandardCharsets;
 @Getter
 @Setter
 @Slf4j
-public class MemoryRag extends RagCondition implements RagService {
+public class MemoryRecallRag extends RagCondition implements RagService {
 
     public static final String KEY_READONLY = "#knowledge_readonly";
 
@@ -71,13 +72,13 @@ public class MemoryRag extends RagCondition implements RagService {
     }
 
     protected void updateReadonly(RagConfig ragConfig, RagData ragData) throws Exception {
-        RagService.updatePrompt(ragConfig, ragData, MemoryRag.KEY_READONLY, !FeatureFlag.isKnowledgeCommit(ragData.getQuery()) ? this.template4readonly : "");
+        RagService.updatePrompt(ragConfig, ragData, MemoryRecallRag.KEY_READONLY, !FeatureFlag.isKnowledgeCommit(ragData.getQuery()) ? this.template4readonly : "");
     }
 
     protected String buildMemory(RagConfig ragConfig, RagData ragData) throws Exception {
-        String memory = MapUtils.getString(ragData.getQuery().getMetadata(), MemoryRag.RAG_KEY);
+        String memory = MapUtils.getString(ragData.getQuery().getMetadata(), MemoryRecallRag.RAG_KEY);
         memory = memory != null ? memory : this.memoryService.init(ragData.getQuery());
-        ragData.getQuery().putMetadata(MemoryRag.RAG_KEY, memory);
+        ragData.getQuery().putMetadata(MemoryRecallRag.RAG_KEY, memory);
         return StringUtils.defaultIfEmpty(memory, "");
     }
 
@@ -93,16 +94,16 @@ public class MemoryRag extends RagCondition implements RagService {
         @Qualifier(DefMemoryService.NAME)
         protected MemoryService memoryService;
 
-        @Value("${memory.knowledge.update:classpath:config/memory/knowledge_readonly.md}")
+        @Value("${memory.recall.template.knowledge_readonly:classpath:config/memory/knowledge_readonly.md}")
         protected String template4readonly;
 
-        @Bean(MemoryRag.RAG_KEY)
-        @ConditionalOnMissingBean(name = MemoryRag.RAG_KEY)
-        public MemoryRag memoryRag() throws Exception {
-            MemoryRag memoryRag = new MemoryRag();
-            BeanUtils.copyProperties(this, memoryRag);
-            log.info("MemoryRag inited, timeout4Condition={}", memoryRag.getTimeout4Condition());
-            return memoryRag;
+        @Bean(MemoryRecallRag.RAG_KEY)
+        @ConditionalOnMissingBean(name = MemoryRecallRag.RAG_KEY)
+        public MemoryRecallRag memoryRecallRag() throws Exception {
+            MemoryRecallRag memoryRecallRag = new MemoryRecallRag();
+            BeanUtils.copyProperties(this, memoryRecallRag);
+            log.info("MemoryRecallRag inited, timeout4Condition={}", memoryRecallRag.getTimeout4Condition());
+            return memoryRecallRag;
         }
     }
 }

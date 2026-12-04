@@ -60,6 +60,37 @@ func TestSetDeviceIDHeaderPreservesCamelCase(t *testing.T) {
 	}
 }
 
+func TestInjectAgentAutoUpdateDisableMetadata(t *testing.T) {
+	metadata := &AgentOutput{Agents: []Agent{
+		{AgentID: "locked", SoulUpdateDisable: true, UserUpdateDisable: true},
+		{AgentID: "unlocked"},
+	}}
+
+	locked := map[string]interface{}{
+		"agentId":             "locked",
+		"existing":            "preserved",
+		"soul_update_disable": false,
+		"user_update_disable": false,
+	}
+	injectAgentAutoUpdateDisableMetadata(locked, metadata)
+	if locked["existing"] != "preserved" || locked["soul_update_disable"] != true || locked["user_update_disable"] != true {
+		t.Fatalf("locked metadata = %#v, want preserved field and both lock fields true", locked)
+	}
+
+	unlocked := map[string]interface{}{
+		"agentId":             "unlocked",
+		"soul_update_disable": true,
+		"user_update_disable": true,
+	}
+	injectAgentAutoUpdateDisableMetadata(unlocked, metadata)
+	if _, exists := unlocked["soul_update_disable"]; exists {
+		t.Fatalf("unlocked metadata still contains soul_update_disable: %#v", unlocked)
+	}
+	if _, exists := unlocked["user_update_disable"]; exists {
+		t.Fatalf("unlocked metadata still contains user_update_disable: %#v", unlocked)
+	}
+}
+
 func NewProxyClient(connectTimeout time.Duration) *http.Client {
 	return sharedutil.NewProxyClient(connectTimeout)
 }
@@ -7656,14 +7687,22 @@ func TestHandleEdit(t *testing.T) {
 		t.Errorf("file content = %q, want HELLO USER", string(data))
 	}
 
-	// Reject absolute path
-	req2, _ := http.NewRequest("POST", server.URL+"/api/edit?agentId=a&path=/etc/passwd", strings.NewReader(`{"content":"x"}`))
+	// Allow an absolute path outside the Agent workspace.
+	absolutePath := filepath.Join(testDir, "absolute-save", "outside.txt")
+	req2, _ := http.NewRequest("POST", server.URL+"/api/edit?agentId=a&path="+url.QueryEscape(absolutePath), strings.NewReader(`{"content":"ABSOLUTE USER"}`))
 	resp2, _ := http.DefaultClient.Do(req2)
 	var er2 EditResponse
 	json.NewDecoder(resp2.Body).Decode(&er2)
 	resp2.Body.Close()
-	if er2.Status != 1 {
-		t.Errorf("absolute path: status = %d, want 1", er2.Status)
+	if er2.Status != 0 {
+		t.Fatalf("absolute path: status = %d, content = %q", er2.Status, er2.Content)
+	}
+	data, err = os.ReadFile(absolutePath)
+	if err != nil {
+		t.Fatalf("read absolute path file: %v", err)
+	}
+	if string(data) != "ABSOLUTE USER" {
+		t.Errorf("absolute path content = %q, want ABSOLUTE USER", string(data))
 	}
 
 	// Reject directory

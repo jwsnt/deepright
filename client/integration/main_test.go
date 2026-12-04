@@ -68,6 +68,37 @@ func TestSetDeviceIDHeaderPreservesCamelCase(t *testing.T) {
 	}
 }
 
+func TestInjectAgentAutoUpdateDisableMetadata(t *testing.T) {
+	metadata := &AgentOutput{Agents: []agentcore.Agent{
+		{AgentID: "locked", SoulUpdateDisable: true, UserUpdateDisable: true},
+		{AgentID: "unlocked"},
+	}}
+
+	locked := map[string]interface{}{
+		"agentId":             "locked",
+		"existing":            "preserved",
+		"soul_update_disable": false,
+		"user_update_disable": false,
+	}
+	injectAgentAutoUpdateDisableMetadata(locked, metadata)
+	if locked["existing"] != "preserved" || locked["soul_update_disable"] != true || locked["user_update_disable"] != true {
+		t.Fatalf("locked metadata = %#v, want preserved field and both lock fields true", locked)
+	}
+
+	unlocked := map[string]interface{}{
+		"agentId":             "unlocked",
+		"soul_update_disable": true,
+		"user_update_disable": true,
+	}
+	injectAgentAutoUpdateDisableMetadata(unlocked, metadata)
+	if _, exists := unlocked["soul_update_disable"]; exists {
+		t.Fatalf("unlocked metadata still contains soul_update_disable: %#v", unlocked)
+	}
+	if _, exists := unlocked["user_update_disable"]; exists {
+		t.Fatalf("unlocked metadata still contains user_update_disable: %#v", unlocked)
+	}
+}
+
 func TestIntegrationDNSLookupTimeout(t *testing.T) {
 	timeoutErr := &net.DNSError{Err: "i/o timeout", IsTimeout: true}
 	if !integrationDNSLookupTimeout(fmt.Errorf("dial upstream: %w", timeoutErr)) {

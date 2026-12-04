@@ -13,7 +13,6 @@ import ai.deepright.utils.TemplateChecker;
 import ai.deepright.workflow.worktask.HeartbeatWorkTask;
 import ai.open.right.WorkflowException;
 import ai.open.right.config.RedisConfig;
-import ai.open.right.protocol.ProtocolCode;
 import ai.open.right.resouce.ResourceService;
 import ai.open.right.utils.SpinExec;
 import ai.open.right.workflow.flow.WorkflowTask;
@@ -178,7 +177,7 @@ public class DefMemoryService extends BaseFunction implements MemoryService {
         // 不为非定时任务或Task的后台任务、不为归纳Skills、不为Profile整理
         // 知识库整理部分由KnowledgeService决策
         // Original为原始请求，Query为改写请求（等同Answer），不保存无价值记忆
-        return (!FeatureFlag.isDaemon(workTask) || FeatureFlag.isCron(workTask) || FeatureFlag.isTask(workTask)) && !FeatureFlag.isProfileCommit(workTask) && !FeatureFlag.isKnowledgeCommit(workTask) && !FeatureFlag.isSkillExtract(workTask)  && ((!ComplexityUtils.score(workTask.getOriginal() + System.lineSeparator() + workTask.getQuery()).is(ComplexityMode.FAST_REPLY)));
+        return (!FeatureFlag.isDaemon(workTask) || FeatureFlag.isCron(workTask) || FeatureFlag.isTask(workTask)) && !FeatureFlag.isProfileCommit(workTask) && !FeatureFlag.isKnowledgeCommit(workTask) && !FeatureFlag.isSkillExtract(workTask) && ((!ComplexityUtils.score(workTask.getOriginal() + System.lineSeparator() + workTask.getQuery()).is(ComplexityMode.FAST_REPLY)));
     }
 
     protected Boolean allowedRead(WorkflowTask workTask) throws Exception {
@@ -197,19 +196,22 @@ public class DefMemoryService extends BaseFunction implements MemoryService {
     }
 
     protected void updateCharacter(WorkflowTask workTask, String query) throws Exception {
-        SyncConfig syncConfig = SyncConfig.builder()
-                // Closeable=false, 只依赖CLI
-                .workTask(new HeartbeatWorkTask(this.routerService, workTask, false))
-                .syncCallable(MemoryRefreshCallable.builder()
-                        .build())
-                .metadata(this.buildMetadata(workTask))
-                .timeout(this.timeout4character)
-                // 推送为Endpoint（上游）
-                .notifier(Notifier.ENDPOINT)
-                .workflow("memory@refresh")
-                .reQuery(query)
-                .build();
-        SyncWorkflowTask.exeWorkflow(this.notifierService, syncConfig);
+        // Soul或User任一允许更新
+        if (!FeatureFlag.isDisabledProfile(workTask)) {
+            SyncConfig syncConfig = SyncConfig.builder()
+                    // Closeable=false, 只依赖CLI
+                    .workTask(new HeartbeatWorkTask(this.routerService, workTask, false))
+                    .syncCallable(MemoryRefreshCallable.builder()
+                            .build())
+                    .metadata(this.buildMetadata(workTask))
+                    .timeout(this.timeout4character)
+                    // 推送为Endpoint（上游）
+                    .notifier(Notifier.ENDPOINT)
+                    .workflow("memory@refresh")
+                    .reQuery(query)
+                    .build();
+            SyncWorkflowTask.exeWorkflow(this.notifierService, syncConfig);
+        }
     }
 
     // Summary总结时

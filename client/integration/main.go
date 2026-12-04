@@ -2413,6 +2413,28 @@ func buildCLIRequestMetadataMap(metadata *AgentOutput) map[string]interface{} {
 	return metaMap
 }
 
+func injectAgentAutoUpdateDisableMetadata(metaMap map[string]interface{}, metadata *AgentOutput) {
+	if metaMap == nil {
+		return
+	}
+	delete(metaMap, "soul_update_disable")
+	delete(metaMap, "user_update_disable")
+	if metadata == nil {
+		return
+	}
+	agentID, _ := metaMap["agentId"].(string)
+	agent := findAgent(metadata.Agents, strings.TrimSpace(agentID))
+	if agent == nil {
+		return
+	}
+	if agent.SoulUpdateDisable {
+		metaMap["soul_update_disable"] = true
+	}
+	if agent.UserUpdateDisable {
+		metaMap["user_update_disable"] = true
+	}
+}
+
 // integrationApplicationDataDir resolves the application data root from the
 // configured Agent root. Agent workspaces are <dir>/agent/<agentId>, making
 // this value exactly two levels above a workspace.
@@ -3372,6 +3394,13 @@ func publishResult(client *http.Client, host string, result *ResultPayload, meta
 		rawResult,
 	)
 	metaMap := buildCLIRequestMetadataMap(metadata)
+	// /cli/pub is the plugin-command result path. The result carries the
+	// concrete Agent that executed the command, so attach that Agent's current
+	// automatic-update locks just like the chat and cron paths do.
+	if metaMap != nil {
+		metaMap["agentId"] = strings.TrimSpace(result.AgentId)
+		injectAgentAutoUpdateDisableMetadata(metaMap, metadata)
+	}
 	if cfg != nil {
 		injectApplicationDataDirMetadata(metaMap, cfg.AgentDir)
 	}
@@ -10118,10 +10147,89 @@ func handleAgentInit(cfg *Config) http.HandlerFunc {
 			json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": err.Error()})
 			return
 		}
+		if err := agentcore.UpdateAutoUpdateDisable(agentDir, integrationBoolPtr(true), integrationBoolPtr(true)); err != nil {
+			_ = os.RemoveAll(agentDir)
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "failed to initialize auto-update locks: " + err.Error()})
+			return
+		}
 		flushAgentCache()
 		refreshIntegrationAtMenuCacheAfterAgentChange(cfg, "agent init")
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]interface{}{"status": 0, "name": name, "path": agentDir})
+	}
+}
+
+func integrationBoolPtr(value bool) *bool { return &value }
+
+func handleAgentAutoUpdateDisable(cfg *Config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			agentID := strings.TrimSpace(r.URL.Query().Get("agentId"))
+			if agentID == "" {
+				writeAgentJSONResponse(w, http.StatusBadRequest, map[string]interface{}{"status": 1, "content": "agentId is required"})
+				return
+			}
+			agentTTL := time.Duration(cfg.AgentCacheMs) * time.Millisecond
+			metadata, err := getAgentOutput(cfg.AgentDir, cfg.effectiveDeviceID(), agentTTL)
+			if err != nil {
+				writeAgentJSONResponse(w, http.StatusInternalServerError, map[string]interface{}{"status": 1, "content": "agent metadata error: " + err.Error()})
+				return
+			}
+			agent := findAgent(metadata.Agents, agentID)
+			if agent == nil {
+				writeAgentJSONResponse(w, http.StatusNotFound, map[string]interface{}{"status": 1, "content": "agent not found: " + agentID})
+				return
+			}
+			writeAgentJSONResponse(w, http.StatusOK, map[string]interface{}{"status": 0, "agentId": agentID, "soul_update_disable": agent.SoulUpdateDisable, "user_update_disable": agent.UserUpdateDisable})
+			return
+		}
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		agentID := strings.TrimSpace(r.URL.Query().Get("agentId"))
+		if agentID == "" {
+			writeAgentJSONResponse(w, http.StatusBadRequest, map[string]interface{}{"status": 1, "content": "agentId is required"})
+			return
+		}
+		var payload struct {
+			File     string `json:"file"`
+			Disabled *bool  `json:"disabled"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil || payload.Disabled == nil {
+			writeAgentJSONResponse(w, http.StatusBadRequest, map[string]interface{}{"status": 1, "content": "file and disabled are required"})
+			return
+		}
+		file := strings.TrimSpace(payload.File)
+		if filepath.Base(file) != file || (!strings.EqualFold(file, "SOUL.md") && !strings.EqualFold(file, "USER.md")) {
+			writeAgentJSONResponse(w, http.StatusBadRequest, map[string]interface{}{"status": 1, "content": "file must be Soul.md or User.md"})
+			return
+		}
+		agentTTL := time.Duration(cfg.AgentCacheMs) * time.Millisecond
+		metadata, err := getAgentOutput(cfg.AgentDir, cfg.effectiveDeviceID(), agentTTL)
+		if err != nil {
+			writeAgentJSONResponse(w, http.StatusInternalServerError, map[string]interface{}{"status": 1, "content": "agent metadata error: " + err.Error()})
+			return
+		}
+		agent := findAgent(metadata.Agents, agentID)
+		if agent == nil {
+			writeAgentJSONResponse(w, http.StatusNotFound, map[string]interface{}{"status": 1, "content": "agent not found: " + agentID})
+			return
+		}
+		var soul, user *bool
+		if strings.EqualFold(file, "SOUL.md") {
+			soul = payload.Disabled
+		} else {
+			user = payload.Disabled
+		}
+		if err := agentcore.UpdateAutoUpdateDisable(agent.Workspace, soul, user); err != nil {
+			writeAgentJSONResponse(w, http.StatusInternalServerError, map[string]interface{}{"status": 1, "content": err.Error()})
+			return
+		}
+		flushAgentCache()
+		refreshIntegrationAtMenuCacheAfterAgentChange(cfg, "agent auto-update lock")
+		writeAgentJSONResponse(w, http.StatusOK, map[string]interface{}{"status": 0, "agentId": agentID, "file": file, "disabled": *payload.Disabled})
 	}
 }
 
@@ -11485,8 +11593,7 @@ func handleSwarm(cfg *Config) http.HandlerFunc {
 			json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "description exceeds 200 characters"})
 			return
 		}
-		out, _ := json.MarshalIndent(sc, "", "  ")
-		if err := os.WriteFile(filepath.Join(workspace, "config.json"), out, 0644); err != nil {
+		if err := agentcore.UpdateAgentConfig(workspace, body); err != nil {
 			w.Header().Set("Content-Type", "application/json")
 			json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "write failed: " + err.Error()})
 			return
@@ -17980,6 +18087,7 @@ func handleChatCompletions(cfg *Config, proxyClient *http.Client) http.HandlerFu
 		// Merge request metadata onto the shared Agent metadata and forward the
 		// merged body as-is without any query-based metadata expansion.
 		sharedutil.MergeMetadataFields(metaMap, reqData["metadata"])
+		injectAgentAutoUpdateDisableMetadata(metaMap, metadata)
 		injectApplicationDataDirMetadata(metaMap, cfg.AgentDir)
 		injectMCPMetadata(cfg, metadata, metaMap)
 		metaMap["port"] = integrationMetadataPort(cfg)
@@ -21852,6 +21960,7 @@ func runIntegrationForeground(args []string, stderr io.Writer) int {
 	mux.HandleFunc("/api/standalone=false", handleRuntimeStandalone(&cfg))
 	mux.HandleFunc("/api/site/access", handleLANAccessURL(&cfg))
 	mux.HandleFunc("/api/agent/init", handleAgentInit(&cfg))
+	mux.HandleFunc("/api/agent/auto-update-disable", handleAgentAutoUpdateDisable(&cfg))
 	mux.HandleFunc("/api/copy", handleAgentCopy(&cfg))
 	mux.HandleFunc("/api/agent/delete", handleAgentDelete(&cfg))
 	mux.HandleFunc("/api/agent/export", handleAgentExport(&cfg))
@@ -24834,6 +24943,7 @@ func cronExecuteOnce(cfg *Config, proxyClient *http.Client, connectSvc *connects
 		metaMap["verify"] = t.Verify
 		metaMap["router_disable"] = t.RouterDisable
 		injectApplicationDataDirMetadata(metaMap, cfg.AgentDir)
+		injectAgentAutoUpdateDisableMetadata(metaMap, metadata)
 		if err := injectIntegrationConfigPathMetadata(metaMap, cfg); err != nil {
 			failScheduledTaskDetail(t.ID, t.AgentID, chatID, fmt.Errorf("validate integration config: %w", err))
 			continue

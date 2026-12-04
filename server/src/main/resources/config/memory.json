@@ -93,6 +93,9 @@
       "writeable": false,
       "rag": [
         {
+          "key": "rag_profile"
+        },
+        {
           "global": {
             "sandbox_path": "#sandbox_path",
             "file_system": "#file_system",

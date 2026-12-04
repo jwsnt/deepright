@@ -1,11 +1,75 @@
 package agentcore
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
 )
+
+func TestUpdateAutoUpdateDisablePreservesConfigAndScansDefaults(t *testing.T) {
+	root := t.TempDir()
+	legacy := filepath.Join(root, "legacy")
+	configured := filepath.Join(root, "configured")
+	if err := os.MkdirAll(legacy, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(configured, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(legacy, "SOUL.md"), []byte("legacy"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(configured, "config.json"), []byte(`{"provider":"demo","custom":42,"soul_update_disable":true}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	agents, err := scanAgents(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(agents) != 2 {
+		t.Fatalf("scanAgents returned %d agents, want 2", len(agents))
+	}
+	for _, agent := range agents {
+		if agent.AgentID == "legacy" && (agent.SoulUpdateDisable || agent.UserUpdateDisable) {
+			t.Fatalf("legacy Agent locks = (%v, %v), want both false", agent.SoulUpdateDisable, agent.UserUpdateDisable)
+		}
+	}
+
+	falseValue := false
+	if err := UpdateAutoUpdateDisable(configured, nil, &falseValue); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(configured, "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var values map[string]interface{}
+	if err := json.Unmarshal(data, &values); err != nil {
+		t.Fatal(err)
+	}
+	if values["provider"] != "demo" || values["custom"] != float64(42) {
+		t.Fatalf("config fields were not preserved: %#v", values)
+	}
+	if values["soul_update_disable"] != true || values["user_update_disable"] != false {
+		t.Fatalf("lock fields = %#v, want soul=true user=false", values)
+	}
+	if err := UpdateAgentConfig(configured, []byte(`{"thinking":true}`)); err != nil {
+		t.Fatal(err)
+	}
+	data, err = os.ReadFile(filepath.Join(configured, "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &values); err != nil {
+		t.Fatal(err)
+	}
+	if values["thinking"] != true || values["soul_update_disable"] != true || values["user_update_disable"] != false {
+		t.Fatalf("ordinary config update dropped lock fields: %#v", values)
+	}
+}
 
 func TestParseInstallApps(t *testing.T) {
 	tests := []struct {

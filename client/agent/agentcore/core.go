@@ -87,17 +87,19 @@ func SkillNames(skills []Skill) []string {
 }
 
 type Agent struct {
-	Description   string  `json:"description"`
-	Provider      string  `json:"provider"`
-	RouterDisable bool    `json:"router_disable"`
-	Thinking      bool    `json:"thinking"`
-	Version       string  `json:"version"`
-	Sandbox       string  `json:"sandbox"`
-	Workspace     string  `json:"workspace"`
-	AgentID       string  `json:"agentId"`
-	Soul          string  `json:"soul"`
-	User          string  `json:"user"`
-	Skills        []Skill `json:"skills"`
+	Description       string  `json:"description"`
+	Provider          string  `json:"provider"`
+	RouterDisable     bool    `json:"router_disable"`
+	Thinking          bool    `json:"thinking"`
+	SoulUpdateDisable bool    `json:"soul_update_disable,omitempty"`
+	UserUpdateDisable bool    `json:"user_update_disable,omitempty"`
+	Version           string  `json:"version"`
+	Sandbox           string  `json:"sandbox"`
+	Workspace         string  `json:"workspace"`
+	AgentID           string  `json:"agentId"`
+	Soul              string  `json:"soul"`
+	User              string  `json:"user"`
+	Skills            []Skill `json:"skills"`
 }
 
 type Output struct {
@@ -218,11 +220,13 @@ func readFileContent(path string) string {
 }
 
 type agentConfig struct {
-	Description   string
-	Provider      string
-	RouterDisable bool
-	Thinking      bool
-	Version       string
+	Description       string
+	Provider          string
+	RouterDisable     bool
+	Thinking          bool
+	SoulUpdateDisable bool
+	UserUpdateDisable bool
+	Version           string
 }
 
 func readAgentConfig(agentDir string) agentConfig {
@@ -231,12 +235,14 @@ func readAgentConfig(agentDir string) agentConfig {
 		return agentConfig{RouterDisable: true}
 	}
 	var raw struct {
-		Description   string `json:"description"`
-		Provider      string `json:"provider"`
-		RouterDisable *bool  `json:"router_disable"`
-		Swarm         *bool  `json:"swarm"`
-		Thinking      *bool  `json:"thinking"`
-		Version       string `json:"version"`
+		Description       string `json:"description"`
+		Provider          string `json:"provider"`
+		RouterDisable     *bool  `json:"router_disable"`
+		Swarm             *bool  `json:"swarm"`
+		Thinking          *bool  `json:"thinking"`
+		SoulUpdateDisable *bool  `json:"soul_update_disable"`
+		UserUpdateDisable *bool  `json:"user_update_disable"`
+		Version           string `json:"version"`
 	}
 	if err := json.Unmarshal(cfgData, &raw); err != nil {
 		return agentConfig{RouterDisable: true}
@@ -255,7 +261,98 @@ func readAgentConfig(agentDir string) agentConfig {
 	if raw.Thinking != nil {
 		cfg.Thinking = *raw.Thinking
 	}
+	if raw.SoulUpdateDisable != nil {
+		cfg.SoulUpdateDisable = *raw.SoulUpdateDisable
+	}
+	if raw.UserUpdateDisable != nil {
+		cfg.UserUpdateDisable = *raw.UserUpdateDisable
+	}
 	return cfg
+}
+
+// UpdateAutoUpdateDisable updates one or both Agent-level automatic update
+// switches while preserving every other config.json field. A missing field is
+// treated as false by the scanner, which keeps pre-existing Agents unlocked.
+func UpdateAutoUpdateDisable(agentDir string, soul, user *bool) error {
+	agentDir = strings.TrimSpace(agentDir)
+	if agentDir == "" {
+		return fmt.Errorf("agent directory is required")
+	}
+	configPath := filepath.Join(agentDir, "config.json")
+	data, err := os.ReadFile(configPath)
+	if err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("read config.json: %w", err)
+	}
+	values := map[string]interface{}{}
+	if len(strings.TrimSpace(string(data))) > 0 {
+		if err := json.Unmarshal(data, &values); err != nil {
+			return fmt.Errorf("parse config.json: %w", err)
+		}
+		if values == nil {
+			return fmt.Errorf("config.json must contain an object")
+		}
+	}
+	if soul != nil {
+		values["soul_update_disable"] = *soul
+	}
+	if user != nil {
+		values["user_update_disable"] = *user
+	}
+	out, err := json.MarshalIndent(values, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshal config.json: %w", err)
+	}
+	out = append(out, '\n')
+	if err := os.WriteFile(configPath, out, 0o644); err != nil {
+		return fmt.Errorf("write config.json: %w", err)
+	}
+	FlushCache()
+	return nil
+}
+
+// UpdateAgentConfig merges a JSON object into an Agent's config.json while
+// retaining fields owned by other features. This is important for callers
+// that update the ordinary Agent settings without knowing about the lock
+// fields.
+func UpdateAgentConfig(agentDir string, updates []byte) error {
+	agentDir = strings.TrimSpace(agentDir)
+	if agentDir == "" {
+		return fmt.Errorf("agent directory is required")
+	}
+	var incoming map[string]interface{}
+	if err := json.Unmarshal(updates, &incoming); err != nil || incoming == nil {
+		if err != nil {
+			return fmt.Errorf("parse config update: %w", err)
+		}
+		return fmt.Errorf("config update must contain an object")
+	}
+	configPath := filepath.Join(agentDir, "config.json")
+	data, err := os.ReadFile(configPath)
+	if err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("read config.json: %w", err)
+	}
+	values := map[string]interface{}{}
+	if len(strings.TrimSpace(string(data))) > 0 {
+		if err := json.Unmarshal(data, &values); err != nil {
+			return fmt.Errorf("parse config.json: %w", err)
+		}
+		if values == nil {
+			return fmt.Errorf("config.json must contain an object")
+		}
+	}
+	for key, value := range incoming {
+		values[key] = value
+	}
+	out, err := json.MarshalIndent(values, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshal config.json: %w", err)
+	}
+	out = append(out, '\n')
+	if err := os.WriteFile(configPath, out, 0o644); err != nil {
+		return fmt.Errorf("write config.json: %w", err)
+	}
+	FlushCache()
+	return nil
 }
 
 func scanAgents(root string) ([]Agent, error) {
@@ -298,17 +395,19 @@ func scanAgents(root string) ([]Agent, error) {
 		cfg := readAgentConfig(agentDir)
 
 		agents = append(agents, Agent{
-			Description:   cfg.Description,
-			Provider:      cfg.Provider,
-			RouterDisable: cfg.RouterDisable,
-			Thinking:      cfg.Thinking,
-			Version:       cfg.Version,
-			Sandbox:       "",
-			Workspace:     agentDir,
-			AgentID:       entry.Name(),
-			Soul:          soul,
-			User:          user,
-			Skills:        skills,
+			Description:       cfg.Description,
+			Provider:          cfg.Provider,
+			RouterDisable:     cfg.RouterDisable,
+			Thinking:          cfg.Thinking,
+			SoulUpdateDisable: cfg.SoulUpdateDisable,
+			UserUpdateDisable: cfg.UserUpdateDisable,
+			Version:           cfg.Version,
+			Sandbox:           "",
+			Workspace:         agentDir,
+			AgentID:           entry.Name(),
+			Soul:              soul,
+			User:              user,
+			Skills:            skills,
 		})
 	}
 	sortAgents(agents)
@@ -850,6 +949,8 @@ func refreshAgentConfigFields(output *Output) {
 		output.Agents[i].Provider = cfg.Provider
 		output.Agents[i].RouterDisable = cfg.RouterDisable
 		output.Agents[i].Thinking = cfg.Thinking
+		output.Agents[i].SoulUpdateDisable = cfg.SoulUpdateDisable
+		output.Agents[i].UserUpdateDisable = cfg.UserUpdateDisable
 	}
 }
 

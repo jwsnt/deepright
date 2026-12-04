@@ -1,6 +1,7 @@
 package agentcopy
 
 import (
+	"agent-scanner/agentcore"
 	"fmt"
 	"io"
 	"io/fs"
@@ -86,9 +87,14 @@ func Copy(agentRootDir, knowledgeRootDir, sourceAgentID, targetAgentID string) (
 			result.Copied = append(result.Copied, "knowledge")
 		}
 	}
+	if err := agentcore.UpdateAutoUpdateDisable(targetAgentPath, boolPtr(false), boolPtr(false)); err != nil {
+		return Result{}, fmt.Errorf("reset auto-update locks: %w", err)
+	}
 
 	return result, nil
 }
+
+func boolPtr(value bool) *bool { return &value }
 
 func syncManagedKnowledgeFiles(sourceAgentPath, targetAgentPath string) ([]string, error) {
 	selectedName, err := selectManagedKnowledgeFile(sourceAgentPath)
