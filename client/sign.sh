@@ -865,8 +865,9 @@ run_notarytool_with_retry() {
   while true; do
     if "$@" > "${result_path}" 2>&1; then
       return 0
+    else
+      status=$?
     fi
-    status=$?
     if ! is_retryable_notarytool_exit "${status}" || (( attempt >= max_attempts )); then
       return "${status}"
     fi
