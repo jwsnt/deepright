@@ -9,6 +9,11 @@ BUILD_SCOPE="${1:-all}"
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 MODULE_DIR="$SCRIPT_DIR"
+PROJECT_DIR=$(CDPATH= cd -- "$MODULE_DIR/.." && pwd)
+RIGHT_FRAMEWORK_DIR="$PROJECT_DIR/right-framework"
+SERVER_MODULE_DIR="$PROJECT_DIR/server"
+SERVER_JAR_NAME="deepright-1.0.jar"
+SERVER_JAR_PATH="$SERVER_MODULE_DIR/target/$SERVER_JAR_NAME"
 INTEGRATION_DIR="$MODULE_DIR/integration"
 CONNECT_DIR="$MODULE_DIR/connect"
 SITE_DIR="$MODULE_DIR/site"
@@ -286,6 +291,49 @@ copy_release_asset() {
   mkdir -p "$(dirname "$dst_path")"
   cp -R "$src_path" "$dst_path"
   find "$dst_path" \( -name '.DS_Store' -o -name '._*' \) -exec rm -rf {} +
+}
+
+build_server_jar() {
+  if [ ! -x "$RIGHT_FRAMEWORK_DIR/mvnw" ] || [ ! -x "$SERVER_MODULE_DIR/mvnw" ]; then
+    echo "error: Maven Wrapper is missing or not executable under right-framework/ or server/" >&2
+    exit 1
+  fi
+
+  echo "-> building right-framework (skipTests)"
+  (
+    cd "$RIGHT_FRAMEWORK_DIR"
+    ./mvnw --batch-mode clean install -DskipTests
+  )
+
+  echo "-> building server JAR (skipTests)"
+  (
+    cd "$SERVER_MODULE_DIR"
+    ./mvnw --batch-mode clean package -DskipTests
+  )
+
+  if [ ! -f "$SERVER_JAR_PATH" ]; then
+    echo "error: server build did not produce $SERVER_JAR_PATH" >&2
+    exit 1
+  fi
+}
+
+copy_server_jar_to_dir() {
+  destination_dir="$1/server"
+  if [ ! -f "$SERVER_JAR_PATH" ]; then
+    echo "error: server JAR is missing: $SERVER_JAR_PATH" >&2
+    exit 1
+  fi
+  if [ ! -f "$SERVER_MODULE_DIR/start.sh" ]; then
+    echo "error: server launcher is missing: $SERVER_MODULE_DIR/start.sh" >&2
+    exit 1
+  fi
+  echo "-> copying server JAR and launchers to $destination_dir"
+  copy_release_asset "$SERVER_JAR_PATH" "$destination_dir/$SERVER_JAR_NAME"
+  copy_release_asset "$SERVER_MODULE_DIR/start.sh" "$destination_dir/start.sh"
+  chmod 755 "$destination_dir/start.sh"
+  if [ -f "$SERVER_MODULE_DIR/start.bat" ]; then
+    copy_release_asset "$SERVER_MODULE_DIR/start.bat" "$destination_dir/start.bat"
+  fi
 }
 
 config_document_port() {
@@ -951,6 +999,10 @@ build_target_release() {
   echo "-> copying config assets ($target_dir_name/$target_name)"
   copy_release_asset "$CONFIG_DIR" "$target_release_dir/config"
   replace_release_document_port "$target_release_dir/config"
+
+  if [ "$target_dir_name" = "linux" ]; then
+    copy_server_jar_to_dir "$target_release_dir"
+  fi
 }
 
 build_cli_sandbox_mac_release() {
@@ -1145,6 +1197,7 @@ package_mac_app() {
   copy_release_asset "$target_release_dir/plugins" "$resources_dir/plugins"
   copy_release_asset "$target_release_dir/site" "$resources_dir/site"
   copy_release_asset "$target_release_dir/config" "$resources_dir/config"
+  copy_server_jar_to_dir "$resources_dir"
   for sandbox_mode in filepick net filepick_net; do
     sandbox_app="$CLI_GET_SANDBOX_MAC_RELEASE_DIR/$target_name/$sandbox_mode/CLI_SANDBOX.app"
     if [ ! -d "$sandbox_app" ]; then
@@ -1210,6 +1263,9 @@ cleanup_windows_only_intermediates() {
   echo "-> removing Windows build intermediates"
   rm -rf "$RELEASE_DIR/linux"
 }
+
+echo "Building server JAR artifact..."
+build_server_jar
 
 echo "Building integration release artifacts..."
 

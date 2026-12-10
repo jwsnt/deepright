@@ -21637,11 +21637,12 @@ func parsePluginActionRequest(r *http.Request) (string, map[string]string, error
 }
 
 type integrationShutdownController struct {
-	cancel      context.CancelFunc
-	delay       time.Duration
-	logWriter   io.Writer
-	stopPlugins func(io.Writer) []string
-	once        sync.Once
+	cancel           context.CancelFunc
+	delay            time.Duration
+	logWriter        io.Writer
+	stopLocalServers func()
+	stopPlugins      func(io.Writer) []string
+	once             sync.Once
 }
 
 func newIntegrationShutdownController(cancel context.CancelFunc, logWriter io.Writer) *integrationShutdownController {
@@ -21677,6 +21678,9 @@ func (c *integrationShutdownController) schedule(reason string) bool {
 				<-timer.C
 			}
 			integrationStopLog(c.logWriter, "shutdown started reason=%s", reason)
+			if c.stopLocalServers != nil {
+				c.stopLocalServers()
+			}
 			if c.stopPlugins != nil {
 				c.stopPlugins(c.logWriter)
 			}
@@ -21833,6 +21837,8 @@ func runIntegrationForeground(args []string, stderr io.Writer) int {
 		return reportStartupFailure("error: %v", err)
 	}
 	cfg.Site = resolvedSiteDir
+	ensureBundledLocalServerFilesAtStartup()
+	defer stopManagedLocalServers()
 	cfg.RuntimeHost = runtimehost.New(cfg.Host)
 
 	pidFile := integrationPIDFilePath(map[string]string{"pid-file": pidFileFlag})
@@ -21955,6 +21961,10 @@ func runIntegrationForeground(args []string, stderr io.Writer) int {
 	mux.HandleFunc("/api/heartbeat", handleHeartbeat())
 	mux.HandleFunc("/api/log_cleanup_status", handleLogCleanupStatus())
 	mux.HandleFunc("/api/host", handleRuntimeHost(&cfg))
+	mux.HandleFunc("/api/local_server/status", handleLocalServerStatus)
+	mux.HandleFunc("/api/local_server/start", handleLocalServerStart)
+	mux.HandleFunc("/api/local_server/stop", handleLocalServerStop)
+	mux.HandleFunc("/api/local_server/log", handleLocalServerLog)
 	mux.HandleFunc("/api/standalone", handleRuntimeStandalone(&cfg))
 	mux.HandleFunc("/api/standalone=true", handleRuntimeStandalone(&cfg))
 	mux.HandleFunc("/api/standalone=false", handleRuntimeStandalone(&cfg))
@@ -22055,6 +22065,7 @@ func runIntegrationForeground(args []string, stderr io.Writer) int {
 		return managedPluginStopWarnings
 	}
 	shutdownController := newIntegrationShutdownController(stop, nil)
+	shutdownController.stopLocalServers = stopManagedLocalServers
 	shutdownController.stopPlugins = stopManagedPlugins
 	mux.HandleFunc("/api/shutdown", handleShutdown(shutdownController))
 	server := &http.Server{Handler: withStandaloneAPIProtection(mux, &cfg)}
@@ -24098,6 +24109,14 @@ func mergeIntegrationRuntimeFlags(flags map[string]string) map[string]string {
 	}
 	if startupErr != nil {
 		return merged
+	}
+	// The persisted service address must win over the address in the bundled
+	// config. Otherwise the detached serve process receives the bundled value
+	// as an explicit --host flag and masks the SQLite override on app restart.
+	if strings.TrimSpace(merged["host"]) == "" {
+		if host, found, hostErr := readIntegrationPersistentHost(); hostErr == nil && found {
+			merged["host"] = host
+		}
 	}
 	for _, key := range []string{
 		"host",

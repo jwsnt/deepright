@@ -1,0 +1,5 @@
+/java-runtime/
+/.java-runtime-download.lock/
+/.java-runtime.tmp.*/
+/.java-runtime.old.*/
+/logs/

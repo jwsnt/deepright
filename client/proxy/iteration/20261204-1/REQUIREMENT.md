@@ -30,6 +30,7 @@
 + 服务端无法因为锁定状态而阻止 `/api/edit` 对 Soul.md/User.md 的手动保存。
 
 ### 撰写手册
++ 补充本目录的 USER_GUIDE.md，说明锁定配置、metadata 规则和 Agent 新建、复制时的默认值。
 
 ### 其他要求
 + REQUIREMENT.md为需求文档，禁止编写
