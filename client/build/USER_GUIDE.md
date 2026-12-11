@@ -32,6 +32,8 @@ release 根目录至少需要包含：
 - `integration`
 - `config/`
 - `site/`
+- `server/deepright-1.0.jar`
+- `server/start.sh`
 
 如果发布物带有插件或 WSL 沙盒帮助程序，也应一并放在同级目录，例如：
 
@@ -54,6 +56,7 @@ install.bat
 - 创建默认用户 `deepright`
 - 安装缺失依赖
 - 复制 release 文件到 WSL 中的 `/app`
+- 校验服务端 JAR 和启动脚本已复制到 `/app/server`
 - 在桌面和开始菜单创建带 `DeepRight.ico` 的启动快捷方式
 - 以 root 身份启动 `integration start`
 

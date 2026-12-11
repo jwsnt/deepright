@@ -12,6 +12,7 @@
     + 已经安装完依赖和环境再次点击时不要重复安装
     + 过程使用的目录与install.bat一致
 + 复制app的目录为构建release目录中不同的Linux/WSL版本目录
++ Windows WSL release 必须携带 server/deepright-1.0.jar 和 server/start.sh，并复制到 WSL 的 /app/server；构建和安装校验不得让缺失 server 资源的包通过
 + 使用MAC版本一样的Icon
 
 ### 撰写手册

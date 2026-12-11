@@ -784,7 +784,7 @@ func forceStopLocalServerTargets(serverDir string, servicePorts, launcherPIDs []
 		}
 	}
 	if len(occupiedPorts) > 0 && len(pids) == 0 {
-		return fmt.Errorf("检测到本地服务端口被占用，但无法识别占用进程: %v", occupiedPorts)
+		return fmt.Errorf("检测端口被占用：%v", occupiedPorts)
 	}
 	for _, pid := range pids {
 		process, findErr := os.FindProcess(pid)

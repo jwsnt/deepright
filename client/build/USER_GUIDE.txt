@@ -15,6 +15,8 @@ DeepRight Windows 安装与卸载说明
 - integration
 - config\
 - site\
+- server\deepright-1.0.jar
+- server\start.sh
 
 桌面和开始菜单会创建 DeepRight 快捷方式。
 快捷方式实际启动的是上面解压目录中的 start.bat。
@@ -23,6 +25,7 @@ WSL 内部还会生成并使用以下路径：
 - WSL 发行版名称：deepright
 - WSL 虚拟磁盘目录：C:\WSL\deepright
 - 应用运行目录：/app
+- 本地服务资源目录：/app/server
 - 启动脚本：/home/deepright/start-deepright.sh
 
 安装完成标记文件：

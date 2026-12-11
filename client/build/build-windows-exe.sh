@@ -129,6 +129,8 @@ required_linux_payload_paths() {
 $LINUX_RELEASE_DIR/$target_name/integration
 $LINUX_RELEASE_DIR/$target_name/config
 $LINUX_RELEASE_DIR/$target_name/site
+$LINUX_RELEASE_DIR/$target_name/server/deepright-1.0.jar
+$LINUX_RELEASE_DIR/$target_name/server/start.sh
 $LINUX_RELEASE_DIR/$target_name/install.bat
 $LINUX_RELEASE_DIR/$target_name/install.ps1
 $LINUX_RELEASE_DIR/$target_name/start.bat
@@ -226,6 +228,8 @@ start.bat
 integration
 config
 site
+server/deepright-1.0.jar
+server/start.sh
 EOF
       ;;
     uninstaller)

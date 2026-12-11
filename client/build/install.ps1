@@ -918,6 +918,19 @@ if (Test-Path $APP_DIR) {
         L_Info "Place the complete release, including plugins/, in: $APP_DIR then re-run"
         exit 1
     } else {
+        $requiredServerAssets = @(
+            "server/deepright-1.0.jar",
+            "server/start.sh"
+        )
+        foreach ($relativePath in $requiredServerAssets) {
+            $sourceAsset = Join-Path $APP_DIR $relativePath
+            if (-not (Test-Path -LiteralPath $sourceAsset -PathType Leaf)) {
+                L_Err "Release is missing a required WSL server asset: $sourceAsset"
+                L_Err "Refusing to continue because the WSL server package would be incomplete"
+                exit 1
+            }
+        }
+
         $sourcePluginsDir = Join-Path $APP_DIR "plugins"
         if (-not (Test-Path -Path $sourcePluginsDir -PathType Container)) {
             L_Err "Release plugins directory is missing: $sourcePluginsDir"
@@ -946,16 +959,23 @@ if (Test-Path $APP_DIR) {
         $copyCommand = @"
 set -e
 source_plugins='${wp}/plugins'
+source_server='${wp}/server'
 target_app='${WSL_APP_TARGET}'
 target_plugins="`$target_app/plugins"
+target_server="`$target_app/server"
 test -d "`$source_plugins"
 find "`$source_plugins" -type f -print -quit | grep -q .
+test -f "`$source_server/deepright-1.0.jar"
+test -f "`$source_server/start.sh"
 mkdir -p "`$target_app"
 find "`$target_app" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 cp -a '${wp}'/. "`$target_app/"
 test -d "`$target_plugins"
 find "`$target_plugins" -type f -print -quit | grep -q .
+test -f "`$target_server/deepright-1.0.jar"
+test -f "`$target_server/start.sh"
 diff -qr "`$source_plugins" "`$target_plugins"
+diff -qr "`$source_server" "`$target_server"
 chown -R deepright:deepright "`$target_app/"
 chmod -R u+rw "`$target_app/"
 "@
@@ -968,12 +988,12 @@ chmod -R u+rw "`$target_app/"
             Write-Host $copyOut -ForegroundColor DarkGray
         }
         if ($copyExitCode -eq 0) {
-            L_OK "App package and plugins force-copied to ${WSL_APP_TARGET}/"
+            L_OK "App package, plugins, and server assets force-copied to ${WSL_APP_TARGET}/"
             $cl = & wsl.exe -d $DISTRO_NAME -- bash -lc "echo '[WSL /app]'; ls -la '${WSL_APP_TARGET}/'; echo; if [ -d '${WSL_APP_TARGET}/plugins' ]; then echo '[WSL /app/plugins]'; ls -la '${WSL_APP_TARGET}/plugins'; fi" 2>&1 | Out-String
             Write-Host $cl -F DarkGray
         } else {
-            L_Err "App package or plugins refresh verification failed (exit code $copyExitCode)"
-            L_Err "Installation stopped so WSL cannot run with stale or partial plugins"
+            L_Err "App package, plugins, or server asset refresh verification failed (exit code $copyExitCode)"
+            L_Err "Installation stopped so WSL cannot run with a stale or partial release"
             if ($copyAppOnlyMode) {
                 L_Info "If the distro is actually missing, remove the local sentinel and rerun the installer for a full install"
             }

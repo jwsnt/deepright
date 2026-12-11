@@ -336,6 +336,18 @@ copy_server_jar_to_dir() {
   fi
 }
 
+require_server_release_assets() {
+  release_dir="$1"
+  for required_path in \
+    "$release_dir/server/$SERVER_JAR_NAME" \
+    "$release_dir/server/start.sh"; do
+    if [ ! -f "$required_path" ]; then
+      echo "error: Windows WSL release is missing a server asset: $required_path" >&2
+      exit 1
+    fi
+  done
+}
+
 config_document_port() {
   config_path="$CONFIG_DIR/config.json"
   if [ ! -f "$config_path" ]; then
@@ -1002,6 +1014,7 @@ build_target_release() {
 
   if [ "$target_dir_name" = "linux" ]; then
     copy_server_jar_to_dir "$target_release_dir"
+    require_server_release_assets "$target_release_dir"
   fi
 }
 
