@@ -37,7 +37,9 @@
 
 #### 服务启动器和发布构建
 + 构建流程通过 right-framework 和 server 的 Maven Wrapper 生成 deepright-1.0.jar，并将 JAR 和启动脚本放入 Linux 发行目录及 macOS App Resources/server。
-+ macOS 和 Linux 启动器使用 Java 22。运行时不存在或校验失败时，从 Adoptium 官方源下载，失败后尝试华为云镜像，并校验 SHA-256 后安装。
++ macOS 和 Linux 启动器使用 Java 22。运行时不存在或校验失败时，macOS 优先从 Adoptium 官方源下载；Linux/WSL 优先从华为云镜像下载，失败后回退到 Adoptium 官方源。所有下载均须校验 SHA-256 后安装。
++ macOS/Linux/WSL Shell 启动器的 Java 运行时下载锁必须记录持有进程。持有进程异常退出后，下次启动自动识别并清理陈旧锁和未完成的临时目录，不要求用户手动删除文件。
++ Linux/WSL 下载必须有单源最长时间限制。客户端应显示首次运行环境准备状态；启动进程提前退出时应立即提示可重试，避免继续显示“启动中”。
 + 默认 JVM 参数为 -Xms3g -Xmx3g -XX:+UseG1GC，可由 JVM_OPTS 覆盖。启动器将服务输出追加到 Integration 指定的本地服务日志。
 + right-global.properties 默认关闭 Vertex。检测到相关 Vertex 环境变量时，启动器才为服务启用该能力。
 

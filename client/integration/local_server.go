@@ -503,13 +503,15 @@ func localServerPaths(serverDir string, port int) map[string]any {
 	if runtime.GOOS == "windows" {
 		javaName = "java.exe"
 	}
+	runtimePath := filepath.Join(serverDir, "java-runtime", "bin", javaName)
 	return map[string]any{
-		"serverDir":   serverDir,
-		"jarPath":     filepath.Join(serverDir, localServerJARName),
-		"runtimePath": filepath.Join(serverDir, "java-runtime", "bin", javaName),
-		"logPath":     localServerLogPath(serverDir),
-		"port":        port,
-		"redisPort":   port + 100,
+		"serverDir":        serverDir,
+		"jarPath":          filepath.Join(serverDir, localServerJARName),
+		"runtimePath":      runtimePath,
+		"runtimeAvailable": fileExists(runtimePath),
+		"logPath":          localServerLogPath(serverDir),
+		"port":             port,
+		"redisPort":        port + 100,
 	}
 }
 

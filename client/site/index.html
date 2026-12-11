@@ -44443,6 +44443,7 @@ let runtimeLocalServerStatusPending = false;
 let runtimeLocalServerStatusRefreshQueued = false;
 let runtimeLocalServerLogPending = false;
 let runtimeLocalServerActionPending = false;
+const RUNTIME_LOCAL_SERVER_START_TIMEOUT_MS = 15 * 60 * 1000;
 
 function runtimeHostIsLocalEnabled() {
   return isLocalHostName(location.hostname);
@@ -45063,8 +45064,9 @@ function toggleRuntimeLocalServerLog() {
   }
 }
 
-async function waitForRuntimeLocalServerReady(port, timeoutMs = 60 * 1000) {
+async function waitForRuntimeLocalServerReady(port, timeoutMs = RUNTIME_LOCAL_SERVER_START_TIMEOUT_MS) {
   const deadline = Date.now() + timeoutMs;
+  let lastPreparationStatus = '';
   while (Date.now() < deadline) {
     const previousPort = runtimeLocalServerPreviousPort();
     const previousPortQuery = previousPort && previousPort !== port
@@ -45082,7 +45084,7 @@ async function waitForRuntimeLocalServerReady(port, timeoutMs = 60 * 1000) {
       data = await resp.json();
     } catch (error) {
       if (Date.now() >= deadline) {
-        throw new Error('60 秒内本地服务端口和 Redis 端口未全部启动，请查看日志');
+        throw new Error('服务启动超过 15 分钟仍未就绪，请稍后重试。');
       }
       throw error;
     } finally {
@@ -45100,9 +45102,20 @@ async function waitForRuntimeLocalServerReady(port, timeoutMs = 60 * 1000) {
     );
     const bothPortsReady = occupiedPorts.has(port) && occupiedPorts.has(port + 100);
     if (bothPortsReady) return state;
+    const activeServicePorts = (Array.isArray(state.activeServicePorts) ? state.activeServicePorts : []).map(Number);
+    if (!state.starting && !activeServicePorts.includes(port)) {
+      throw new Error('本地服务启动进程已退出，请点击重试。');
+    }
+    const preparationStatus = state.runtimeAvailable === false
+      ? '正在自动准备首次启动所需组件，可能需要几分钟…'
+      : '运行环境已准备，正在启动本地服务…';
+    if (preparationStatus !== lastPreparationStatus) {
+      setRuntimeHostStatus(preparationStatus, false);
+      lastPreparationStatus = preparationStatus;
+    }
     await new Promise(resolve => window.setTimeout(resolve, Math.min(1000, Math.max(0, deadline - Date.now()))));
   }
-  throw new Error('60 秒内本地服务端口和 Redis 端口未全部启动，请查看日志');
+  throw new Error('服务启动超过 15 分钟仍未就绪，请稍后重试。');
 }
 
 async function startOrRestartRuntimeLocalServer() {
@@ -45116,11 +45129,11 @@ async function startOrRestartRuntimeLocalServer() {
   }
   const restart = !!(runtimeLocalServerLatestStatus && runtimeLocalServerLatestStatus.occupied);
   const previousPort = runtimeLocalServerPreviousPort();
-  const startupDeadline = Date.now() + 60 * 1000;
+  const startupDeadline = Date.now() + RUNTIME_LOCAL_SERVER_START_TIMEOUT_MS;
   let startSubmitted = false;
   let serverReady = false;
   setRuntimeLocalServerActionPending(true);
-  setRuntimeHostStatus(restart ? '正在终止端口占用进程并重启服务…' : '正在启动本地服务…', false);
+  setRuntimeHostStatus(restart ? '正在终止端口占用进程并重启服务…' : '正在启动本地服务；首次启动会自动准备运行组件，可能需要几分钟…', false);
   try {
     const startController = new AbortController();
     const startRequestTimeout = window.setTimeout(() => startController.abort(), Math.max(1, startupDeadline - Date.now()));
@@ -45136,7 +45149,7 @@ async function startOrRestartRuntimeLocalServer() {
       data = await resp.json();
     } catch (error) {
       if (Date.now() >= startupDeadline) {
-        throw new Error('60 秒内本地服务端口和 Redis 端口未全部启动');
+        throw new Error('服务启动超过 15 分钟仍未就绪，请稍后重试。');
       }
       throw error;
     } finally {
@@ -45147,11 +45160,12 @@ async function startOrRestartRuntimeLocalServer() {
     }
     startSubmitted = true;
     runtimeLocalServerBaselinePort = port;
-    runtimeLocalServerLatestStatus = Object.assign({}, runtimeLocalServerLatestStatus || {}, {
-      starting: true
-    });
+    const startState = data.data || {};
+    runtimeLocalServerLatestStatus = Object.assign({}, runtimeLocalServerLatestStatus || {}, startState, { starting: true });
     startRuntimeLocalServerLogPolling();
-    setRuntimeHostStatus('等待本地服务启动成功…', false);
+    setRuntimeHostStatus(startState.runtimeAvailable === false
+      ? '正在自动准备首次启动所需组件，可能需要几分钟…'
+      : '等待本地服务启动成功…', false);
 
     await waitForRuntimeLocalServerReady(port, Math.max(1, startupDeadline - Date.now()));
     serverReady = true;
@@ -45183,7 +45197,7 @@ async function startOrRestartRuntimeLocalServer() {
     if (serverReady) {
       setRuntimeHostStatus('本地服务已启动，但自动保存服务地址失败：' + message, true);
     } else if (startSubmitted) {
-      setRuntimeHostStatus('本地服务启动失败，请查看日志', true);
+      setRuntimeHostStatus('本地服务暂未就绪：' + message, true);
     } else {
       setRuntimeHostStatus('启动本地服务失败：' + message, true);
     }
@@ -45200,7 +45214,7 @@ async function autoStartRuntimeLocalServerOnAppLaunch() {
   if (!port) return;
 
   runtimeLocalServerBaselinePort = port;
-  const startupDeadline = Date.now() + 60 * 1000;
+  const startupDeadline = Date.now() + RUNTIME_LOCAL_SERVER_START_TIMEOUT_MS;
   try {
     const resp = await fetchExecApi('/api/local_server/start', {
       method: 'POST',

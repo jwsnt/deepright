@@ -10,7 +10,9 @@
 - Windows 使用 LOCALAPPDATA/DeepRight/server。
 - Linux 使用 XDG_DATA_HOME/deepright/server，未设置时使用 ~/.local/share/deepright/server。
 
-首次启动时，平台对应的启动器会准备 Java 22 运行时。官方源失败时会尝试镜像，并在安装前校验 SHA-256。服务输出追加到 logs/deepright-server.log。
+首次启动时，平台对应的启动器会自动准备 Java 22 运行时。Linux/WSL 优先使用华为云镜像，macOS 优先使用 Adoptium 官方源；下载文件会先校验 SHA-256。页面会显示运行环境准备状态，首次下载可能需要几分钟。
+
+如果 macOS/Linux/WSL 上次启动被中断，下一次启动会自动清理遗留的下载锁和临时文件并重试，无需手动删除目录。服务输出追加到 `logs/deepright-server.log`。
 
 ## 管理接口
 

@@ -4,6 +4,7 @@ set -Eeuo pipefail
 # This launcher downloads a Java 22 runtime beside itself on first use.
 SERVER_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 JAR_NAME="deepright-1.0.jar"
+SCRIPT_PATH="$SERVER_DIR/start.sh"
 if [[ -f "$SERVER_DIR/$JAR_NAME" ]]; then
   JAR_PATH="$SERVER_DIR/$JAR_NAME"
 else
@@ -271,6 +272,114 @@ runtime_is_usable() {
   java_22_is_usable "$runtime_dir/bin/java"
 }
 
+process_start_epoch() {
+  local process_id="$1"
+  local elapsed started
+  if [[ "$RUNTIME_OS" == "linux" ]]; then
+    elapsed="$(ps -p "$process_id" -o etimes= 2>/dev/null | tr -d '[:space:]')"
+    [[ "$elapsed" =~ ^[0-9]+$ ]] || return 1
+    printf '%s\n' "$(( $(date +%s) - 10#$elapsed ))"
+    return 0
+  fi
+
+  started="$(ps -p "$process_id" -o lstart= 2>/dev/null | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+  [[ -n "$started" ]] || return 1
+  date -j -f "%a %b %e %T %Y" "$started" +%s 2>/dev/null
+}
+
+runtime_lock_directory_mtime() {
+  if [[ "$RUNTIME_OS" == "linux" ]]; then
+    stat -c '%Y' "$1" 2>/dev/null
+  else
+    stat -f '%m' "$1" 2>/dev/null
+  fi
+}
+
+legacy_runtime_lock_owner_is_active() {
+  local lock_mtime current_time lock_age process_list process_id process_command process_started
+  lock_mtime="$(runtime_lock_directory_mtime "$DOWNLOAD_LOCK_DIR")" || return 0
+  [[ "$lock_mtime" =~ ^[0-9]+$ ]] || return 0
+  current_time="$(date +%s)"
+  lock_age=$((current_time - lock_mtime))
+  if (( lock_age < 5 )); then
+    # A new launcher may not have published its owner file yet.
+    return 0
+  fi
+
+  process_list="$(ps -A -o pid= -o command= 2>/dev/null || ps -ax -o pid= -o command= 2>/dev/null || true)"
+  while read -r process_id process_command; do
+    [[ "$process_id" =~ ^[0-9]+$ ]] || continue
+    [[ "$process_id" == "$$" ]] && continue
+    case "$process_command" in
+      *"$SCRIPT_PATH"*) ;;
+      *) continue ;;
+    esac
+    process_started="$(process_start_epoch "$process_id" 2>/dev/null || true)"
+    [[ "$process_started" =~ ^[0-9]+$ ]] || continue
+    if (( process_started <= lock_mtime + 2 )); then
+      return 0
+    fi
+  done <<< "$process_list"
+  return 1
+}
+
+runtime_download_lock_owner_is_active() {
+  local owner_file owner_pid owner_started owner_script process_started process_command difference
+  owner_file="$DOWNLOAD_LOCK_DIR/owner"
+  if [[ ! -f "$owner_file" ]]; then
+    legacy_runtime_lock_owner_is_active
+    return $?
+  fi
+
+  owner_pid="$(sed -n '1p' "$owner_file" 2>/dev/null || true)"
+  owner_started="$(sed -n '2p' "$owner_file" 2>/dev/null || true)"
+  owner_script="$(sed -n '3p' "$owner_file" 2>/dev/null || true)"
+  if [[ ! "$owner_pid" =~ ^[0-9]+$ ]] || ! kill -0 "$owner_pid" 2>/dev/null; then
+    return 1
+  fi
+  process_command="$(ps -ww -p "$owner_pid" -o command= 2>/dev/null || true)"
+  case "$process_command" in
+    *"$SCRIPT_PATH"*) ;;
+    *) return 1 ;;
+  esac
+  [[ "$owner_script" == "$SCRIPT_PATH" ]] || return 1
+
+  process_started="$(process_start_epoch "$owner_pid" 2>/dev/null || true)"
+  if [[ "$owner_started" =~ ^[0-9]+$ && "$process_started" =~ ^[0-9]+$ ]]; then
+    difference=$((process_started - owner_started))
+    (( difference < 0 )) && difference=$((-difference))
+    (( difference <= 2 ))
+    return $?
+  fi
+  # If process start time is unavailable, a live process with the matching
+  # script path is safer to wait for than to replace underneath.
+  return 0
+}
+
+reclaim_stale_runtime_lock() {
+  local stale_lock_dir
+  stale_lock_dir="$DOWNLOAD_LOCK_DIR.stale.$$.$RANDOM"
+  if ! mv "$DOWNLOAD_LOCK_DIR" "$stale_lock_dir" 2>/dev/null; then
+    return 1
+  fi
+  if ! rm -rf -- "$stale_lock_dir"; then
+    echo "错误: 无法清理上次中断留下的 Java 下载锁。" >&2
+    return 1
+  fi
+  return 0
+}
+
+cleanup_stale_runtime_temps() {
+  local stale_dir
+  for stale_dir in "$SERVER_DIR"/.java-runtime.tmp.*; do
+    [[ -d "$stale_dir" && ! -L "$stale_dir" ]] || continue
+    if ! rm -rf -- "$stale_dir"; then
+      echo "错误: 无法清理上次中断留下的 Java 临时目录: $stale_dir" >&2
+      return 1
+    fi
+  done
+}
+
 sha256_file() {
   local file_path="$1"
   if command -v shasum >/dev/null 2>&1; then
@@ -289,9 +398,9 @@ download_file() {
   local url="$1"
   local destination="$2"
   if command -v curl >/dev/null 2>&1; then
-    curl --fail --location --retry 2 --connect-timeout 20 --progress-bar "$url" --output "$destination"
+    curl --fail --location --retry 2 --retry-max-time 300 --connect-timeout 20 --max-time 300 --progress-bar "$url" --output "$destination"
   elif command -v wget >/dev/null 2>&1; then
-    wget --show-progress --progress=bar:force:noscroll --output-document="$destination" "$url"
+    wget --tries=1 --timeout=300 --show-progress --progress=bar:force:noscroll --output-document="$destination" "$url"
   else
     echo "错误: 需要 curl 或 wget 才能下载 Java 运行时。" >&2
     return 1
@@ -322,16 +431,26 @@ download_and_verify() {
 }
 
 cleanup_runtime_download() {
-  if [[ -n "${DOWNLOAD_TMP_DIR:-}" ]]; then
+  if [[ -n "$DOWNLOAD_TMP_DIR" ]]; then
     rm -rf -- "$DOWNLOAD_TMP_DIR"
+    DOWNLOAD_TMP_DIR=""
   fi
-  if [[ -n "${DOWNLOAD_LOCK_DIR:-}" ]]; then
+  if [[ -n "$DOWNLOAD_LOCK_DIR" && -f "$DOWNLOAD_LOCK_DIR/owner" ]]; then
+    local owner_pid
+    owner_pid="$(sed -n '1p' "$DOWNLOAD_LOCK_DIR/owner" 2>/dev/null || true)"
+    if [[ "$owner_pid" == "$$" ]]; then
+      rm -f -- "$DOWNLOAD_LOCK_DIR/owner"
+      rmdir "$DOWNLOAD_LOCK_DIR" 2>/dev/null || true
+      DOWNLOAD_LOCK_DIR=""
+    fi
+  elif [[ -n "$DOWNLOAD_LOCK_DIR" ]]; then
     rmdir "$DOWNLOAD_LOCK_DIR" 2>/dev/null || true
+    DOWNLOAD_LOCK_DIR=""
   fi
 }
 
 ensure_runtime() {
-  local wait_count=0
+  local wait_count=0 owner_started owner_tmp
   local archive_path extract_dir extracted_java extracted_root staged_runtime old_runtime
   local runtime_source
 
@@ -341,43 +460,89 @@ ensure_runtime() {
   fi
 
   DOWNLOAD_LOCK_DIR="$SERVER_DIR/.java-runtime-download.lock"
-  if ! mkdir "$DOWNLOAD_LOCK_DIR" 2>/dev/null; then
-    echo "检测到另一个进程正在准备 Java 运行时，等待其完成..."
-    while (( wait_count < 300 )); do
-      if runtime_is_usable "$JAVA_RUNTIME_DIR"; then
-        echo "Java 运行时已由另一个进程准备完成。"
-        return 0
+  while ! mkdir "$DOWNLOAD_LOCK_DIR" 2>/dev/null; do
+    if [[ ! -d "$DOWNLOAD_LOCK_DIR" ]]; then
+      echo "错误: 无法在 $SERVER_DIR 创建 Java 运行时下载锁。" >&2
+      DOWNLOAD_LOCK_DIR=""
+      return 1
+    fi
+    if runtime_is_usable "$JAVA_RUNTIME_DIR"; then
+      echo "Java 运行时已由另一个进程准备完成。"
+      DOWNLOAD_LOCK_DIR=""
+      return 0
+    fi
+    if ! runtime_download_lock_owner_is_active; then
+      echo "检测到上次 Java 运行时准备中断，正在自动清理并重试..."
+      if reclaim_stale_runtime_lock; then
+        wait_count=0
+        continue
       fi
-      sleep 2
-      ((wait_count += 1))
-    done
-    echo "错误: 等待其他进程准备 Java 运行时超时。" >&2
-    return 1
-  fi
+    fi
+    if (( wait_count >= 300 )); then
+      echo "错误: 等待其他进程准备 Java 运行时超过 10 分钟，请再次启动以自动恢复。" >&2
+      DOWNLOAD_LOCK_DIR=""
+      return 1
+    fi
+    if (( wait_count == 0 )); then
+      echo "检测到另一个进程正在准备 Java 运行时，等待其完成..."
+    fi
+    sleep 2
+    ((wait_count += 1))
+  done
 
-  if ! DOWNLOAD_TMP_DIR="$(mktemp -d "$SERVER_DIR/.java-runtime.tmp.XXXXXX")"; then
+  owner_started="$(process_start_epoch "$$" 2>/dev/null || true)"
+  owner_tmp="$DOWNLOAD_LOCK_DIR/owner.tmp.$$"
+  if ! {
+    printf '%s\n' "$$"
+    printf '%s\n' "$owner_started"
+    printf '%s\n' "$SCRIPT_PATH"
+  } > "$owner_tmp" || ! mv "$owner_tmp" "$DOWNLOAD_LOCK_DIR/owner"; then
+    rm -f -- "$owner_tmp"
     rmdir "$DOWNLOAD_LOCK_DIR" 2>/dev/null || true
     DOWNLOAD_LOCK_DIR=""
-    echo "错误: 无法在 $SERVER_DIR 创建 Java 运行时下载临时目录。" >&2
+    echo "错误: 无法记录 Java 运行时准备进程。" >&2
     return 1
   fi
   trap cleanup_runtime_download EXIT
   trap 'exit 130' INT
   trap 'exit 143' TERM
+
+  if ! cleanup_stale_runtime_temps; then
+    return 1
+  fi
+  if runtime_is_usable "$JAVA_RUNTIME_DIR"; then
+    echo "Java 运行时已由另一个进程准备完成。"
+    return 0
+  fi
+  if ! DOWNLOAD_TMP_DIR="$(mktemp -d "$SERVER_DIR/.java-runtime.tmp.XXXXXX")"; then
+    echo "错误: 无法在 $SERVER_DIR 创建 Java 运行时下载临时目录。" >&2
+    return 1
+  fi
   archive_path="$DOWNLOAD_TMP_DIR/runtime.tar.gz"
   extract_dir="$DOWNLOAD_TMP_DIR/extracted"
   staged_runtime="$DOWNLOAD_TMP_DIR/java-runtime"
   mkdir -p "$extract_dir"
 
-  if ! download_and_verify "Adoptium 官方源" "$OFFICIAL_URL" "$OFFICIAL_SHA256" "$archive_path"; then
+  if [[ "$RUNTIME_OS" == "linux" ]]; then
+    if download_and_verify "华为云 OpenJDK 22 镜像源" "$MIRROR_URL" "$MIRROR_SHA256" "$archive_path"; then
+      runtime_source="mirror"
+    else
+      echo "华为云镜像不可用，切换到 Adoptium 官方源..."
+      if ! download_and_verify "Adoptium 官方源" "$OFFICIAL_URL" "$OFFICIAL_SHA256" "$archive_path"; then
+        echo "错误: Java 22 运行时下载失败，请稍后重试。" >&2
+        return 1
+      fi
+      runtime_source="official"
+    fi
+  elif download_and_verify "Adoptium 官方源" "$OFFICIAL_URL" "$OFFICIAL_SHA256" "$archive_path"; then
+    runtime_source="official"
+  else
     echo "切换到华为云 OpenJDK 22 镜像源..."
     if ! download_and_verify "华为云镜像源" "$MIRROR_URL" "$MIRROR_SHA256" "$archive_path"; then
-      echo "错误: Java 22 运行时下载失败，请检查网络后重试。" >&2
+      echo "错误: Java 22 运行时下载失败，请稍后重试。" >&2
       return 1
     fi
     runtime_source="mirror"
-  else
-    runtime_source="official"
   fi
 
   echo "正在解压 Java 运行时..."
