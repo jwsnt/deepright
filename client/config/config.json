@@ -223,5 +223,8 @@
     "debug": "请修复 $path，问题是 $reason",
     "recover": 30
   },
-  "seekHelp": "我正在使用 $function，请解释或解决以下问题： $log"
+  "seekHelp": "我正在使用 $function，请解释或解决以下问题： $log",
+  "cooperation": {
+    "config": false
+  }
 }

@@ -9437,10 +9437,10 @@ func handleRuntimeHost(cfg *Config) http.HandlerFunc {
 		})
 	}
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !isLocalManagementRequest(r) {
+		if !canManageIntegrationConfiguration(r, cfg) {
 			writeJSON(w, http.StatusForbidden, map[string]any{
 				"status":  1,
-				"content": "only localhost requests can modify service address",
+				"content": "remote configuration is read-only",
 			})
 			return
 		}
@@ -9607,6 +9607,10 @@ func isLocalManagementRequest(r *http.Request) bool {
 	return isIntegrationLocalAccessHost(host)
 }
 
+func canManageIntegrationConfiguration(r *http.Request, cfg *Config) bool {
+	return isLocalManagementRequest(r) || (cfg != nil && cfg.CooperationConfig)
+}
+
 func closeStandaloneConnection(w http.ResponseWriter) {
 	if w == nil {
 		return
@@ -9648,10 +9652,10 @@ func handleRuntimeStandalone(cfg *Config) http.HandlerFunc {
 		_ = json.NewEncoder(w).Encode(payload)
 	}
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !isLocalManagementRequest(r) {
+		if !canManageIntegrationConfiguration(r, cfg) {
 			writeJSON(w, http.StatusForbidden, map[string]any{
 				"status":  1,
-				"content": "only localhost/127.0.0.1/::1 requests can modify standalone mode",
+				"content": "remote configuration is read-only",
 			})
 			return
 		}
@@ -11454,29 +11458,6 @@ func clearRemovedMultimodalProviderReferences(tx *sql.Tx, removedModels []string
 	return nil
 }
 
-func listNewTokenModels(db *sql.DB, models map[string]tokenConfig) ([]string, error) {
-	if len(models) == 0 {
-		return nil, nil
-	}
-	existingModels, _, err := readTokenStore(db)
-	if err != nil {
-		return nil, err
-	}
-	added := make([]string, 0, len(models))
-	for model := range models {
-		model = sharedutil.NormalizeTokenModelName(model)
-		if model == "" {
-			continue
-		}
-		if _, exists := existingModels[model]; exists {
-			continue
-		}
-		added = append(added, model)
-	}
-	sort.Strings(added)
-	return added, nil
-}
-
 func deleteTokenStoreModel(db *sql.DB, model string) error {
 	if err := ensureTokenStore(db); err != nil {
 		return err
@@ -11518,6 +11499,12 @@ func handleSwarm(cfg *Config) http.HandlerFunc {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
+		if !canManageIntegrationConfiguration(r, cfg) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusForbidden)
+			json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "remote configuration is read-only"})
+			return
+		}
 		body, err := io.ReadAll(r.Body)
 		r.Body.Close()
 		if err != nil {
@@ -11544,6 +11531,9 @@ func handleSwarm(cfg *Config) http.HandlerFunc {
 					w.Header().Set("Content-Type", "application/json")
 					json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "query error: " + err.Error()})
 					return
+				}
+				if !canManageIntegrationConfiguration(r, cfg) {
+					models = maskedTokenConfigs(models)
 				}
 				w.Header().Set("Content-Type", "application/json")
 				json.NewEncoder(w).Encode(map[string]interface{}{
@@ -11605,7 +11595,7 @@ func handleSwarm(cfg *Config) http.HandlerFunc {
 	}
 }
 
-func handleToken() http.HandlerFunc {
+func handleToken(cfg *Config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if cronDB == nil {
 			w.Header().Set("Content-Type", "application/json")
@@ -11621,12 +11611,18 @@ func handleToken() http.HandlerFunc {
 				json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "query error: " + err.Error()})
 				return
 			}
-			if !localRequest {
+			if !canManageIntegrationConfiguration(r, cfg) {
 				models = maskedTokenConfigs(models)
 			}
 			w.Header().Set("Content-Type", "application/json")
 			json.NewEncoder(w).Encode(map[string]interface{}{"status": 0, "models": models, "updatedAt": updatedAt})
 		case http.MethodPost:
+			if !canManageIntegrationConfiguration(r, cfg) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusForbidden)
+				json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "remote configuration is read-only"})
+				return
+			}
 			var payload tokenPayload
 			if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 				w.Header().Set("Content-Type", "application/json")
@@ -11636,24 +11632,13 @@ func handleToken() http.HandlerFunc {
 			models := normalizeTokenPayload(payload)
 			removedModels := normalizeRemovedTokenModels(payload, models)
 			if !localRequest {
-				models, err := restoreMaskedRemoteTokenConfigs(cronDB, models)
+				restoredModels, err := restoreMaskedRemoteTokenConfigs(cronDB, models)
 				if err != nil {
 					w.Header().Set("Content-Type", "application/json")
 					json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "query error: " + err.Error()})
 					return
 				}
-				addedModels, err := listNewTokenModels(cronDB, models)
-				if err != nil {
-					w.Header().Set("Content-Type", "application/json")
-					json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "query error: " + err.Error()})
-					return
-				}
-				if len(addedModels) > 0 {
-					w.Header().Set("Content-Type", "application/json")
-					w.WriteHeader(http.StatusForbidden)
-					json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "only localhost/127.0.0.1/::1 requests can add models"})
-					return
-				}
+				models = restoredModels
 			}
 			if err := writeTokenStoreChanges(cronDB, models, removedModels); err != nil {
 				w.Header().Set("Content-Type", "application/json")
@@ -11666,7 +11651,7 @@ func handleToken() http.HandlerFunc {
 				json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "query error: " + err.Error()})
 				return
 			}
-			if !localRequest {
+			if !canManageIntegrationConfiguration(r, cfg) {
 				updatedModels = maskedTokenConfigs(updatedModels)
 			}
 			w.Header().Set("Content-Type", "application/json")
@@ -11691,6 +11676,20 @@ func handleModelProviderCatalog(cfg *Config) http.HandlerFunc {
 		json.NewEncoder(w).Encode(map[string]interface{}{
 			"status":   0,
 			"provider": providers,
+		})
+	}
+}
+
+func handleCooperationConfig(cfg *Config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			"status": 0,
+			"config": map[string]bool{"config": cfg != nil && cfg.CooperationConfig},
 		})
 	}
 }
@@ -11794,15 +11793,26 @@ func handleModelTest(cfg *Config, proxyClient *http.Client) http.HandlerFunc {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		if !isLocalManagementRequest(r) {
+		if !canManageIntegrationConfiguration(r, cfg) {
 			writeModelTestJSONError(w, http.StatusForbidden, "仅允许本机测试模型配置")
 			return
 		}
 
-		request, err := decodeModelTestRequest(r.Body)
+		allowMaskedToken := !isLocalManagementRequest(r) && cfg != nil && cfg.CooperationConfig
+		request, err := decodeModelTestRequestWithMaskedToken(r.Body, allowMaskedToken)
 		if err != nil {
 			writeModelTestJSONError(w, http.StatusBadRequest, err.Error())
 			return
+		}
+		if !isLocalManagementRequest(r) && request.Token == maskedTokenValue && cronDB != nil {
+			models, _, readErr := readTokenStore(cronDB)
+			if readErr != nil {
+				writeModelTestJSONError(w, http.StatusInternalServerError, "读取已保存模型配置失败")
+				return
+			}
+			if saved, ok := models[sharedutil.NormalizeTokenModelName(request.Model)]; ok {
+				request.Token = saved.Token
+			}
 		}
 		testConfig, err := readModelTestConfig()
 		if err != nil {
@@ -11905,6 +11915,10 @@ func handleModelTest(cfg *Config, proxyClient *http.Client) http.HandlerFunc {
 }
 
 func decodeModelTestRequest(body io.ReadCloser) (modelTestRequest, error) {
+	return decodeModelTestRequestWithMaskedToken(body, false)
+}
+
+func decodeModelTestRequestWithMaskedToken(body io.ReadCloser, allowMaskedToken bool) (modelTestRequest, error) {
 	var request modelTestRequest
 	if body == nil {
 		return request, fmt.Errorf("配置错误：测试请求为空")
@@ -11931,7 +11945,7 @@ func decodeModelTestRequest(body io.ReadCloser) (modelTestRequest, error) {
 	if request.Model == "" {
 		return request, fmt.Errorf("配置错误：未选择模型服务商")
 	}
-	if request.Token == "" || request.Token == maskedTokenValue {
+	if request.Token == "" || (request.Token == maskedTokenValue && !allowMaskedToken) {
 		return request, fmt.Errorf("配置错误：模型密钥不能为空")
 	}
 	if !isValidModelTestBaseURL(request.BaseURL) {
@@ -18867,17 +18881,18 @@ type Config struct {
 	StartupConfigPath string
 	// ClientVersion is read from the main config/config.json during startup and
 	// remains stable for the lifetime of this Integration process.
-	ClientVersion  string
-	RuntimeHost    *runtimehost.State
-	Standalone     *integrationstandalone.State
-	AgentDir       string
-	DefaultDir     string
-	Device         string
-	DeviceState    *integrationDeviceState
-	AgentCacheMs   int
-	ConnectCacheMs int
-	Site           string
-	Provider       map[string]map[string]string
+	ClientVersion     string
+	RuntimeHost       *runtimehost.State
+	Standalone        *integrationstandalone.State
+	AgentDir          string
+	DefaultDir        string
+	Device            string
+	DeviceState       *integrationDeviceState
+	AgentCacheMs      int
+	ConnectCacheMs    int
+	Site              string
+	CooperationConfig bool
+	Provider          map[string]map[string]string
 
 	// Proxy specific
 	ConnectTimeoutMs          int
@@ -19225,6 +19240,7 @@ var integrationStartupConfigKeys = map[string]string{
 	"resourcesdir":            "resources-dir",
 	"db":                      "db",
 	"site":                    "site",
+	"cooperation":             "cooperation",
 	"provider":                "provider",
 	"connecttimeout":          "connect_timeout",
 	"knowledgeupdateinterval": "knowledge_update_interval",
@@ -19686,6 +19702,16 @@ func applyIntegrationStartupConfig(opts *integrationStartupOptions, values map[s
 			}
 		case "provider":
 			opts.Config.Provider = normalizeIntegrationProviderCatalog(raw)
+		case "cooperation":
+			cooperation, ok := raw.(map[string]interface{})
+			if !ok || cooperation == nil {
+				return fmt.Errorf("cooperation must be an object")
+			}
+			if value, exists := cooperation["config"]; exists {
+				if err := assignIntegrationStartupConfigBool(value, "cooperation.config", &opts.Config.CooperationConfig); err != nil {
+					return err
+				}
+			}
 		case "connect_timeout":
 			if err := assignIntegrationStartupConfigInt(raw, key, &opts.Config.ConnectTimeoutMs); err != nil {
 				return err
@@ -19866,6 +19892,7 @@ func bindIntegrationServeFlags(fs *flag.FlagSet, cfg *Config, pidFileFlag, logFi
 	fs.IntVar(&cfg.AgentCacheMs, "agent-cache", defaults.Config.AgentCacheMs, "agent metadata cache TTL in ms")
 	fs.IntVar(&cfg.ConnectCacheMs, "connect-cache", defaults.Config.ConnectCacheMs, "connect metadata cache TTL in ms")
 	fs.StringVar(&cfg.Site, "site", defaults.Config.Site, "static site directory (default: ./site)")
+	fs.BoolVar(&cfg.CooperationConfig, "cooperation_config", defaults.Config.CooperationConfig, "allow remote access to modify configuration")
 	fs.IntVar(&cfg.ConnectTimeoutMs, "connect_timeout", defaults.Config.ConnectTimeoutMs, "upstream connect timeout in ms")
 	fs.IntVar(&cfg.KnowledgeUpdateIntervalMs, "knowledge_update_interval", defaults.Config.KnowledgeUpdateIntervalMs, "knowledge lastUpdate refresh interval in ms")
 	fs.IntVar(&cfg.KnowledgeUpdateLockMs, "knowledge_update_lock", defaults.Config.KnowledgeUpdateLockMs, "knowledge refresh request lock window in ms")
@@ -20506,6 +20533,7 @@ func printCLIHelp() {
 	fmt.Println("  --port=INT         HTTP 服务端口；未指定时读取 config/config.json.port，默认 8080")
 	fmt.Println("  --host=URL         上游服务地址，默认 " + defaultUpstreamHost)
 	fmt.Println("  --device=ID        设备 ID，可选")
+	fmt.Println("  --cooperation_config=BOOL  允许远程访问修改配置；覆盖 config/config.json.cooperation.config")
 	fmt.Println("  --agent-cache=MS   Agent 元数据缓存时长（毫秒）")
 	fmt.Println("  --connect-cache=MS Connect 读缓存时长（毫秒）")
 	fmt.Println("  --site=DIR         静态站点目录，默认当前目录下的 ./site")
@@ -20726,7 +20754,7 @@ func printStandaloneHelp() {
 	fmt.Println("  --port INT        Integration HTTP 端口；仅支持 8080")
 	fmt.Println("")
 	fmt.Println("Notes:")
-	fmt.Println("  该命令通过本机 integration 的 /api/standalone 接口工作，仅修改当前运行进程内存，不会写入 config.json。")
+	fmt.Println("  该命令默认通过本机 integration 的 /api/standalone 接口工作；合作模式开启时也可远程修改。仅修改当前运行进程内存，不会写入 config.json。")
 	fmt.Println("  standalone=true 后，这个 --port 端口上的所有 HTTP 服务都只允许 localhost / 127.0.0.1 / ::1 访问，包括静态页面。")
 	fmt.Println("")
 	fmt.Println("Examples:")
@@ -21348,7 +21376,7 @@ func handlePluginsMeta(cfg *Config) http.HandlerFunc {
 			json.NewEncoder(w).Encode(map[string]any{"status": 1, "content": err.Error()})
 			return
 		}
-		if !isLocalManagementRequest(r) {
+		if !canManageIntegrationConfiguration(r, cfg) {
 			items = sanitizeRemotePluginMetaItems(items)
 		}
 
@@ -21363,7 +21391,8 @@ func handlePluginsConfig(cfg *Config) http.HandlerFunc {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		if !requireLocalPluginManagement(w, r) {
+		if !canManageIntegrationConfiguration(r, cfg) {
+			connectsvc.WritePluginActionError(w, http.StatusForbidden, fmt.Errorf("remote configuration is read-only"))
 			return
 		}
 
@@ -21978,9 +22007,10 @@ func runIntegrationForeground(args []string, stderr io.Writer) int {
 	mux.HandleFunc("/api/agent/create", handleAgentCreate(&cfg))
 	mux.HandleFunc("/api/upload", handleUpload(&cfg))
 	mux.HandleFunc("/api/config", handleSwarm(&cfg))
-	mux.HandleFunc("/api/token", handleToken())
+	mux.HandleFunc("/api/token", handleToken(&cfg))
 	mux.HandleFunc("/api/asr", handleDeepSeekASR(proxyClient))
 	mux.HandleFunc("/api/model_provider", handleModelProviderCatalog(&cfg))
+	mux.HandleFunc("/api/cooperation", handleCooperationConfig(&cfg))
 	mux.HandleFunc("/api/model/test", handleModelTest(&cfg, proxyClient))
 	mux.HandleFunc("/api/runtime_config", handleRuntimeConfig())
 	mux.HandleFunc("/api/consume", handleConsume())

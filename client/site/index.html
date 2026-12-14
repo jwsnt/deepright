@@ -5237,7 +5237,7 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
           设置
         </button>
         <div class="sidebar-footer-actions">
-          <button class="standalone-btn local-only" id="standaloneTrigger" type="button" onclick="toggleStandaloneMode()" title="切换当前端口的访问模式" aria-label="切换当前端口的访问模式" aria-pressed="false" data-mode="collaboration"><span class="standalone-btn-text">协作</span></button>
+          <button class="standalone-btn" id="standaloneTrigger" type="button" onclick="toggleStandaloneMode()" title="切换当前端口的访问模式" aria-label="切换当前端口的访问模式" aria-pressed="false" data-mode="collaboration"><span class="standalone-btn-text">协作</span></button>
           <button class="shutdown-btn local-only" id="shutdownTrigger" type="button" onclick="openShutdownConfirm()" title="关闭应用" aria-label="打开关闭应用确认">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
               <path d="M12 2v10"/>
@@ -6155,6 +6155,7 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
       </div>
     </div>
     <div class="plugin-modal-actions">
+      <button class="btn btn-primary" type="button" id="pluginModalSaveBtn" onclick="pluginModalSaveConfiguration()" style="display:none">保存配置</button>
       <button class="btn btn-primary" type="button" id="pluginModalStartBtn" onclick="pluginModalAction('start')">启动插件</button>
       <button class="btn btn-secondary" type="button" id="pluginModalStopBtn" onclick="pluginModalAction('close')">关闭插件</button>
       <button class="btn btn-secondary" type="button" id="pluginModalLogBtn" onclick="pluginModalAction('log')">查看日志</button>
@@ -8143,8 +8144,31 @@ function resolveUsableModelToken(model, visibleToken) {
   return rememberModelRuntimeToken(normalizedModel, token);
 }
 
-function isRemoteReadonlySiteAccess() {
+let cooperationConfigEnabled = false;
+
+function isRemoteSiteAccess() {
   return !isLocalHostName(String(location.hostname || '').trim().toLowerCase());
+}
+
+function isRemoteReadonlySiteAccess() {
+  return isRemoteSiteAccess() && !cooperationConfigEnabled;
+}
+
+async function loadCooperationConfig() {
+  try {
+    const resp = await fetch('/api/cooperation?_=' + Date.now(), { cache: 'no-store' });
+    let data = null;
+    try { data = await resp.json(); } catch {}
+    if (!resp.ok || !data || data.status !== 0) throw new Error('读取合作模式配置失败');
+    cooperationConfigEnabled = !!(data.config && data.config.config === true);
+  } catch {
+    cooperationConfigEnabled = false;
+  }
+  updateSettingsHostButton();
+  updateStandaloneButton();
+  if (standaloneControlIsAvailable() && !standaloneModeState.loaded && !standaloneModeState.loading) {
+    void loadStandaloneModeStatus({ silent: true });
+  }
 }
 
 function isModelEntryPending(entry) {
@@ -25169,7 +25193,8 @@ function normalizeExecApiBase(base) {
 }
 
 function isLocalHostName(hostname) {
-  return hostname === '127.0.0.1' || hostname === 'localhost';
+  const normalized = String(hostname || '').trim().toLowerCase().replace(/^\[(.*)\]$/, '$1');
+  return normalized === '127.0.0.1' || normalized === 'localhost' || normalized === '::1';
 }
 
 function localAdminControlIsAvailable() {
@@ -27612,7 +27637,9 @@ async function init() {
 
   // These enrich secondary controls only. Keep them off the VFS critical path.
   void initializeConfigurationReminder();
-  void loadStandaloneModeStatus({ silent: true });
+  if (!standaloneModeState.loaded && !standaloneModeState.loading) {
+    void loadStandaloneModeStatus({ silent: true });
+  }
   void loadQuickPlugins({ silent: true })
     .then(() => refreshQuickPluginStatuses({ silent: true }))
     .catch(() => {});
@@ -28783,7 +28810,7 @@ function isBrowserQuickPluginStarted() {
 function renderBrowserInstanceInitBadge() {
   const badge = document.getElementById('browserInstanceInitBadge');
   if (!badge) return;
-  const visible = isBrowserQuickPluginStarted() && !isRemoteReadonlySiteAccess();
+  const visible = isBrowserQuickPluginStarted() && !isRemoteSiteAccess();
   const phase = String(browserInstanceInitState.phase || 'idle');
   const loading = !!browserInstanceInitState.loading;
   const locked = phase !== 'idle';
@@ -28924,7 +28951,7 @@ async function handleBrowserInstanceInitBadgeClick(event) {
     event.preventDefault();
     event.stopPropagation();
   }
-  if (isRemoteReadonlySiteAccess()) return;
+  if (isRemoteSiteAccess()) return;
   if (browserInstanceInitState.loading || browserInstanceInitState.phase !== 'idle' || !isBrowserQuickPluginStarted()) return;
   if (!hasBrowserInstanceInitTourClickRecord()) {
     if (isOnboardingActive()) return;
@@ -29803,6 +29830,7 @@ function pluginModalSyncTransitionLock() {
 }
 
 function pluginModalUpdateActionButtons() {
+  const saveBtn = document.getElementById('pluginModalSaveBtn');
   const startBtn = document.getElementById('pluginModalStartBtn');
   const stopBtn = document.getElementById('pluginModalStopBtn');
   const viewSessionBtn = document.getElementById('pluginModalViewSessionBtn');
@@ -29814,9 +29842,15 @@ function pluginModalUpdateActionButtons() {
   const locked = !!pluginModalState.transitionLocked;
   const blocked = busy || locked || !!pluginModalState.browserRestartConfirmVisible || !!pluginModalState.emailIntervalWarningVisible;
   const hasStarted = !!pluginModalState.started;
-  const remoteRestricted = isRemoteReadonlySiteAccess();
+  const remoteRestricted = isRemoteSiteAccess();
+  const canSaveRemoteConfig = remoteRestricted && cooperationConfigEnabled;
   const canViewSession = pluginSupportsSessionView(pluginModalState.plugin);
   pluginModalUpdateConfigEmptyMessage();
+  if (saveBtn) {
+    saveBtn.style.display = canSaveRemoteConfig ? '' : 'none';
+    saveBtn.disabled = !canSaveRemoteConfig || blocked;
+    saveBtn.textContent = busy && submittingAction === 'save-config' ? '保存中' : '保存配置';
+  }
   if (startBtn) {
     startBtn.style.display = remoteRestricted ? 'none' : '';
     startBtn.disabled = remoteRestricted || blocked;
@@ -30471,6 +30505,46 @@ function pluginModalBuildActionPayload() {
   };
 }
 
+async function pluginModalSaveConfiguration() {
+  if (!isRemoteSiteAccess() || !cooperationConfigEnabled || pluginModalState.submitting || pluginModalState.transitionLocked) return;
+  const plugin = pluginModalState.plugin;
+  const pluginName = plugin && plugin.name ? plugin.name : '插件';
+  let payload;
+  try {
+    payload = pluginModalBuildActionPayload();
+  } catch (err) {
+    vfsShowUploadToast((err && err.message) || '配置校验失败', true);
+    return;
+  }
+
+  pluginModalState.submitting = true;
+  pluginModalState.submittingAction = 'save-config';
+  pluginModalUpdateActionButtons();
+  try {
+    const response = await fetchExecApi('/api/plugins/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload.configBody)
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data || data.status !== 0) {
+      throw new Error((data && data.content) || ('配置保存失败: HTTP ' + response.status));
+    }
+    pluginModalSyncPluginMetaCache(payload.pluginKey, payload.metaInput);
+    pluginModalApplyRuntimeConfig(pluginModalState.plugin, payload);
+    (Array.isArray(state.quickPlugins) ? state.quickPlugins : []).forEach(item => {
+      if (getPluginRuntimeKey(item) === payload.pluginKey) pluginModalApplyRuntimeConfig(item, payload);
+    });
+    vfsShowUploadToast(pluginName + '配置已保存', false);
+  } catch (err) {
+    vfsShowUploadToast((err && err.message) || (pluginName + '配置保存失败'), true);
+  } finally {
+    pluginModalState.submitting = false;
+    pluginModalState.submittingAction = '';
+    pluginModalUpdateActionButtons();
+  }
+}
+
 async function pluginModalRefreshStatus(options) {
   const plugin = pluginModalState.plugin;
   const pluginKey = getPluginRuntimeKey(plugin);
@@ -30840,7 +30914,7 @@ async function pluginModalAction(action) {
   const plugin = pluginModalState.plugin;
   const name = plugin && plugin.name ? plugin.name : '插件';
   const pluginKey = getPluginRuntimeKey(plugin);
-  if (isRemoteReadonlySiteAccess() && (action === 'start' || action === 'close')) {
+  if (isRemoteSiteAccess() && (action === 'start' || action === 'close')) {
     vfsShowUploadToast('远程访问仅支持查看插件日志', true);
     return;
   }
@@ -30926,8 +31000,14 @@ async function loadSettings(options = {}) {
   if (options.restore !== false) restoreSettingsFromStorage();
   await Promise.all([
     loadModelProviderCatalog(),
-    loadTokenSettings()
+    loadTokenSettings(),
+    loadCooperationConfig()
   ]);
+  renderQuickFanMenu();
+  updateQuickFanTriggerState();
+  pluginModalUpdateActionButtons();
+  renderSettingsAccessNote();
+  updateSettingsFooterActions();
 }
 function saveSettingsToStorage() {
   localStorage.setItem(STORE_KEY, JSON.stringify({
@@ -44449,9 +44529,13 @@ function runtimeHostIsLocalEnabled() {
   return isLocalHostName(location.hostname);
 }
 
+function runtimeHostConfigIsAvailable() {
+  return runtimeHostIsLocalEnabled() || (isRemoteSiteAccess() && cooperationConfigEnabled);
+}
+
 function updateSettingsHostButton() {
   const btn = document.getElementById('settingsHostBtn');
-  if (btn) btn.hidden = !runtimeHostIsLocalEnabled();
+  if (btn) btn.hidden = !runtimeHostConfigIsAvailable();
 }
 
 function getRuntimeHostLayer() {
@@ -44514,6 +44598,7 @@ function runtimeLocalServerPreviousPort() {
 }
 
 function runtimeLocalServerNeedsPortChangeRestart() {
+  if (!runtimeHostIsLocalEnabled()) return false;
   const prefs = readRuntimeLocalServerPrefs();
   const port = parseRuntimeLocalServerPort(runtimeLocalServerPortValue());
   const activePorts = runtimeLocalServerLatestStatus && runtimeLocalServerLatestStatus.activeServicePorts;
@@ -44569,6 +44654,30 @@ function updateRuntimeLocalServerControls() {
   const input = document.getElementById('runtimeHostInput');
   const startBtn = document.getElementById('runtimeLocalServerStartBtn');
   const logBtn = document.getElementById('runtimeLocalServerLogBtn');
+  const localControls = document.querySelector('.settings-local-server-control');
+  const localAccess = runtimeHostIsLocalEnabled();
+  if (localControls) localControls.style.display = localAccess ? '' : 'none';
+  if (!localAccess) {
+    const portInput = document.getElementById('runtimeLocalServerPort');
+    const logPanel = document.getElementById('runtimeLocalServerLog');
+    if (checkbox) {
+      checkbox.checked = false;
+      checkbox.disabled = true;
+    }
+    if (portWrap) portWrap.hidden = true;
+    if (portInput) portInput.disabled = true;
+    if (startBtn) startBtn.hidden = true;
+    if (logBtn) logBtn.hidden = true;
+    if (logPanel) logPanel.hidden = true;
+    if (input) {
+      input.readOnly = false;
+      input.disabled = runtimeHostRequestPending;
+      input.setAttribute('aria-readonly', 'false');
+    }
+    stopRuntimeLocalServerPolling();
+    updateRuntimeLocalServerPortChangeState();
+    return;
+  }
   const enabled = !!(checkbox && checkbox.checked);
   prefs.enabled = enabled;
   saveRuntimeLocalServerPrefs(prefs);
@@ -44598,6 +44707,7 @@ function updateRuntimeLocalServerControls() {
 }
 
 function handleRuntimeLocalServerEnabledChange() {
+  if (!runtimeHostIsLocalEnabled()) return;
   const checkbox = document.getElementById('runtimeLocalServerEnabled');
   const input = document.getElementById('runtimeHostInput');
   const portInput = document.getElementById('runtimeLocalServerPort');
@@ -44630,6 +44740,7 @@ function handleRuntimeLocalServerEnabledChange() {
 }
 
 function handleRuntimeLocalServerPortInput() {
+  if (!runtimeHostIsLocalEnabled()) return;
   const prefs = readRuntimeLocalServerPrefs();
   const rawPort = runtimeLocalServerPortValue();
   prefs.port = rawPort || '19876';
@@ -44655,7 +44766,7 @@ function setRuntimeHostPending(pending) {
   const portInput = document.getElementById('runtimeLocalServerPort');
   const saveBtn = document.getElementById('runtimeHostSaveBtn');
   const resetBtn = document.getElementById('runtimeHostResetBtn');
-  const localServerEnabled = !!(localCheckbox && localCheckbox.checked);
+  const localServerEnabled = runtimeHostIsLocalEnabled() && !!(localCheckbox && localCheckbox.checked);
   if (input) {
     input.readOnly = localServerEnabled;
     input.disabled = runtimeHostRequestPending || localServerEnabled;
@@ -44674,6 +44785,7 @@ function applyRuntimeHostInfo(data) {
   const currentEl = document.getElementById('runtimeHostCurrent');
   const input = document.getElementById('runtimeHostInput');
   const prefs = readRuntimeLocalServerPrefs();
+  const localServiceEnabled = runtimeHostIsLocalEnabled() && prefs.enabled;
   runtimeHostCurrentValue = current;
   if (current && !isRuntimeLocalServerURL(current)) {
     prefs.previousHost = current;
@@ -44682,19 +44794,19 @@ function applyRuntimeHostInfo(data) {
   if (currentEl) currentEl.textContent = current || '未设置';
   if (input) {
     const port = parseRuntimeLocalServerPort(prefs.port);
-    input.value = prefs.enabled && port ? runtimeLocalServerURL(port) : current;
+    input.value = localServiceEnabled && port ? runtimeLocalServerURL(port) : current;
   }
   const checkbox = document.getElementById('runtimeLocalServerEnabled');
   const portInput = document.getElementById('runtimeLocalServerPort');
-  if (checkbox) checkbox.checked = prefs.enabled;
+  if (checkbox) checkbox.checked = localServiceEnabled;
   if (portInput) portInput.value = prefs.port;
   updateRuntimeLocalServerControls();
   updateRuntimeLocalServerPortChangeState();
-  if (prefs.enabled) refreshRuntimeLocalServerStatus();
+  if (localServiceEnabled) refreshRuntimeLocalServerStatus();
 }
 
 async function loadRuntimeHostInfo() {
-  if (!runtimeHostIsLocalEnabled()) return false;
+  if (!runtimeHostConfigIsAvailable()) return false;
   const requestSequence = ++runtimeHostInfoRequestSequence;
   setRuntimeHostPending(true);
   setRuntimeHostStatus('', false);
@@ -44717,7 +44829,7 @@ async function loadRuntimeHostInfo() {
 }
 
 function openRuntimeHostPanel() {
-  if (!runtimeHostIsLocalEnabled()) return;
+  if (!runtimeHostConfigIsAvailable()) return;
   const layer = getRuntimeHostLayer();
   const card = document.getElementById('runtimeHostCard');
   if (!layer) return;
@@ -44734,7 +44846,7 @@ function openRuntimeHostPanel() {
 }
 
 function closeRuntimeHostPanel() {
-  if (runtimeLocalServerActionPending && readRuntimeLocalServerPrefs().enabled) return;
+  if (runtimeLocalServerActionPending && runtimeHostIsLocalEnabled() && readRuntimeLocalServerPrefs().enabled) return;
   const layer = getRuntimeHostLayer();
   const card = document.getElementById('runtimeHostCard');
   if (!layer) return;
@@ -44757,12 +44869,13 @@ function handleRuntimeHostLayerClick(event) {
 }
 
 function openRuntimeHostPanelFromSettings() {
-  if (!runtimeHostIsLocalEnabled()) return;
+  if (!runtimeHostConfigIsAvailable()) return;
   closeSettings(true);
   openRuntimeHostPanel();
 }
 
 async function runtimeLocalServerPortsToStop() {
+  if (!runtimeHostIsLocalEnabled()) return [];
   const prefs = readRuntimeLocalServerPrefs();
   const previousStatus = runtimeLocalServerLatestStatus || {};
   const previouslyActivePorts = Array.isArray(previousStatus.activeServicePorts)
@@ -44818,6 +44931,7 @@ async function runtimeLocalServerPortsToStop() {
 }
 
 async function stopRuntimeLocalServerBeforeHostChange() {
+  if (!runtimeHostIsLocalEnabled()) return false;
   const ports = await runtimeLocalServerPortsToStop();
   if (!ports.length) return false;
   setRuntimeLocalServerActionPending(true);
@@ -44853,16 +44967,18 @@ async function stopRuntimeLocalServerBeforeHostChange() {
 }
 
 async function saveRuntimeHostOverride() {
+  if (!runtimeHostConfigIsAvailable()) return;
   if (runtimeHostRequestPending) return;
   if (runtimeLocalServerNeedsPortChangeRestart()) return;
   const input = document.getElementById('runtimeHostInput');
   const prefs = readRuntimeLocalServerPrefs();
   const port = parseRuntimeLocalServerPort(runtimeLocalServerPortValue());
-  if (prefs.enabled && !port) {
+  const localServiceEnabled = runtimeHostIsLocalEnabled() && prefs.enabled;
+  if (localServiceEnabled && !port) {
     setRuntimeHostStatus('请输入 1–65435 范围内的本地服务端口（Redis 使用端口 + 100）', true);
     return;
   }
-  const host = prefs.enabled ? runtimeLocalServerURL(port) : String(input && input.value || '').trim();
+  const host = localServiceEnabled ? runtimeLocalServerURL(port) : String(input && input.value || '').trim();
   if (!host) {
     setRuntimeHostStatus('请输入服务地址', true);
     return;
@@ -44871,7 +44987,7 @@ async function saveRuntimeHostOverride() {
   setRuntimeHostStatus('', false);
   let failurePrefix = '保存服务地址失败：';
   try {
-    if (!prefs.enabled) {
+    if (runtimeHostIsLocalEnabled() && !localServiceEnabled) {
       failurePrefix = '停止本地服务失败，未保存服务地址：';
       await stopRuntimeLocalServerBeforeHostChange();
       failurePrefix = '保存服务地址失败：';
@@ -44885,7 +45001,7 @@ async function saveRuntimeHostOverride() {
     if (!resp.ok || !data || data.status !== 0) {
       throw new Error(data && data.content ? data.content : '保存失败');
     }
-    if (!prefs.enabled) {
+    if (runtimeHostIsLocalEnabled() && !localServiceEnabled) {
       prefs.stopPending = false;
       prefs.stopPorts = [];
       saveRuntimeLocalServerPrefs(prefs);
@@ -44900,26 +45016,31 @@ async function saveRuntimeHostOverride() {
 }
 
 async function resetRuntimeHostOverride() {
+  if (!runtimeHostConfigIsAvailable()) return;
   if (runtimeHostRequestPending) return;
   setRuntimeHostPending(true);
   setRuntimeHostStatus('', false);
   let failurePrefix = '恢复默认服务地址失败：';
   try {
-    failurePrefix = '停止本地服务失败，未恢复默认值：';
-    await stopRuntimeLocalServerBeforeHostChange();
+    if (runtimeHostIsLocalEnabled()) {
+      failurePrefix = '停止本地服务失败，未恢复默认值：';
+      await stopRuntimeLocalServerBeforeHostChange();
+    }
     failurePrefix = '恢复默认服务地址失败：';
     const resp = await fetchExecApi('/api/host', { method: 'DELETE' });
     const data = await resp.json();
     if (!resp.ok || !data || data.status !== 0) {
       throw new Error(data && data.content ? data.content : '恢复失败');
     }
-    const prefs = readRuntimeLocalServerPrefs();
-    prefs.enabled = false;
-    prefs.stopPending = false;
-    prefs.stopPorts = [];
-    saveRuntimeLocalServerPrefs(prefs);
-    const checkbox = document.getElementById('runtimeLocalServerEnabled');
-    if (checkbox) checkbox.checked = false;
+    if (runtimeHostIsLocalEnabled()) {
+      const prefs = readRuntimeLocalServerPrefs();
+      prefs.enabled = false;
+      prefs.stopPending = false;
+      prefs.stopPorts = [];
+      saveRuntimeLocalServerPrefs(prefs);
+      const checkbox = document.getElementById('runtimeLocalServerEnabled');
+      if (checkbox) checkbox.checked = false;
+    }
     applyRuntimeHostInfo(data.data || {});
     setRuntimeHostStatus('已恢复为默认服务地址', false);
   } catch (e) {
@@ -44927,7 +45048,7 @@ async function resetRuntimeHostOverride() {
   } finally {
     setRuntimeHostPending(false);
     const checkbox = document.getElementById('runtimeLocalServerEnabled');
-    if (checkbox && checkbox.checked) startRuntimeLocalServerStatusPolling();
+    if (runtimeHostIsLocalEnabled() && checkbox && checkbox.checked) startRuntimeLocalServerStatusPolling();
   }
 }
 
@@ -44951,6 +45072,7 @@ function setRuntimeLocalServerActionPending(pending) {
 }
 
 async function refreshRuntimeLocalServerStatus() {
+  if (!runtimeHostIsLocalEnabled()) return;
   if (runtimeLocalServerStatusPending) {
     runtimeLocalServerStatusRefreshQueued = true;
     return;
@@ -45028,6 +45150,7 @@ function stopRuntimeLocalServerLogPolling() {
 }
 
 async function refreshRuntimeLocalServerLog() {
+  if (!runtimeHostIsLocalEnabled()) return;
   if (runtimeLocalServerLogPending) return;
   const prefs = readRuntimeLocalServerPrefs();
   const port = parseRuntimeLocalServerPort(runtimeLocalServerPortValue());
@@ -45262,7 +45385,7 @@ async function autoStartRuntimeLocalServerOnAppLaunch() {
 }
 
 function standaloneControlIsAvailable() {
-  return localAdminControlIsAvailable();
+  return !isRemoteReadonlySiteAccess();
 }
 
 function updateStandaloneButton() {
@@ -45275,7 +45398,7 @@ function updateStandaloneButton() {
     ? standaloneModeTourState.previewEnabled
     : null;
   const enabled = previewEnabled === null ? !!standaloneModeState.enabled : previewEnabled;
-  const pending = previewEnabled === null && !!standaloneModeState.loading;
+  const pending = previewEnabled === null && (!standaloneModeState.loaded || !!standaloneModeState.loading);
   const label = enabled ? '单机' : '协作';
   const message = !available
     ? '仅本机打开的站点可切换单机模式'
@@ -45283,7 +45406,9 @@ function updateStandaloneButton() {
       ? '正在切换当前端口访问模式'
       : enabled
         ? '当前为单机模式，点击切换为协作模式，允许其他 IP 访问当前端口上的全部服务'
-        : '当前为协作模式，点击切换为单机模式，只允许本机访问当前端口上的全部服务';
+        : (isRemoteSiteAccess()
+          ? '当前为协作模式，切换为单机模式会阻断远程访问；需要本机页面才能恢复'
+          : '当前为协作模式，点击切换为单机模式，只允许本机访问当前端口上的全部服务');
   btn.hidden = !available;
   btn.disabled = !available || pending || locked;
   if (labelEl) labelEl.textContent = label;
@@ -45426,7 +45551,7 @@ function renderSettingsAccessNote() {
   const remoteRestricted = isRemoteReadonlySiteAccess();
   el.classList.toggle('show', remoteRestricted);
   el.textContent = remoteRestricted
-    ? '远程访问已隐藏已保存模型的真实密钥；客户化配置为只读，不显示重置和清空，设置面板仅支持取消关闭。'
+    ? '远程访问时配置隐藏'
     : '';
 }
 
@@ -45520,7 +45645,8 @@ async function openSettings() {
   const [agents] = await Promise.all([
     fetchAgentList(),
     loadModelProviderCatalog(),
-    loadTokenSettings()
+    loadTokenSettings(),
+    loadCooperationConfig()
   ]);
   if (agents.length) {
     sel.innerHTML = '<option value="">请选择 Agent</option>' + agents.map(a => `<option value="${a}">${a}</option>`).join('');
@@ -50246,7 +50372,7 @@ function getModelTestUnavailableReason(model, config) {
   if (!normalizedModel) return '请先选择模型服务商';
   if (normalizedModel === 'seedream') return 'Seedream 不支持对话模型配置测试';
   const current = normalizeModelConfig(config);
-  if (!String(current.token || '').trim() || isMaskedRemoteTokenValue(current.token)) return '请先填写模型密钥';
+  if (!String(current.token || '').trim() || (isMaskedRemoteTokenValue(current.token) && !canTestWithSavedRemoteModelToken(normalizedModel, current.token))) return '请先填写模型密钥';
   if (!isValidModelServiceURL(current.__url)) return MODEL_SERVICE_URL_FORMAT_ERROR;
   if (!getModelTestBaseModel(normalizedModel, current)) return '请先填写基础模型 __model';
   return '';
@@ -50317,11 +50443,20 @@ function modelTestSnapshotHasConfiguration(snapshot) {
   return MODEL_TEST_CONFIG_KEYS.some(key => String(snapshot && snapshot[key] || '').trim() !== '');
 }
 
+function canTestWithSavedRemoteModelToken(model, token) {
+  if (!isRemoteSiteAccess() || !cooperationConfigEnabled || !isMaskedRemoteTokenValue(token)) return false;
+  const normalizedModel = normalizeModelName(model);
+  const saved = normalizedModel && state.settings.models && state.settings.models[normalizedModel];
+  if (!saved) return false;
+  const savedToken = String(normalizeModelConfig(saved).token || '').trim();
+  return !!savedToken && isMaskedRemoteTokenValue(savedToken);
+}
+
 function modelEntryNeedsConfigurationTest(model, rawConfig, originalModel) {
   const normalizedModel = normalizeModelName(model);
   if (!normalizedModel || normalizedModel === 'seedream') return false;
   const current = buildModelTestConfigSnapshot(normalizedModel, rawConfig);
-  if (!current.token || isMaskedRemoteTokenValue(current.token)) return false;
+  if (!current.token || (isMaskedRemoteTokenValue(current.token) && !canTestWithSavedRemoteModelToken(normalizedModel, current.token))) return false;
   const savedModel = normalizeModelName(originalModel);
   if (!savedModel) return modelTestSnapshotHasConfiguration(current);
   const savedConfig = state.settings.models && state.settings.models[savedModel];
@@ -50638,18 +50773,19 @@ function modelEntryHtml(idx, model, rawConfig, originalModel) {
   const canImportCurl = !normalizedOriginalModel && !!getModelCurlImportProtocol(model);
   const originalAttr = normalizedOriginalModel ? ` data-original-model="${esc(normalizedOriginalModel).replace(/"/g, '&quot;')}"` : '';
   const remoteRestricted = isRemoteReadonlySiteAccess();
-  const remotePersisted = remoteRestricted && !!normalizedOriginalModel;
+  const remotePersisted = isRemoteSiteAccess() && !!normalizedOriginalModel;
+  const remoteReadonlyPersisted = remoteRestricted && !!normalizedOriginalModel;
   const providerLocked = !!normalizedOriginalModel;
   const remoteMaskedToken = remotePersisted && isMaskedRemoteTokenValue(rawCfg.token || cfg.token);
-  const tokenInputReadonlyAttr = remotePersisted ? ' readonly' : '';
-  const urlAttr = !canCustomize || !spec.supportsUrl || !spec.editableUrl ? ' disabled' : (remotePersisted ? ' readonly' : '');
-  const baseAttr = !canCustomize || !spec.supportsBaseModel ? ' disabled' : (remotePersisted ? ' readonly' : '');
-  const fastAttr = !canCustomize || !spec.supportsFastModel ? ' disabled' : (remotePersisted ? ' readonly' : '');
-  const thinkingAttr = !canCustomize || !spec.supportsThinkingModel ? ' disabled' : (remotePersisted ? ' readonly' : '');
+  const tokenInputReadonlyAttr = remoteReadonlyPersisted ? ' readonly' : '';
+  const urlAttr = !canCustomize || !spec.supportsUrl || !spec.editableUrl ? ' disabled' : (remoteReadonlyPersisted ? ' readonly' : '');
+  const baseAttr = !canCustomize || !spec.supportsBaseModel ? ' disabled' : (remoteReadonlyPersisted ? ' readonly' : '');
+  const fastAttr = !canCustomize || !spec.supportsFastModel ? ' disabled' : (remoteReadonlyPersisted ? ' readonly' : '');
+  const thinkingAttr = !canCustomize || !spec.supportsThinkingModel ? ' disabled' : (remoteReadonlyPersisted ? ' readonly' : '');
   const selectDisabledAttr = providerLocked ? ' disabled title="已保存的模型服务商不可编辑"' : '';
-  const multiProviderSelectAttr = !canCustomize ? ' disabled' : (remotePersisted ? ' disabled' : '');
-  const multiInputAttr = !canCustomize || !spec.supportsMultiInput ? ' disabled' : (remotePersisted ? ' readonly' : '');
-  const multiOutputAttr = !canCustomize || !spec.supportsMultiOutput ? ' disabled' : (remotePersisted ? ' readonly' : '');
+  const multiProviderSelectAttr = !canCustomize ? ' disabled' : (remoteReadonlyPersisted ? ' disabled' : '');
+  const multiInputAttr = !canCustomize || !spec.supportsMultiInput ? ' disabled' : (remoteReadonlyPersisted ? ' readonly' : '');
+  const multiOutputAttr = !canCustomize || !spec.supportsMultiOutput ? ' disabled' : (remoteReadonlyPersisted ? ' readonly' : '');
   const multiInputPlaceholder = spec.supportsMultiInput ? 'vision-model' : '';
   const multiOutputPlaceholder = spec.supportsMultiOutput ? 'image-model' : '';
   const tokenTitleAttr = remoteMaskedToken
@@ -50660,10 +50796,10 @@ function modelEntryHtml(idx, model, rawConfig, originalModel) {
     + (copySourceNames.length ? ' has-model-copy' : '')
     + (canImportCurl ? ' has-model-curl' : '')
     + (showDeeprightMediaLauncher ? (' has-media-launcher' + (remoteMaskedToken ? ' no-eye' : '')) : '');
-  const removeDisabledAttr = remotePersisted
+  const removeDisabledAttr = remoteReadonlyPersisted
     ? ' disabled title="远程访问下不允许删除已保存模型配置"'
     : ' title="删除模型"';
-  const configToggleTitle = remotePersisted ? '客户化配置（只读）' : '客户化配置';
+  const configToggleTitle = remoteReadonlyPersisted ? '客户化配置（只读）' : '客户化配置';
   const testVisible = modelEntryNeedsConfigurationTest(model, rawConfig, normalizedOriginalModel);
   const testUnavailableReason = testVisible ? getModelTestUnavailableReason(model, cfg) : '';
   const testDisabledAttr = testUnavailableReason ? ' disabled' : '';
@@ -50752,7 +50888,7 @@ function modelEntryHtml(idx, model, rawConfig, originalModel) {
       </div>
       <div class="model-multimodal-provider-footer">
         ${model !== 'deepright' ? '<div class="model-multimodal-provider-hint" role="status" aria-live="polite"></div>' : ''}
-        ${canCustomize && !remotePersisted ? `<div class="model-config-actions">
+        ${canCustomize && !remoteReadonlyPersisted ? `<div class="model-config-actions">
         <button class="model-config-reset-btn" type="button" onclick="resetModelCustomConfig(this)">重置</button>
         <button class="model-config-clear-btn" type="button" onclick="clearModelCustomConfig(this)">清空</button>
         </div>` : ''}
