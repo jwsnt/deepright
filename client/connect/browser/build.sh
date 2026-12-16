@@ -19,10 +19,6 @@ echo "-> building browser"
   "$GO_BIN" build -trimpath -ldflags "$GO_RELEASE_LDFLAGS" -o "$RELEASE_DIR/browser" ./browser
 )
 
-echo "-> packaging browser launcher"
-cp "$SCRIPT_DIR/instance/browser_launcher.sh" "$RELEASE_DIR/browser_launcher.sh"
-chmod 755 "$RELEASE_DIR/browser_launcher.sh"
-
 echo "-> removing runtime state from release"
 rm -rf \
   "$RELEASE_DIR/.browser_playwright" \

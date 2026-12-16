@@ -2,6 +2,7 @@ package connectsvc
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtimepaths"
@@ -109,6 +110,47 @@ func ReadRuntimeConfig(path string) (map[string]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// ResolveLinuxPackageAppDirFromConfigPath infers the package root from the
+// standard <app-dir>/config/config.json layout and validates its sibling
+// directories before using it as an application directory.
+func ResolveLinuxPackageAppDirFromConfigPath(configPath string) (string, error) {
+	configPath = strings.TrimSpace(configPath)
+	if configPath == "" {
+		return "", fmt.Errorf("config path is empty")
+	}
+	absolutePath, err := filepath.Abs(configPath)
+	if err != nil {
+		return "", fmt.Errorf("resolve config path: %w", err)
+	}
+	absolutePath = filepath.Clean(absolutePath)
+	configDir := filepath.Dir(absolutePath)
+	if filepath.Base(absolutePath) != "config.json" || filepath.Base(configDir) != "config" {
+		return "", fmt.Errorf("config path must be <app-dir>/config/config.json: %s", absolutePath)
+	}
+	appDir := filepath.Dir(configDir)
+	if appDir == "" || appDir == "." {
+		return "", fmt.Errorf("resolve package root from config path: %s", absolutePath)
+	}
+	configInfo, err := os.Stat(absolutePath)
+	if err != nil {
+		return "", fmt.Errorf("stat package config %s: %w", absolutePath, err)
+	}
+	if !configInfo.Mode().IsRegular() {
+		return "", fmt.Errorf("package config is not a regular file: %s", absolutePath)
+	}
+	for _, name := range []string{"config", "plugins", "agent"} {
+		path := filepath.Join(appDir, name)
+		info, err := os.Stat(path)
+		if err != nil {
+			return "", fmt.Errorf("Linux package requires sibling directory %s: %w", path, err)
+		}
+		if !info.IsDir() {
+			return "", fmt.Errorf("Linux package path is not a directory: %s", path)
+		}
+	}
+	return filepath.Clean(appDir), nil
 }
 
 func ResolveRuntimePathValue(configPath, raw string) string {

@@ -1064,6 +1064,11 @@ func integrationCurrentAppDir() string {
 			return filepath.Clean(filepath.Dir(appPath))
 		}
 	}
+	if integrationRuntimeGOOS == "linux" && integrationManagedRuntimeBaseDir() == "" {
+		if appDir, err := connectsvc.ResolveLinuxPackageAppDirFromConfigPath(integrationStartupConfigPath()); err == nil {
+			return appDir
+		}
+	}
 	return integrationExecutableBaseDir()
 }
 
@@ -2635,6 +2640,11 @@ func integrationDefaultAgentDir() string {
 	if runtimeBase := strings.TrimSpace(integrationManagedRuntimeBaseDir()); runtimeBase != "" {
 		return filepath.Join(runtimeBase, "agent")
 	}
+	if integrationRuntimeGOOS == "linux" {
+		if appDir := strings.TrimSpace(integrationCurrentAppDir()); appDir != "" {
+			return filepath.Join(appDir, "agent")
+		}
+	}
 	return "agent"
 }
 
@@ -2714,6 +2724,19 @@ func prepareIntegrationRuntimeLayout() error {
 	runtimeDir, err := prepareIntegrationRuntimeBaseDir()
 	if err != nil {
 		return err
+	}
+	if runtimeDir == "" && integrationRuntimeGOOS == "linux" && strings.TrimSpace(os.Getenv(integrationPluginDirEnv)) == "" {
+		startupConfig := readRuntimeConfig()
+		if strings.TrimSpace(startupConfig["app-dir"]) == "" {
+			appDir, err := connectsvc.ResolveLinuxPackageAppDirFromConfigPath(integrationStartupConfigPath())
+			if err != nil {
+				return fmt.Errorf("resolve Linux package app-dir: %w", err)
+			}
+			if err := os.Setenv(integrationPluginDirEnv, filepath.Join(appDir, "plugins")); err != nil {
+				return fmt.Errorf("export Linux package plugin dir: %w", err)
+			}
+		}
+		return nil
 	}
 	pluginDir, err := resolveIntegrationRuntimePluginDirFromRuntimeBase(runtimeDir)
 	if err != nil {

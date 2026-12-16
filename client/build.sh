@@ -931,7 +931,7 @@ should_skip_release_asset() {
   plugin_name="$1"
   asset_name="$2"
   case "$asset_name" in
-    "$plugin_name"|*.log|*.pid|*.state.json|*.pending.json|.connect-plugin-cache.json|.browser_playwright|.remote|browser_instance.json|data|data-shm|data-wal|email_artifacts|feishu_artifacts|playwright|remote.json)
+    "$plugin_name"|browser_launcher.sh|*.log|*.pid|*.state.json|*.pending.json|.connect-plugin-cache.json|.browser_playwright|.remote|browser_instance.json|data|data-shm|data-wal|email_artifacts|feishu_artifacts|playwright|remote.json)
       return 0
       ;;
   esac
@@ -973,11 +973,6 @@ build_plugin() {
     done
   fi
 
-  if [ "$plugin_name" = "browser" ] && [ "$target_goos" = "linux" ] && [ -f "$plugin_dir/instance/browser_launcher.sh" ]; then
-    echo "-> copying browser launcher script"
-    copy_release_asset "$plugin_dir/instance/browser_launcher.sh" "$plugins_dir/browser_launcher.sh"
-    chmod 755 "$plugins_dir/browser_launcher.sh"
-  fi
 }
 
 build_target_release() {
@@ -991,6 +986,9 @@ build_target_release() {
 
   echo "-> resetting ${target_dir_name}/${target_name} release directory"
   reset_target_release_dir "$target_release_dir"
+  if [ "$target_dir_name" = "linux" ]; then
+    mkdir -p "$target_release_dir/agent"
+  fi
 
   echo "-> building integration ($target_goos/$target_goarch)"
   (

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -1358,7 +1359,14 @@ func defaultPluginDir() (string, error) {
 	}
 	appDir := strings.TrimSpace(ResolveRuntimePathValue(runtimeConfigPath, cfg["app-dir"]))
 	if appDir == "" {
-		return "", fmt.Errorf("resolve app-dir from runtime config: %s", runtimeConfigPath)
+		if runtime.GOOS == "linux" {
+			appDir, err = ResolveLinuxPackageAppDirFromConfigPath(runtimeConfigPath)
+			if err != nil {
+				return "", fmt.Errorf("resolve app-dir from Linux package layout: %w", err)
+			}
+		} else {
+			return "", fmt.Errorf("resolve app-dir from runtime config: %s", runtimeConfigPath)
+		}
 	}
 	return filepath.Clean(filepath.Join(appDir, "plugins")), nil
 }
