@@ -3875,7 +3875,7 @@ body.quick-fan-transition-active{cursor:progress}
 .consume-log-list{min-height:0;max-height:100%;overflow:visible}
 .consume-card.consume-logs-expanded .consume-log-shell{display:flex;flex-direction:column;flex:1 1 auto;min-height:240px;overflow:auto;overflow-x:auto;overflow-y:auto;scrollbar-gutter:stable both-edges}
 .consume-card.consume-logs-expanded .consume-log-list{flex:0 0 auto;height:auto;min-height:100%;overflow:visible}
-.consume-log-table{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,Liberation Mono,Courier New,monospace;font-size:12px;line-height:1.45;color:var(--text-primary)}
+.consume-log-table{width:max-content;min-width:100%;table-layout:auto;border-collapse:separate;border-spacing:0;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,Liberation Mono,Courier New,monospace;font-size:12px;line-height:1.45;color:var(--text-primary)}
 .consume-log-table th,.consume-log-table td{padding:10px 12px;border-bottom:1px solid color-mix(in srgb,var(--border) 74%,rgba(var(--accent-rgb),.16));white-space:nowrap;text-align:left}
 .consume-log-table th{position:sticky;top:0;z-index:1;background:linear-gradient(180deg,rgba(255,248,242,.96),rgba(250,232,219,.92));font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-secondary)}
 .consume-log-table tbody tr:nth-child(odd) td{background:rgba(255,255,255,.44)}
@@ -9708,6 +9708,12 @@ function formatConsumeMetric(value) {
   return String(normalizeConsumeNumber(value));
 }
 
+function formatConsumePercent(value, total) {
+  const safeTotal = normalizeConsumeNumber(total);
+  const amount = Number.isFinite(Number(value)) ? Number(value) : 0;
+  return (safeTotal ? (amount / safeTotal * 100) : 0).toFixed(2) + '%';
+}
+
 function formatConsumeDuration(value) {
   return (normalizeConsumeDuration(value) / 1000).toFixed(2) + ' 秒';
 }
@@ -10030,7 +10036,7 @@ function renderConsumeLogs(details) {
         <th>AgentId</th>
         <th>模型</th>
         <th>用途</th>
-        ${voiceMode ? '<th>耗时</th>' : '<th>THINKING</th><th>INPUT</th><th>TOTAL</th><th>CACHE</th>'}
+        ${voiceMode ? '<th>耗时</th>' : '<th>TOTAL</th><th>CACHE</th><th>INPUT</th><th>OUTPUT</th><th>THINKING</th>'}
       </tr>
     </thead>
     <tbody>
@@ -10042,7 +10048,7 @@ function renderConsumeLogs(details) {
         <td class="consume-log-agent" title="${esc(agentLabel)}">${esc(agentDisplayLabel)}</td>
         <td>${esc(item.model || '未标记模型')}</td>
         <td>${esc(item.functionName || '未标记用途')}</td>
-        ${voiceMode ? '<td>' + esc(formatConsumeDuration(item.durationMs)) + '</td>' : '<td>' + esc(formatConsumeMetric(item.thinking)) + '</td><td>' + esc(formatConsumeMetric(item.input)) + '</td><td>' + esc(formatConsumeMetric(item.total)) + '</td><td>' + esc(formatConsumeMetric(item.cache)) + '</td>'}
+        ${voiceMode ? '<td>' + esc(formatConsumeDuration(item.durationMs)) + '</td>' : '<td>' + esc(formatConsumeMetric(item.total)) + '</td><td>' + esc(formatConsumePercent(item.cache, item.total)) + '</td><td>' + esc(formatConsumePercent(item.input, item.total)) + '</td><td>' + esc(formatConsumePercent(item.total - item.input - item.thinking, item.total)) + '</td><td>' + esc(formatConsumePercent(item.thinking, item.total)) + '</td>'}
       </tr>`;
       }).join('')}
     </tbody>

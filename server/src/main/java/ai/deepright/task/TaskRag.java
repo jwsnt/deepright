@@ -160,7 +160,7 @@ public class TaskRag extends RagCondition implements RagService {
         @Value("${task.rag.schema.thinking:classpath:config/task/schema_thinking.md}")
         protected String template4schemaThinking;
 
-        @Value("${task.rag.schema.html:classpath:config/task/schema_plugin.md}")
+        @Value("${task.rag.schema.plugin:classpath:config/task/schema_plugin.md}")
         protected String template4schemaPlugin;
 
         @Value("${task.rag.schema.site:classpath:config/task/schema_site.md}")
