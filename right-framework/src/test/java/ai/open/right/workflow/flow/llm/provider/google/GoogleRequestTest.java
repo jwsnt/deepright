@@ -215,10 +215,22 @@ public class GoogleRequestTest {
         Assertions.assertTrue(req.getUpscale());
         Assertions.assertEquals("UPSCALE", actualImageConfig.get("task"));
         Assertions.assertEquals("4K", actualImageConfig.get("imageSize"));
-        Assertions.assertEquals("transparent", actualImageConfig.get("background"));
+        Assertions.assertFalse(actualImageConfig.containsKey("background"));
         Assertions.assertFalse(actualImageConfig.containsKey("aspectRatio"));
+        Assertions.assertEquals("transparent", original.get("background"), "The caller's map should not be modified");
         Assertions.assertEquals("16:9", original.get("aspectRatio"), "The caller's map should not be modified");
         Assertions.assertEquals(Map.of("thinking_level", "medium"), configs.get(GoogleRequestService.KEY_THINKING_CONFIG));
+    }
+
+    @Test
+    public void testUpscaleImageConfigRemovesBackground() {
+        GoogleRequest req = new GoogleRequest();
+        req.setImageConfig(Map.of("task", "UPSCALE", "background", "transparent", "imageSize", "2K"));
+
+        Map<String, Object> configs = req.configs();
+        Map<String, Object> actualImageConfig = (Map<String, Object>) configs.get(GoogleRequestService.KEY_IMAGE_CONFIG);
+        Assertions.assertFalse(actualImageConfig.containsKey("background"));
+        Assertions.assertEquals("2K", actualImageConfig.get("imageSize"));
     }
 
     @Test

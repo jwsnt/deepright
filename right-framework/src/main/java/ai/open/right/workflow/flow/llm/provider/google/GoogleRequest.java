@@ -105,12 +105,13 @@ public class GoogleRequest extends ProviderRequest implements ProviderImageConfi
     }
 
     protected Map<String, Object> imageConfig() {
-        // 超分模式要求只输入图片，不能带文字提示，也不能设置输出比例
+        // 超分模式要求只输入图片，不能带文字提示，也不能设置输出比例和背景模式
         String task = MapUtils.getString(this.imageConfig, "task");
         // 是否为超分模式
         if (StringUtils.equalsIgnoreCase(task, "UPSCALE")) {
             this.imageConfig = new HashMap<String, Object>(this.imageConfig);
             this.imageConfig.remove("aspectRatio");
+            this.imageConfig.remove("background");
             this.upscale = true;
         }
         return this.imageConfig;

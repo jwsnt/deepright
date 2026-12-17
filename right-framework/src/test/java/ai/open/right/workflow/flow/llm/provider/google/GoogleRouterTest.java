@@ -182,7 +182,7 @@ public class GoogleRouterTest {
         req.getMessage().setQuery("Text prompt must not be sent for direct upscaling");
         req.setPrompt("System prompt must not be sent for direct upscaling");
         req.setMimeType("inline:image/png");
-        req.setImageConfig(Map.of("task", "UPSCALE", "imageSize", "4K", "aspectRatio", "16:9"));
+        req.setImageConfig(Map.of("task", "UPSCALE", "imageSize", "4K", "aspectRatio", "16:9", "background", "transparent"));
         req.setToolsConfig(Map.of("functionCallingConfig", Map.of("mode", "AUTO")));
 
         MediaContext media = new MediaContext();
@@ -224,6 +224,7 @@ public class GoogleRouterTest {
         Assertions.assertEquals("UPSCALE", imageConfig.get("task"));
         Assertions.assertEquals("4K", imageConfig.get("imageSize"));
         Assertions.assertFalse(imageConfig.containsKey("aspectRatio"));
+        Assertions.assertFalse(imageConfig.containsKey("background"));
     }
 
     @Test
