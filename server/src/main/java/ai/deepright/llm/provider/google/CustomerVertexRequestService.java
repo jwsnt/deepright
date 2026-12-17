@@ -83,7 +83,7 @@ public class CustomerVertexRequestService extends VertexRequestService {
         @Value("${vertex.model.thinkingHigh:high}")
         protected String thinkingHigh;
 
-        @Value("${vertex.model.multiOutput:gemini-3.1-flash-image}")
+        @Value("${vertex.model.multiOutput:gemini-nano-banana-3}")
         protected String multiOutput;
 
         @Value("${vertex.model.multiInput:gemini-4-hydrogen}")

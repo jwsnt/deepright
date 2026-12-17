@@ -83,7 +83,7 @@ public class CustomerGeminiRequestService extends GeminiRequestService {
         @Value("${gemini.model.thinkingHigh:high}")
         protected String thinkingHigh;
 
-        @Value("${gemini.model.multiOutput:gemini-3.1-flash-image-preview}")
+        @Value("${gemini.model.multiOutput:gemini-nano-banana-3}")
         protected String multiOutput;
 
         @Value("${gemini.model.multiInput:gemini-4-neon}")

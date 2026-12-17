@@ -8,6 +8,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public class GoogleRequestTest {
 
@@ -41,9 +42,19 @@ public class GoogleRequestTest {
         Assertions.assertEquals("D", googleRequest.getImageConfig().get("C"));
         Assertions.assertEquals("B", googleRequest.getResponseSchema().get("A"));
         Assertions.assertEquals("HELLO", googleRequest.getResponseModalities().get(0));
-        Assertions.assertEquals("LOW", googleRequest.configs().get(GoogleRequestService.KEY_MEDIA_RESOLUTION));
-        Assertions.assertEquals("application/json", googleRequest.configs().get(GoogleRequestService.KEY_RESPONSE_MIME_TYPE));
-        Assertions.assertEquals("B", ((Map) googleRequest.configs().get(GoogleRequestService.KEY_RESPONSE_SCHEMA)).get("A"));
+
+        // imageConfig selects the image-model config subset and suppresses text-only options.
+        Map<String, Object> configs = googleRequest.configs();
+        Assertions.assertEquals(Set.of(
+                GoogleRequestService.KEY_RESPONSE_MODALITIES,
+                GoogleRequestService.KEY_THINKING_CONFIG,
+                GoogleRequestService.KEY_IMAGE_CONFIG), configs.keySet());
+        Assertions.assertEquals(List.of("HELLO"), configs.get(GoogleRequestService.KEY_RESPONSE_MODALITIES));
+        Assertions.assertEquals(imgConfig, configs.get(GoogleRequestService.KEY_IMAGE_CONFIG));
+        Assertions.assertNull(configs.get(GoogleRequestService.KEY_TEMPERATURE));
+        Assertions.assertFalse(configs.containsKey(GoogleRequestService.KEY_RESPONSE_SCHEMA));
+        Assertions.assertFalse(configs.containsKey(GoogleRequestService.KEY_RESPONSE_MIME_TYPE));
+        Assertions.assertFalse(configs.containsKey(GoogleRequestService.KEY_MEDIA_RESOLUTION));
     }
 
     @Test
@@ -60,6 +71,8 @@ public class GoogleRequestTest {
         imageConfig.put("imageSize", "2K");
         googleRequest.setImageConfig(imageConfig);
         googleRequest.setImageConfig(Map.of("aspectRatio", "16:9"));
+        googleRequest.setImageConfig(null);
+        googleRequest.setImageConfig(Map.of());
 
         Assertions.assertEquals("2K", googleRequest.getImageConfig().get("imageSize"));
         Assertions.assertEquals("16:9", googleRequest.getImageConfig().get("aspectRatio"));
@@ -96,6 +109,128 @@ public class GoogleRequestTest {
         
         Assertions.assertEquals(List.of(Map.of("category", "HATE")), req.getSafetySettings());
         Assertions.assertEquals(Map.of("tool", "test"), req.getToolsConfig());
+    }
+
+    @Test
+    public void testConfigsWithImageConfigKeepOnlySupportedImageModelOptions() {
+        GoogleRequest req = new GoogleRequest();
+        req.setImageConfig(Map.of("aspectRatio", "16:9", "imageSize", "2K"));
+        req.setResponseModalities(List.of("TEXT", "IMAGE"));
+        req.setThinkingConfig(Map.of("thinkingLevel", "high"));
+
+        // Populate every option that must be excluded for image models.
+        req.setMaxOutputTokens(100);
+        req.setResponseSchema(Map.of("type", "object"));
+        req.setFrequencyPenalty(0.1);
+        req.setPresencePenalty(0.2);
+        req.setMediaResolution("HIGH");
+        req.setTemperature(0.3);
+        req.setMimeType("application/json");
+        req.setTopP(0.4);
+        req.setTopK(5);
+        req.setSeed(123);
+
+        Map<String, Object> configs = req.configs();
+        Assertions.assertEquals(Set.of(
+                GoogleRequestService.KEY_RESPONSE_MODALITIES,
+                GoogleRequestService.KEY_THINKING_CONFIG,
+                GoogleRequestService.KEY_IMAGE_CONFIG), configs.keySet());
+        Assertions.assertEquals(List.of("TEXT", "IMAGE"), configs.get(GoogleRequestService.KEY_RESPONSE_MODALITIES));
+        Assertions.assertEquals(Map.of("thinkingLevel", "high"), configs.get(GoogleRequestService.KEY_THINKING_CONFIG));
+        Assertions.assertEquals(Map.of("aspectRatio", "16:9", "imageSize", "2K"), configs.get(GoogleRequestService.KEY_IMAGE_CONFIG));
+        Assertions.assertFalse(req.getUpscale());
+    }
+
+    @Test
+    public void testConfigsWithoutImageConfigKeepNonImageOptions() {
+        GoogleRequest req = new GoogleRequest();
+        req.setTemperature(null);
+        req.setResponseModalities(List.of("TEXT"));
+        req.setThinkingConfig(Map.of("thinkingLevel", "high"));
+        req.setMaxOutputTokens(100);
+        req.setResponseSchema(Map.of("type", "object"));
+        req.setFrequencyPenalty(0.1);
+        req.setPresencePenalty(0.2);
+        req.setMediaResolution("HIGH");
+        req.setMimeType("application/json");
+        req.setTopP(0.4);
+        req.setTopK(5);
+        req.setSeed(123);
+
+        Map<String, Object> configs = req.configs();
+        Assertions.assertEquals(Set.of(
+                GoogleRequestService.KEY_RESPONSE_MODALITIES,
+                GoogleRequestService.KEY_FREQUENCY_PENALTY,
+                GoogleRequestService.KEY_MAX_OUTPUT_TOKENS,
+                GoogleRequestService.KEY_PRESENCE_PENALTY,
+                GoogleRequestService.KEY_MEDIA_RESOLUTION,
+                GoogleRequestService.KEY_THINKING_CONFIG,
+                GoogleRequestService.KEY_TEMPERATURE,
+                GoogleRequestService.KEY_MIMETYPE,
+                GoogleRequestService.KEY_TOP_P,
+                GoogleRequestService.KEY_TOP_K,
+                GoogleRequestService.KEY_SEED,
+                GoogleRequestService.KEY_RESPONSE_MIME_TYPE,
+                GoogleRequestService.KEY_RESPONSE_SCHEMA), configs.keySet());
+        Assertions.assertEquals("application/json", configs.get(GoogleRequestService.KEY_RESPONSE_MIME_TYPE));
+        Assertions.assertEquals(Map.of("type", "object"), configs.get(GoogleRequestService.KEY_RESPONSE_SCHEMA));
+        Assertions.assertFalse(configs.containsKey(GoogleRequestService.KEY_IMAGE_CONFIG));
+    }
+
+    @Test
+    public void testImageConfigIsTheBranchBoundaryAndEmptyImageConfigIsIgnored() {
+        GoogleRequest req = new GoogleRequest();
+        req.setTemperature(null);
+        req.setResponseModalities(List.of("IMAGE"));
+        req.setImageConfig(Map.of());
+
+        Map<String, Object> configs = req.configs();
+        Assertions.assertTrue(configs.containsKey(GoogleRequestService.KEY_RESPONSE_MODALITIES));
+        Assertions.assertEquals(List.of("IMAGE"), configs.get(GoogleRequestService.KEY_RESPONSE_MODALITIES));
+        Assertions.assertFalse(configs.containsKey(GoogleRequestService.KEY_IMAGE_CONFIG));
+
+        req.setImageConfig(Map.of("imageSize", "1K"));
+        configs = req.configs();
+        Assertions.assertEquals(Set.of(
+                GoogleRequestService.KEY_RESPONSE_MODALITIES,
+                GoogleRequestService.KEY_THINKING_CONFIG,
+                GoogleRequestService.KEY_IMAGE_CONFIG), configs.keySet());
+        Assertions.assertEquals(Map.of("imageSize", "1K"), configs.get(GoogleRequestService.KEY_IMAGE_CONFIG));
+    }
+
+    @Test
+    public void testUpscaleImageConfigRemovesAspectRatioAndPreservesOtherSettings() {
+        GoogleRequest req = new GoogleRequest();
+        Map<String, Object> original = Map.of(
+                "task", "UPSCALE",
+                "aspectRatio", "16:9",
+                "imageSize", "4K",
+                "background", "transparent");
+        req.setImageConfig(original);
+        req.setResponseModalities(List.of("IMAGE"));
+        req.setThinkingConfig(Map.of("thinking_level", "medium"));
+
+        Map<String, Object> configs = req.configs();
+        Map<String, Object> actualImageConfig = (Map<String, Object>) configs.get(GoogleRequestService.KEY_IMAGE_CONFIG);
+        Assertions.assertTrue(req.getUpscale());
+        Assertions.assertEquals("UPSCALE", actualImageConfig.get("task"));
+        Assertions.assertEquals("4K", actualImageConfig.get("imageSize"));
+        Assertions.assertEquals("transparent", actualImageConfig.get("background"));
+        Assertions.assertFalse(actualImageConfig.containsKey("aspectRatio"));
+        Assertions.assertEquals("16:9", original.get("aspectRatio"), "The caller's map should not be modified");
+        Assertions.assertEquals(Map.of("thinking_level", "medium"), configs.get(GoogleRequestService.KEY_THINKING_CONFIG));
+    }
+
+    @Test
+    public void testUpscaleTaskMatchingIsCaseInsensitive() {
+        GoogleRequest req = new GoogleRequest();
+        req.setImageConfig(Map.of("task", "upscale", "aspectRatio", "1:1", "imageSize", "2K"));
+
+        Map<String, Object> configs = req.configs();
+        Map<String, Object> actualImageConfig = (Map<String, Object>) configs.get(GoogleRequestService.KEY_IMAGE_CONFIG);
+        Assertions.assertTrue(req.getUpscale());
+        Assertions.assertFalse(actualImageConfig.containsKey("aspectRatio"));
+        Assertions.assertEquals("2K", actualImageConfig.get("imageSize"));
     }
 
     @Test

@@ -62,6 +62,7 @@ public class MediaInlineServiceImpl implements MediaInlineService {
         this.suffix.put(MediaType.create("application", "xml"), ".xml");
         this.suffix.put(MediaType.create("text", "plain"), ".txt");
         this.suffix.put(MediaType.create("text", "html"), ".html");
+        this.suffix.put(MediaType.create("image", "svg+xml"), ".svg");
         this.suffix.put(MediaType.create("image", "png"), ".png");
         this.suffix.put(MediaType.create("image", "jpeg"), ".jpg");
         this.suffix.put(MediaType.create("image", "gif"), ".gif");

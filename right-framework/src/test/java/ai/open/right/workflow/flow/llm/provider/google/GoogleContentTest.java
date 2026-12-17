@@ -49,7 +49,7 @@ public class GoogleContentTest {
         c3.setType("image");
         c3.setData("http://1.2.3.com");
         mediaContext.add(c3);
-        GoogleRouter.GoogleMessage.GoogleContent content = new GoogleRouter.GoogleMessage.GoogleContent(mediaContext, "image", "QUERY", 1L);
+        GoogleRouter.GoogleMessage.GoogleContent content = new GoogleRouter.GoogleMessage.GoogleContent(mediaContext, false, "image", "QUERY", 1L);
         Assert.assertEquals(3, content.getParts().size());
         Assert.assertEquals("Image", content.getParts().get(1).getInline().getData());
         Assert.assertEquals("http://1.2.3.com", content.getParts().get(2).getFile().getUri());

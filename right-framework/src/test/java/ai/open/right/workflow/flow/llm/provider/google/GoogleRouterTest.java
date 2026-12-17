@@ -1,7 +1,9 @@
 package ai.open.right.workflow.flow.llm.provider.google;
 
 import ai.open.right.ObjectBuilder;
+import ai.open.right.WorkflowException;
 import ai.open.right.config.HttpClientConfig;
+import ai.open.right.protocol.ProtocolCode;
 import ai.open.right.workflow.flow.llm.LLMCallback;
 import ai.open.right.workflow.flow.llm.MessageDelegate;
 import ai.open.right.workflow.flow.llm.config.LLMConfig;
@@ -113,25 +115,22 @@ public class GoogleRouterTest {
         GoogleRouter.GoogleMessage msg = new GoogleRouter.GoogleMessage(req);
 
         Assertions.assertEquals("System Prompt", msg.getInstruction().getPart().getText());
-        // 增加非User的空Query
-        Assertions.assertEquals(5 + 1, msg.getContents().size()); // H1, H2, User Query, funReq, funRes
+        // The current user turn is already first, so no synthetic empty user turn is needed.
+        Assertions.assertEquals(5, msg.getContents().size()); // User Query, H1, H2, funReq, funRes
 
-        Assertions.assertEquals("", msg.getContents().get(0).getParts().get(0).getText());
+        // Verify contents are ordered by their creation time.
+        Assertions.assertEquals("User Query", msg.getContents().get(0).getParts().get(0).getText());
         Assertions.assertEquals("user", msg.getContents().get(0).getRole());
 
-        // Verify contents
-        Assertions.assertEquals("User Query", msg.getContents().get(1).getParts().get(0).getText());
+        Assertions.assertEquals("H1", msg.getContents().get(1).getParts().get(0).getText());
         Assertions.assertEquals("user", msg.getContents().get(1).getRole());
 
-        Assertions.assertEquals("H1", msg.getContents().get(2).getParts().get(0).getText());
-        Assertions.assertEquals("user", msg.getContents().get(2).getRole());
+        Assertions.assertEquals("H2", msg.getContents().get(2).getParts().get(0).getText());
 
-        Assertions.assertEquals("H2", msg.getContents().get(3).getParts().get(0).getText());
+        Assertions.assertEquals("func1", msg.getContents().get(3).getParts().get(0).getFunctionCall().get("name"));
+        Assertions.assertEquals("SIG1", msg.getContents().get(3).getParts().get(0).getThoughtSignature());
 
-        Assertions.assertEquals("func1", msg.getContents().get(4).getParts().get(0).getFunctionCall().get("name"));
-        Assertions.assertEquals("SIG1", msg.getContents().get(4).getParts().get(0).getThoughtSignature());
-
-        Assertions.assertEquals("func1", msg.getContents().get(5).getParts().get(0).getFunctionResponse().get("name"));
+        Assertions.assertEquals("func1", msg.getContents().get(4).getParts().get(0).getFunctionResponse().get("name"));
 
         Assertions.assertEquals(1, msg.getTools().length);
         Assertions.assertEquals("func1", msg.getTools()[0].getFunctions().get(0).get("name"));
@@ -174,5 +173,69 @@ public class GoogleRouterTest {
         Assertions.assertNotNull(msg.getContents().get(0).getParts().get(1).getFile());
         Assertions.assertEquals("image/png", msg.getContents().get(0).getParts().get(1).getFile().getMimeType());
         Assertions.assertEquals("gs://bucket/file.png", msg.getContents().get(0).getParts().get(1).getFile().getUri());
+    }
+
+    @Test
+    public void testGoogleMessageWithUpscaleContainsOnlyImageAndSkipsPromptHistoryAndTools() throws Exception {
+        GoogleRequest req = new GoogleRequest();
+        req.setMessage(new MessageDelegate(ObjectBuilder.buildLLMQuery()));
+        req.getMessage().setQuery("Text prompt must not be sent for direct upscaling");
+        req.setPrompt("System prompt must not be sent for direct upscaling");
+        req.setMimeType("inline:image/png");
+        req.setImageConfig(Map.of("task", "UPSCALE", "imageSize", "4K", "aspectRatio", "16:9"));
+        req.setToolsConfig(Map.of("functionCallingConfig", Map.of("mode", "AUTO")));
+
+        MediaContext media = new MediaContext();
+        media.setData("encoded-image-data");
+        req.setMediaContext(List.of(media));
+
+        History history = new History();
+        history.setUser();
+        history.setContent("History must not be sent for direct upscaling");
+        req.getMessage().addHistories(List.of(history));
+
+        ProviderFunCallData funCallData = new ProviderFunCallData();
+        funCallData.addFunCall(
+                ProviderFunCallRequest.builder().name("tool").args(Map.of()).build(),
+                ProviderFunCallResponse.builder().name("tool").response("tool response").build());
+        req.setFunCallData(funCallData);
+
+        LLMFunCall tool = new LLMFunCall();
+        tool.setName("tool");
+        tool.setDescription("test tool");
+        tool.setProperties(Map.of());
+        req.setFunCalls(List.of(tool));
+
+        GoogleRouter.GoogleMessage message = new GoogleRouter.GoogleMessage(req);
+
+        Assertions.assertTrue(req.getUpscale());
+        Assertions.assertNull(message.getInstruction());
+        Assertions.assertNull(message.getToolConfig());
+        Assertions.assertNull(message.getTools());
+        Assertions.assertEquals(1, message.getContents().size());
+        GoogleRouter.GoogleMessage.GoogleContent content = message.getContents().get(0);
+        Assertions.assertEquals(GoogleRouter.GoogleMessage.GoogleContent.ROLE_USER, content.getRole());
+        Assertions.assertEquals(1, content.getParts().size());
+        Assertions.assertNull(content.getParts().get(0).getText());
+        Assertions.assertNotNull(content.getParts().get(0).getInline());
+        Assertions.assertEquals("encoded-image-data", content.getParts().get(0).getInline().getData());
+
+        Map<String, Object> imageConfig = (Map<String, Object>) message.getConfigs().get(GoogleRequestService.KEY_IMAGE_CONFIG);
+        Assertions.assertEquals("UPSCALE", imageConfig.get("task"));
+        Assertions.assertEquals("4K", imageConfig.get("imageSize"));
+        Assertions.assertFalse(imageConfig.containsKey("aspectRatio"));
+    }
+
+    @Test
+    public void testGoogleMessageWithUpscaleRejectsMissingImageWithBadRequest() {
+        GoogleRequest req = new GoogleRequest();
+        req.setMessage(new MessageDelegate(ObjectBuilder.buildLLMQuery()));
+        req.setImageConfig(Map.of("task", "UPSCALE", "imageSize", "2K"));
+
+        WorkflowException exception = Assertions.assertThrows(
+                WorkflowException.class,
+                () -> new GoogleRouter.GoogleMessage(req));
+        Assertions.assertEquals(ProtocolCode.C400, exception.getCode());
+        Assertions.assertEquals("The upscale request must include at least one image", exception.getMessage());
     }
 }

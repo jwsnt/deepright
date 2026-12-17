@@ -1,5 +1,7 @@
 package ai.open.right.workflow.flow.llm.provider.google;
 
+import ai.open.right.WorkflowException;
+import ai.open.right.protocol.ProtocolCode;
 import ai.open.right.utils.JsonUtils;
 import ai.open.right.workflow.flow.llm.LLMCallback;
 import ai.open.right.workflow.flow.llm.LLMFunCallData;
@@ -34,17 +36,7 @@ abstract public class GoogleRouter extends ProviderRouter<GoogleRequest> {
 
     @Override
     protected GoogleReader reader(GoogleRequest request, LLMConfig llmConfig, LLMCallback llmCallback) throws Exception {
-        return new GoogleReader(ProviderReaderConfig.<GoogleRequest>builder()
-                .buffer(llmConfig.hasNetworkBuffer() ? llmConfig.getNetworkBuffer() : this.buffer)
-                .eventListenerService(this.eventListenerService)
-                .notifierService(this.notifierService)
-                .extension(ProviderReader.EXTENSION)
-                .timeout(this.queueTimeout)
-                .llmCallback(llmCallback)
-                .capacity(this.capacity)
-                .discard(this.discard)
-                .request(request)
-                .queue(this.queue).build().check());
+        return new GoogleReader(ProviderReaderConfig.<GoogleRequest>builder().buffer(llmConfig.hasNetworkBuffer() ? llmConfig.getNetworkBuffer() : this.buffer).eventListenerService(this.eventListenerService).notifierService(this.notifierService).extension(ProviderReader.EXTENSION).timeout(this.queueTimeout).llmCallback(llmCallback).capacity(this.capacity).discard(this.discard).request(request).queue(this.queue).build().check());
     }
 
     protected void addHeader(GoogleRequest request, HttpPost httpPost) throws Exception {
@@ -65,14 +57,14 @@ abstract public class GoogleRouter extends ProviderRouter<GoogleRequest> {
         @JsonProperty("safetySettings")
         protected List<Map<String, Object>> safetySettings;
 
-        @JsonProperty("contents")
-        private final List<GoogleContent> contents;
-
         @JsonProperty("tool_config")
         protected Map<String, Object> toolConfig;
 
         @JsonProperty("systemInstruction")
         protected GoogleInstruction instruction;
+
+        @JsonProperty("contents")
+        protected List<GoogleContent> contents;
 
         @JsonProperty("generationConfig")
         protected Map<String, Object> configs;
@@ -84,29 +76,34 @@ abstract public class GoogleRouter extends ProviderRouter<GoogleRequest> {
         protected GoogleTools[] tools;
 
         public GoogleMessage(GoogleRequest googleRequest) throws Exception {
-            this.instruction = new GoogleInstruction(googleRequest.getPrompt());
-            this.safetySettings = googleRequest.getSafetySettings();
-            this.toolConfig = googleRequest.getToolsConfig();
-            this.contents = new ArrayList<GoogleContent>();
-            this.labels = googleRequest.getLabels();
             this.configs = googleRequest.configs();
-            ///////////////////////////
-            // System Prompt(top-level) -> History/FunCall/MimeQuery(sorted by created)
-            //////////////////////////
-            if (googleRequest.getMessage().hasHistory()) {
-                this.buildHistories(googleRequest, googleRequest.getMessage().getHistories());
-            }
-            this.buildFunCallRequest(googleRequest);
-            this.buildUserQuery(googleRequest);
-            this.contents.sort(Comparator.comparing(GoogleContent::getCreated, Comparator.nullsFirst(Long::compareTo)));
-            if (googleRequest.getMessage().hasHistory()) {
-                // Gemini compatibility: keep a synthetic empty user turn ahead of recalled user-first history.
-                this.appendQuery(googleRequest);
-            }
-            this.buildFunCallResponse(googleRequest);
-            // FunCall Config
-            if (googleRequest.hasFunCall()) {
-                this.tools = new GoogleTools[]{new GoogleTools(googleRequest.getFunCalls())};
+            this.labels = googleRequest.getLabels();
+            this.contents = new ArrayList<GoogleContent>();
+            this.safetySettings = googleRequest.getSafetySettings();
+            if (googleRequest.getUpscale()) {
+                WorkflowException.checkCondition(CollectionUtils.isEmpty(googleRequest.getMediaContext()), "The upscale request must include at least one image", ProtocolCode.C400);
+                this.buildUserQuery(googleRequest);
+            } else {
+                this.toolConfig = googleRequest.getToolsConfig();
+                this.instruction = new GoogleInstruction(googleRequest.getPrompt());
+                ///////////////////////////
+                // System Prompt(top-level) -> History/FunCall/MimeQuery(sorted by created)
+                //////////////////////////
+                if (googleRequest.getMessage().hasHistory()) {
+                    this.buildHistories(googleRequest, googleRequest.getMessage().getHistories());
+                }
+                this.buildFunCallRequest(googleRequest);
+                this.buildUserQuery(googleRequest);
+                this.contents.sort(Comparator.comparing(GoogleContent::getCreated, Comparator.nullsFirst(Long::compareTo)));
+                if (googleRequest.getMessage().hasHistory()) {
+                    // Gemini compatibility: keep a synthetic empty user turn ahead of recalled user-first history.
+                    this.appendQuery(googleRequest);
+                }
+                this.buildFunCallResponse(googleRequest);
+                // FunCall Config
+                if (googleRequest.hasFunCall()) {
+                    this.tools = new GoogleTools[]{new GoogleTools(googleRequest.getFunCalls())};
+                }
             }
         }
 
@@ -140,10 +137,12 @@ abstract public class GoogleRouter extends ProviderRouter<GoogleRequest> {
         protected void buildUserQuery(GoogleRequest googleRequest) throws Exception {
             // Mime Query
             if (googleRequest.hasMimeContext()) {
-                this.contents.add(new GoogleContent(googleRequest.getMediaContext(), googleRequest.getMimeType(), googleRequest.getMessage().getQuery(), googleRequest.getMessage().getCreated()));
+                this.contents.add(new GoogleContent(googleRequest.getMediaContext(), googleRequest.getUpscale(), googleRequest.getMimeType(), googleRequest.getMessage().getQuery(), googleRequest.getMessage().getCreated()));
             } else {
                 // Text Query
-                this.contents.add(new GoogleContent(googleRequest.getMessage().getQuery(), GoogleContent.ROLE_USER, googleRequest.getMessage().getCreated()));
+                if (!googleRequest.getUpscale()) {
+                    this.contents.add(new GoogleContent(googleRequest.getMessage().getQuery(), GoogleContent.ROLE_USER, googleRequest.getMessage().getCreated()));
+                }
             }
         }
 
@@ -182,25 +181,11 @@ abstract public class GoogleRouter extends ProviderRouter<GoogleRequest> {
         }
 
         protected LLMFunCallRequest normalizeFunCallRequest(LLMFunCallRequest funCallRequest, String funCallId) {
-            return ProviderFunCallRequest.builder()
-                    .created(funCallRequest.getCreated())
-                    .metadata(funCallRequest.getMetadata())
-                    .refer(funCallRequest.getRefer())
-                    .reason(funCallRequest.getReason())
-                    .args(funCallRequest.getArgs())
-                    .name(funCallRequest.getName())
-                    .id(funCallId)
-                    .build();
+            return ProviderFunCallRequest.builder().created(funCallRequest.getCreated()).metadata(funCallRequest.getMetadata()).refer(funCallRequest.getRefer()).reason(funCallRequest.getReason()).args(funCallRequest.getArgs()).name(funCallRequest.getName()).id(funCallId).build();
         }
 
         protected LLMFunCallResponse normalizeFunCallResponse(LLMFunCallResponse funCallResponse, String funCallId) {
-            return ProviderFunCallResponse.builder()
-                    .created(funCallResponse.getCreated())
-                    .metadata(funCallResponse.getMetadata())
-                    .response(funCallResponse.getResponse())
-                    .name(funCallResponse.getName())
-                    .id(funCallId)
-                    .build();
+            return ProviderFunCallResponse.builder().created(funCallResponse.getCreated()).metadata(funCallResponse.getMetadata()).response(funCallResponse.getResponse()).name(funCallResponse.getName()).id(funCallId).build();
         }
 
         protected void appendQuery(GoogleRequest googleRequest) throws Exception {
@@ -235,8 +220,11 @@ abstract public class GoogleRouter extends ProviderRouter<GoogleRequest> {
 
             protected String role;
 
-            public GoogleContent(List<MediaContext> mediaContext, String type, String part, Long created) throws Exception {
-                this(part, GoogleContent.ROLE_USER, created);
+            public GoogleContent(List<MediaContext> mediaContext, Boolean upscale, String type, String part, Long created) throws Exception {
+                if (!upscale) {
+                    Assert.notNull(part, "Google content can not be empty");
+                    this.parts.add(new GooglePart(part));
+                }
                 for (MediaContext media : mediaContext) {
                     String mimeType = media.getType(type);
                     if (MediaContext.isInline(mimeType)) {
@@ -246,11 +234,20 @@ abstract public class GoogleRouter extends ProviderRouter<GoogleRequest> {
                         this.parts.add(new GooglePart(GoogleMime.builder().uri(media.getData()).mimeType(mimeType).build(), GooglePart.DATA_FILE));
                     }
                 }
+                this.role = GoogleContent.ROLE_USER;
+                this.created = created;
             }
 
             public GoogleContent(String thoughtSignature, String part, String role, Long created) throws Exception {
                 Assert.notNull(part, "Google content can not be empty");
                 this.parts.add(new GooglePart(thoughtSignature, part));
+                this.created = created;
+                this.role = role;
+            }
+
+            public GoogleContent(String part, String role, Long created) throws Exception {
+                Assert.notNull(part, "Google content can not be empty");
+                this.parts.add(new GooglePart(part));
                 this.created = created;
                 this.role = role;
             }
@@ -266,13 +263,6 @@ abstract public class GoogleRouter extends ProviderRouter<GoogleRequest> {
                 this.requestToolCallId = llmFunCallRequest.getId();
                 this.created = llmFunCallRequest.getCreated();
                 this.role = GoogleContent.ROLE_ASSISTANT;
-            }
-
-            public GoogleContent(String part, String role, Long created) throws Exception {
-                Assert.notNull(part, "Google content can not be empty");
-                this.parts.add(new GooglePart(part));
-                this.created = created;
-                this.role = role;
             }
 
             public GoogleContent(Long created) throws Exception {
