@@ -161,7 +161,7 @@ curl 'http://127.0.0.1:8080/v1/chat/completions' \
 - 转发到上游的最终报文会统一收口为：
   - `/v1/chat/completions`：`{ "messages": [...], "stream": ..., "metadata": ..., "model": ... }`
   - proxy 内部 cron 执行请求：`{ "messages": [...], "stream": true, "metadata": ..., "model": ... }`
-- `thinking`、`html`、`router_disable` 只会保留在 `metadata` 内，不再继续向上游发送旧的顶层布尔字段
+- `thinking`、`site`、`router_disable` 只会保留在 `metadata` 内，不再继续向上游发送旧的顶层布尔字段；旧 `html` 入参会兼容归一到 `metadata.site`
 - 两条转发链路都会附带 `metadata.agent.version` 与 `metadata.agent.sandbox`
 - 如果外部入口仍传入简化的顶层 `message`，proxy 会在转发前归一成单条 `messages`
 - `/cli/get`、`/cli/pub` 的协议收口由 `integration` / `cli-get` 模块负责，proxy 当前只覆盖这里列出的两条上游转发链路

@@ -2062,6 +2062,22 @@ body.rs-url-preview-expanded .rs-url-preview-expanded-backdrop{opacity:1;visibil
 [data-theme="dark"] .input-reload-confirm.danger{background:linear-gradient(180deg,rgba(60,16,27,.96),rgba(31,9,16,.94));border-color:rgba(255,122,142,.24);box-shadow:0 24px 52px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.06)}
 [data-theme="dark"] .input-clear-btn svg{color:#ff98a8}
 .input-wrapper{position:relative;display:flex;align-items:center;gap:10px;background:linear-gradient(180deg,color-mix(in srgb,var(--bg-input) 95%,rgba(255,255,255,.22) 5%),color-mix(in srgb,var(--glass-panel) 72%,transparent));border:1px solid color-mix(in srgb,var(--glass-edge-strong) 54%,rgba(18,18,18,.06));border-radius:32px;padding:10px 14px;transition:var(--transition);box-shadow:0 24px 64px rgba(18,18,18,.12),inset 0 1px 0 rgba(255,255,255,.46);backdrop-filter:blur(24px) saturate(165%);-webkit-backdrop-filter:blur(24px) saturate(165%)}
+.message.assistant.has-change-files{overflow:visible}
+.assistant-change-files{position:absolute;left:8px;bottom:7px;z-index:8}
+.assistant-change-files-trigger{width:18px;height:18px;padding:2px;border:0;border-radius:5px;background:transparent;color:var(--text-muted);cursor:pointer;display:grid;place-items:center}
+.assistant-change-files-trigger:hover,.assistant-change-files:hover .assistant-change-files-trigger{background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent)}
+.assistant-change-files-trigger svg{width:14px;height:14px}
+.assistant-change-files-popover{display:none;position:absolute;left:0;bottom:18px;width:300px;max-height:280px;overflow:auto;box-sizing:border-box;padding:4px;border:1px solid color-mix(in srgb,var(--border) 62%,transparent);border-radius:10px;background:color-mix(in srgb,var(--bg-card) 40%,transparent);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);box-shadow:0 10px 28px rgba(0,0,0,.14);color:var(--text-primary)}
+.assistant-change-files:hover .assistant-change-files-popover,.assistant-change-files:focus-within .assistant-change-files-popover{display:block}
+.assistant-change-files-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:12px;text-align:left}
+.assistant-change-files-table th,.assistant-change-files-table td{padding:5px 3px;border-bottom:1px solid color-mix(in srgb,var(--border) 45%,transparent);overflow:hidden}
+.assistant-change-files-table th:first-child,.assistant-change-files-table td:first-child{width:110px}
+.assistant-change-files-table th:last-child,.assistant-change-files-table td:last-child{width:30px;white-space:nowrap}
+.assistant-change-files a.message-path-link{display:inline-flex;align-items:center;box-sizing:border-box;max-width:100%;margin:0;padding:2px 7px;border:1px solid color-mix(in srgb,var(--accent) 24%,var(--border) 76%);border-radius:12px;background:linear-gradient(180deg,color-mix(in srgb,var(--bg-card) 86%,var(--accent) 14%),color-mix(in srgb,var(--bg-card) 94%,rgba(255,255,255,.22) 6%));color:var(--accent);font-weight:700;line-height:1.45;text-decoration:none;vertical-align:middle;overflow:hidden;box-shadow:0 6px 14px rgba(16,24,40,.1),inset 0 1px 0 rgba(255,255,255,.5);cursor:pointer}
+.assistant-change-files a.message-path-link:hover{border-color:color-mix(in srgb,var(--accent) 42%,var(--border) 58%);text-decoration:none}
+.assistant-change-files .message-path-link-label{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[data-theme="dark"] .assistant-change-files-popover{background:color-mix(in srgb,var(--bg-card) 38%,transparent);border-color:rgba(169,190,227,.2);color:#edf5ff}
+[data-theme="dark"] .assistant-change-files a.message-path-link{background:linear-gradient(180deg,rgba(16,28,49,.88),rgba(10,20,37,.78));border-color:rgba(169,190,227,.22);color:#d9e8ff;box-shadow:0 8px 18px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.06)}
 .input-wrapper.queue-panel-active,.input-wrapper.queue-panel-active.model-dropdown-active{z-index:6;isolation:isolate}
 .input-wrapper.model-dropdown-active{z-index:4}
 .input-wrapper:focus-within{border-color:color-mix(in srgb,var(--accent) 72%,#fff 28%);box-shadow:0 0 0 1px rgba(255,255,255,.18),0 0 24px rgba(var(--accent-rgb),.18),inset 0 1px 0 rgba(255,255,255,.48)}
@@ -5307,7 +5323,7 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
           <span class="working-indicator-text" id="workingIndicatorText">努力工作中</span>
         </div>
       </div>
-      <div class="model-indicator"><div class="input-leading-controls"><div class="input-sandbox-group" id="inputSandboxGroup"><button type="button" class="input-sandbox-btn" id="inputSandboxToggle" aria-pressed="false" aria-label="当前会话沙盒" onclick="toggleSandboxOverlay(event)" title="当前会话沙盒"><svg viewBox="0 0 24 24" fill="none"><path d="M4 7.5 12 4l8 3.5v9L12 20l-8-3.5z"/><path d="M12 4v16"/><path d="m4 7.5 8 3.5 8-3.5"/></svg></button></div><div class="input-fullscreen-group" id="inputFullscreenGroup"><button type="button" class="input-fullscreen-btn" id="inputFullscreenToggle" aria-pressed="false" aria-label="进入浏览器全屏" onclick="toggleBrowserFullscreen(event)" title="进入浏览器全屏"><svg viewBox="0 0 24 24" fill="none"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button></div></div><div class="model-indicator-main" id="centerAgentIndicator"><span class="model-indicator-text" id="modelIndicator"></span><button class="model-indicator-btn" onclick="openSettings()" title="切换 Agent"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg></button><button class="bee-input-btn" id="inputBeeBtn" style="display:none" onclick="handleInputBeeClick(event)" title="蜂群已开启"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="10" r="6"/><path d="M12 16v4M8 20h8M6 10c-2-1-3-3-3-5M18 10c2-1 3-3 3-5M9 7h6"/></svg></button></div><div class="input-thinking" id="inputThinkingWrap"><div class="input-toggle-group" id="inputHtmlGroup"><div class="input-thinking-toggle" id="inputHtmlToggle" onclick="toggleInputHtml()" title="HTML 输出"></div><span class="input-thinking-label" id="inputHtmlLabel">HTML</span></div><div class="input-toggle-group" id="inputSwarmGroup"><div class="input-thinking-toggle" id="inputSwarmToggle" onclick="toggleInputSwarm()" title="SWARM 蜂群模式"></div><span class="input-thinking-label" id="inputSwarmLabel">SWARM</span></div><div class="input-toggle-group" id="inputThinkingGroup"><div class="input-thinking-toggle" id="inputThinkingToggle" onclick="toggleInputThinking()" title="Thinking 模式"></div><span class="input-thinking-label" id="inputThinkingLabel">Auto</span><div class="input-reload-confirm thinking-verify-confirm" id="inputThinkingVerifyConfirm" role="dialog" aria-hidden="true" onclick="event.stopPropagation()"><div class="reload-title">是否开启目标校验</div><div class="reload-actions"><button class="reload-cancel-btn" onclick="cancelThinkingVerifyPrompt()">取消</button><button class="reload-confirm-btn" onclick="confirmThinkingVerifyPrompt()">确认</button></div></div></div></div></div>
+      <div class="model-indicator"><div class="input-leading-controls"><div class="input-sandbox-group" id="inputSandboxGroup"><button type="button" class="input-sandbox-btn" id="inputSandboxToggle" aria-pressed="false" aria-label="当前会话沙盒" onclick="toggleSandboxOverlay(event)" title="当前会话沙盒"><svg viewBox="0 0 24 24" fill="none"><path d="M4 7.5 12 4l8 3.5v9L12 20l-8-3.5z"/><path d="M12 4v16"/><path d="m4 7.5 8 3.5 8-3.5"/></svg></button></div><div class="input-fullscreen-group" id="inputFullscreenGroup"><button type="button" class="input-fullscreen-btn" id="inputFullscreenToggle" aria-pressed="false" aria-label="进入浏览器全屏" onclick="toggleBrowserFullscreen(event)" title="进入浏览器全屏"><svg viewBox="0 0 24 24" fill="none"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button></div></div><div class="model-indicator-main" id="centerAgentIndicator"><span class="model-indicator-text" id="modelIndicator"></span><button class="model-indicator-btn" onclick="openSettings()" title="切换 Agent"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg></button><button class="bee-input-btn" id="inputBeeBtn" style="display:none" onclick="handleInputBeeClick(event)" title="蜂群已开启"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="10" r="6"/><path d="M12 16v4M8 20h8M6 10c-2-1-3-3-3-5M18 10c2-1 3-3 3-5M9 7h6"/></svg></button></div><div class="input-thinking" id="inputThinkingWrap"><div class="input-toggle-group" id="inputHtmlGroup"><div class="input-thinking-toggle" id="inputHtmlToggle" onclick="toggleInputHtml()" title="SITE 输出"></div><span class="input-thinking-label" id="inputHtmlLabel">SITE</span></div><div class="input-toggle-group" id="inputSwarmGroup"><div class="input-thinking-toggle" id="inputSwarmToggle" onclick="toggleInputSwarm()" title="SWARM 蜂群模式"></div><span class="input-thinking-label" id="inputSwarmLabel">SWARM</span></div><div class="input-toggle-group" id="inputThinkingGroup"><div class="input-thinking-toggle" id="inputThinkingToggle" onclick="toggleInputThinking()" title="Thinking 模式"></div><span class="input-thinking-label" id="inputThinkingLabel">Auto</span><div class="input-reload-confirm thinking-verify-confirm" id="inputThinkingVerifyConfirm" role="dialog" aria-hidden="true" onclick="event.stopPropagation()"><div class="reload-title">是否开启目标校验</div><div class="reload-actions"><button class="reload-cancel-btn" onclick="cancelThinkingVerifyPrompt()">取消</button><button class="reload-confirm-btn" onclick="confirmThinkingVerifyPrompt()">确认</button></div></div></div></div></div>
       <div class="input-row">
       <div class="input-wrapper" id="inputComposeWrap">
         <div class="model-selector">
@@ -13290,7 +13306,7 @@ function getOnboardingStepConfig(step) {
       return {
         domain: 'center',
         selector: '#inputHtmlGroup',
-        message: '切换Markdown或HTML输出格式以获得更好视觉体验。',
+        message: '切换Markdown或Web Site输出格式',
         cardNoWrap: true,
         actionLabel: '知道了',
         padding: 8,
@@ -31556,6 +31572,7 @@ function finalizeAssistantTransientFields(msg) {
   delete msg._cliSubContent;
   delete msg._cliSubGroupId;
   delete msg._cliSubOnly;
+  delete msg._changeFilesPending;
   delete msg._pendingExplosionContent;
   delete msg._pendingExplosionGroupKey;
   delete msg._explosionGroupKey;
@@ -33923,7 +33940,7 @@ function captureQueuedCenterSendOptions(chatId) {
     model,
     metadata: {
       thinking: !!toggles.thinking,
-      html: !!toggles.html,
+      site: !!toggles.html,
       router_disable: !toggles.swarm
     }
   };
@@ -35883,7 +35900,9 @@ function renderMessages(options) {
   let assistantMessageIndex = 0;
   renderedMessages.forEach(message => {
     if (!message || message.role !== 'assistant' || message.error) return;
-    syncAssistantMetaElement(assistantMessageEls[assistantMessageIndex++], message);
+    const messageEl = assistantMessageEls[assistantMessageIndex++];
+    syncAssistantMetaElement(messageEl, message);
+    bindAssistantFileChangesWidget(messageEl);
   });
   restoreRenderedAssistantExplosionBeacons(container, renderedMessages);
   const markedInserted = markRenderedInsertedMessagesAnimated(renderedMessages);
@@ -36078,9 +36097,11 @@ function msgHtml(m, options) {
   const assistantBeacon = assistantExplosionBeaconHtml(m);
   const assistantBeaconClass = assistantBeacon ? ' has-explosion-beacon' : '';
   const assistantMaterialClass = getAssistantResultMaterialClass(m);
+  const fileChangesHtml = assistantFileChangesHtml(m);
+  const fileChangesClass = fileChangesHtml ? ' has-change-files' : '';
   const pageAnnotationAttrs = getPageAnnotationMessageAttrs(state.activeChat, m);
   const pageAnnotationList = getPageAnnotationListHtml(state.activeChat, m);
-  return `<div class="message-wrap assistant"${assistantBindingAttrs}><div class="message assistant${assistantBeaconClass}${assistantMaterialClass}"${pageAnnotationAttrs}>${assistantBeacon}<div class="${mdClass}"${richPendingAttr}${decoratePathsAttr}>${contentHtml}</div>${assistantMetaHtml(m)}${pageAnnotationList}</div>${messageFooterHtml(m)}</div>`;
+  return `<div class="message-wrap assistant"${assistantBindingAttrs}><div class="message assistant${assistantBeaconClass}${assistantMaterialClass}${fileChangesClass}"${pageAnnotationAttrs}>${assistantBeacon}<div class="${mdClass}"${richPendingAttr}${decoratePathsAttr}>${contentHtml}</div>${assistantMetaHtml(m)}${pageAnnotationList}${fileChangesHtml}</div>${messageFooterHtml(m)}</div>`;
 }
 
 function createMessageNode(message, options) {
@@ -36095,6 +36116,7 @@ function createMessageNode(message, options) {
       syncAssistantExplosionBeacon(msgEl, message);
       syncAssistantResultMaterialState(msgEl, message);
       syncAssistantMetaElement(msgEl, message);
+      bindAssistantFileChangesWidget(msgEl);
     }
   }
   return node;
@@ -36847,6 +36869,7 @@ function flushStreamingMessage(streamKey) {
   }
   syncAssistantExplosionBeacon(msgEl, assistantMsg);
   syncAssistantResultMaterialState(msgEl, assistantMsg);
+  syncAssistantFileChangesWidget(assistantMsg, msgEl);
   msgEl.classList.remove('type-switch-gap');
   msgEl.style.removeProperty('--stream-gap-height');
   syncAssistantMetaElement(msgEl, assistantMsg);
@@ -37048,11 +37071,13 @@ function centerMessageWrapHtml(message, cls, plain) {
     : (wrapClass === 'assistant' && !(plain || false) ? assistantMetaHtml(message) : '');
   const assistantBeacon = wrapClass === 'assistant' && !(plain || false) ? assistantExplosionBeaconHtml(message) : '';
   const beaconClass = assistantBeacon ? ' has-explosion-beacon' : '';
+  const fileChangesHtml = wrapClass === 'assistant' ? assistantFileChangesHtml(message) : '';
+  const fileChangesClass = fileChangesHtml ? ' has-change-files' : '';
   const body = plain
     ? `<div class="${cls || ''}${materialClass}">${esc(message && message.content || '')}</div>`
-    : `<div class="${cls || ''}${beaconClass}${materialClass}">${assistantBeacon}<div class="md-content">${renderMd(message && message.content || '', {
+    : `<div class="${cls || ''}${beaconClass}${materialClass}${fileChangesClass}">${assistantBeacon}<div class="md-content">${renderMd(message && message.content || '', {
         standaloneJsonCodeFence: shouldRenderMessageAsStandaloneJsonCodeFence(message)
-      })}</div>${meta}</div>`;
+      })}</div>${meta}${fileChangesHtml}</div>`;
   return `<div class="message-wrap ${wrapClass}"${wrapAttrs}>${body}${messageFooterHtml(message)}</div>`;
 }
 
@@ -42429,6 +42454,123 @@ function extractResponseProcessKey(payload) {
   return String(value == null ? '' : value).trim();
 }
 
+function isResponseFileChangePacket(payload) {
+  return extractResponseProcessKey(payload) === 'CHANGE';
+}
+
+function validateResponseFileChanges(value) {
+  if (!Array.isArray(value)) return null;
+  const result = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+    const name = typeof item.name === 'string' ? item.name : '';
+    const path = typeof item.path === 'string' ? item.path : '';
+    const status = item.status;
+    const absolutePath = path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path) || /^\\\\/.test(path);
+    if (!name.trim() || !absolutePath || !Number.isInteger(status) || (status !== 0 && status !== 1)) return null;
+    result.push({ name, path, status });
+  }
+  return result;
+}
+
+function extractResponseFileChangeContent(payload) {
+  if (!isResponseFileChangePacket(payload)) return '';
+  const choice = payload && payload.choices && payload.choices[0];
+  const content = choice && choice.delta && choice.delta.content;
+  return typeof content === 'string' ? content : '';
+}
+
+function applyResponseFileChangeContent(chatId, assistantMsg, content, messageEl) {
+  const fragment = String(content || '');
+  if (!fragment) return false;
+  let pending = String(assistantMsg && assistantMsg._changeFilesPending || '');
+  // A new array start means any prior incomplete fragment did not finish.
+  if (fragment.trimStart().startsWith('[')) pending = '';
+  pending += fragment;
+  if (assistantMsg) assistantMsg._changeFilesPending = pending;
+  let parsed;
+  try { parsed = JSON.parse(pending); } catch { return false; }
+  const files = validateResponseFileChanges(parsed);
+  if (!files) return false;
+  if (assistantMsg) assistantMsg.fileChanges = files;
+  const chat = state.chats && state.chats[chatId];
+  if (chat) chat.fileChanges = files;
+  if (state.activeChat === chatId) syncAssistantFileChangesWidget(assistantMsg, messageEl);
+  return true;
+}
+
+function extractResponseFileChangesFromRaw(raw) {
+  let pending = '';
+  let files = null;
+  String(raw || '').split(/\r?\n/).forEach(line => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('data:')) return;
+    const data = trimmed.slice(5).trim();
+    if (!data || data === '[DONE]') return;
+    try {
+      const parsed = JSON.parse(data);
+      const fragment = extractResponseFileChangeContent(parsed);
+      if (!fragment) return;
+      if (fragment.trimStart().startsWith('[')) pending = '';
+      pending += fragment;
+      const candidate = validateResponseFileChanges(JSON.parse(pending));
+      if (candidate) { files = candidate; pending = ''; }
+    } catch {}
+  });
+  return files;
+}
+
+function hasResponseFileChangePacketInRaw(raw) {
+  return String(raw || '').split(/\r?\n/).some(line => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('data:')) return false;
+    try { return isResponseFileChangePacket(JSON.parse(trimmed.slice(5).trim())); } catch { return false; }
+  });
+}
+
+function assistantFileChangesHtml(message) {
+  const files = Array.isArray(message && message.fileChanges)
+    ? validateResponseFileChanges(message.fileChanges)
+    : extractResponseFileChangesFromRaw(message && message.rawSse);
+  if (!files || !files.length) return '';
+  const rows = files.map(file => '<tr><td><a href="#" class="assistant-change-files-link" data-change-file-path="' + esc(file.path) + '" title="' + esc(file.path) + '">' + esc(file.name) + '</a></td><td>' + (file.status === 0 ? '新增' : '更新') + '</td></tr>').join('');
+  return '<div class="assistant-change-files"><button type="button" class="assistant-change-files-trigger" aria-label="查看文件变更" title="文件变更"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg></button><div class="assistant-change-files-popover" role="tooltip"><table class="assistant-change-files-table"><thead><tr><th>文件名</th><th>状态</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
+}
+
+function bindAssistantFileChangesWidget(messageEl) {
+  if (!messageEl) return;
+  const root = messageEl.querySelector('.assistant-change-files');
+  if (!root) return;
+  messageEl.classList.add('has-change-files');
+  root.querySelector('.assistant-change-files-trigger').addEventListener('click', event => event.preventDefault());
+  root.querySelectorAll('[data-change-file-path]').forEach(link => {
+    const filePath = String(link.getAttribute('data-change-file-path') || '');
+    if (!filePath) return;
+    decorateMessagePathAnchor(link, {
+      kind: 'file',
+      rawValue: filePath,
+      href: filePath,
+      fallbackText: link.textContent,
+      filePath
+    });
+  });
+}
+
+function syncAssistantFileChangesWidget(message, messageEl) {
+  const el = messageEl || findRenderedAssistantWrapByBinding(document.getElementById('chatContainer'), message)?.querySelector('.message.assistant');
+  if (!el) return;
+  const existing = el.querySelector('.assistant-change-files');
+  const html = assistantFileChangesHtml(message);
+  if (!html) {
+    if (existing) existing.remove();
+    el.classList.remove('has-change-files');
+    return;
+  }
+  if (existing) existing.remove();
+  el.insertAdjacentHTML('beforeend', html);
+  bindAssistantFileChangesWidget(el);
+}
+
 function hasResponseProcessKey(payload) {
   return !!extractResponseProcessKey(payload);
 }
@@ -42548,6 +42690,9 @@ function extractResponseFooterInlineHintPacket(payload) {
   if (isResponseTerminalErrorPacket(payload)) {
     return { active: false, kind: '', text: '', agentId: '', durationMs: 0, placement: 'outside' };
   }
+  if (isResponseFileChangePacket(payload)) {
+    return { active: false, kind: '', text: '', agentId: '', durationMs: 0, placement: 'outside' };
+  }
   const placement = extractResponseFooterInlineHintPlacement(payload);
   if (hasResponseProcessKey(payload)) {
     return {
@@ -42573,6 +42718,7 @@ function extractResponseFooterInlineHintPacket(payload) {
 }
 
 function shouldSkipCenterAssistantDelta(payload) {
+  if (isResponseFileChangePacket(payload)) return true;
   const inlineHintPacket = extractResponseFooterInlineHintPacket(payload);
   if (inlineHintPacket.active) return true;
   return extractResponseTaskBadgePacket(payload).active;
@@ -43037,7 +43183,12 @@ async function sendCenterMessage(rawText, options) {
     : extraMetadata;
   const thinkingOverride = readMetadataBoolean(mergedMetadata && mergedMetadata.thinking);
   const verifyOverride = readMetadataBoolean(mergedMetadata && mergedMetadata.verify);
-  const htmlOverride = readMetadataBoolean(mergedMetadata && mergedMetadata.html);
+  // Prefer the new SITE metadata flag. Keep accepting `html` from queued or
+  // external legacy callers, but normalize it to `site` before dispatch.
+  const siteOverrideValue = readMetadataBoolean(mergedMetadata && mergedMetadata.site);
+  const siteOverride = siteOverrideValue != null
+    ? siteOverrideValue
+    : readMetadataBoolean(mergedMetadata && mergedMetadata.html);
   const routerDisableOverride = readMetadataBoolean(mergedMetadata && mergedMetadata.router_disable);
   const swarmOverride = readMetadataBoolean(mergedMetadata && mergedMetadata.swarm);
   const wasTargetActiveChat = state.activeChat === chatId;
@@ -43053,8 +43204,8 @@ async function sendCenterMessage(rawText, options) {
   const verifyRequested = !!thinkingRequested && (preserveToggleMetadata && verifyOverride != null
     ? verifyOverride
     : fallbackVerifyRequested);
-  const htmlRequested = preserveToggleMetadata && htmlOverride != null
-    ? htmlOverride
+  const htmlRequested = preserveToggleMetadata && siteOverride != null
+    ? siteOverride
     : fallbackHtmlRequested;
   const swarmRequested = preserveToggleMetadata
     ? (routerDisableOverride == null
@@ -43065,7 +43216,8 @@ async function sendCenterMessage(rawText, options) {
   requestMetadata.thinking = !!thinkingRequested;
   if (verifyRequested) requestMetadata.verify = true;
   else delete requestMetadata.verify;
-  requestMetadata.html = !!htmlRequested;
+  requestMetadata.site = !!htmlRequested;
+  delete requestMetadata.html;
   requestMetadata.router_disable = !swarmRequested;
   delete requestMetadata.swarm;
   delete requestMetadata.knowledge_disable;
@@ -43150,7 +43302,7 @@ async function sendCenterMessage(rawText, options) {
       messages: [{ role: 'user', content: text }],
       stream: true,
       thinking: !!thinkingRequested,
-      html: !!htmlRequested,
+      site: !!htmlRequested,
       router_disable: !swarmRequested,
       metadata: { agentId: chatAgentId, chat: chatId, type: 'page_session', theme: getCurrentRequestTheme() }
     };
@@ -43675,6 +43827,7 @@ async function sendCenterMessage(rawText, options) {
           const shouldTrackLiveExplosionSnapshot = !!(
             hasDeltaContent &&
             packetSnapshotGroupKey &&
+            !isResponseFileChangePacket(parsed) &&
             !inlineHintPacket.active &&
             !taskBadgePacket.active &&
             shouldTrackAssistantExplosionLivePacket(parsed)
@@ -43687,6 +43840,9 @@ async function sendCenterMessage(rawText, options) {
             : resolveStreamingAssistantEntry(parsed, shouldCreateStreamEntry);
           const assistantMsg = streamEntry && streamEntry.assistantMsg;
           if (assistantMsg) syncAssistantAgentIdFromPacket(assistantMsg, parsed);
+          if (assistantMsg && isResponseFileChangePacket(parsed)) {
+            applyResponseFileChangeContent(chatId, assistantMsg, extractResponseFileChangeContent(parsed), streamEntry && streamEntry.msgEl);
+          }
           if (hasResetKey && assistantMsg && !isCliSub && !isClosePacket) {
             const stagedResetExplosion = stageAssistantExplosionSnapshotFromCurrentContent(assistantMsg, packetLogicalId, {
               markCurrentLogicalExploded: false
@@ -43708,6 +43864,7 @@ async function sendCenterMessage(rawText, options) {
             assistantMsg &&
             packetLogicalId &&
             hasDeltaContent &&
+            !isResponseFileChangePacket(parsed) &&
             !inlineHintPacket.active &&
             !taskBadgePacket.active &&
             hasAssistantExplodedLogicalId(assistantMsg, packetLogicalId)
@@ -43733,13 +43890,13 @@ async function sendCenterMessage(rawText, options) {
             if (explodedSnapshotChanged) syncWikiPanelSsePresentation(chatId);
             continue;
           }
-          if (!isCliSub && !isClosePacket && assistantMsg && hasDeltaContent && !inlineHintPacket.active && !taskBadgePacket.active && packetLogicalId) {
+          if (!isCliSub && !isClosePacket && assistantMsg && hasDeltaContent && !isResponseFileChangePacket(parsed) && !inlineHintPacket.active && !taskBadgePacket.active && packetLogicalId) {
             const switchedLogicalId = switchAssistantActiveLogicalId(assistantMsg, packetLogicalId);
             if (packetSnapshotGroupKey) assistantMsg._explosionGroupKey = packetSnapshotGroupKey;
             if (switchedLogicalId && streamEntry && streamEntry.msgEl && isActiveChat()) {
               primeStreamingTypeSwap(getStreamingEntryQueueKey(streamEntry), streamEntry.msgEl, assistantMsg);
             }
-          } else if (assistantMsg && packetSnapshotGroupKey && !inlineHintPacket.active && !taskBadgePacket.active) {
+          } else if (assistantMsg && packetSnapshotGroupKey && !isResponseFileChangePacket(parsed) && !inlineHintPacket.active && !taskBadgePacket.active) {
             assistantMsg._explosionGroupKey = packetSnapshotGroupKey;
           }
           if (streamEntry) appendLiveAssistantRawSse(trimmed, streamEntry);
@@ -43804,7 +43961,7 @@ async function sendCenterMessage(rawText, options) {
             return false;
           }
           if (choice) {
-            if (delta && delta.content && !inlineHintPacket.active && !taskBadgePacket.active) {
+            if (delta && delta.content && !inlineHintPacket.active && !taskBadgePacket.active && !isResponseFileChangePacket(parsed)) {
               const assistantMsg = streamEntry && streamEntry.assistantMsg;
               if (!assistantMsg) continue;
               let liveExplosionSnapshotChanged = false;
@@ -46330,6 +46487,7 @@ function parseRestoreAssistantRecord(raw) {
         choice.delta &&
         typeof choice.delta.content === 'string' &&
         packetSnapshotGroupKey &&
+        !isResponseFileChangePacket(parsed) &&
         !inlineHintPacket.active &&
         !taskBadgePacket.active &&
         shouldTrackAssistantExplosionLivePacket(parsed)
@@ -46371,7 +46529,7 @@ function parseRestoreAssistantRecord(raw) {
             delete assistantState._pendingExplosionContent;
             delete assistantState._pendingExplosionGroupKey;
           }
-        } else if (packetSnapshotGroupKey && !inlineHintPacket.active && !taskBadgePacket.active) {
+        } else if (packetSnapshotGroupKey && !isResponseFileChangePacket(parsed) && !inlineHintPacket.active && !taskBadgePacket.active) {
           assistantState._explosionGroupKey = packetSnapshotGroupKey;
         }
         if (isCliSub && !shouldSkipCenterAssistantDelta(parsed)) {
@@ -46401,7 +46559,8 @@ function parseRestoreAssistantRecord(raw) {
     explodedSnapshots: getAssistantExplosionSnapshots(assistantState).map(item => ({ ...item })),
     error,
     errorText: String(errorText || '').trim(),
-    streamPacketType: assistantState.streamPacketType || ''
+    streamPacketType: assistantState.streamPacketType || '',
+    fileChanges: extractResponseFileChangesFromRaw(raw)
   };
 }
 
@@ -46439,10 +46598,11 @@ function buildColdHistoryAssistantMessage(round) {
     return buildAssistantErrorMessage(parsed.errorText || '服务端返回错误', assistantTs);
   }
   const content = collapseTrailingAssistantTimingMarkers(String(parsed.content || ''));
-  if (!normalizeMessageText(content)) return null;
+  if (!normalizeMessageText(content) && !Array.isArray(parsed.fileChanges)) return null;
   const message = {
     role: 'assistant',
     content,
+    fileChanges: parsed.fileChanges,
     receivedAt: assistantTs,
     createdAt: assistantTs,
     streamStatus: '完成'
@@ -47215,6 +47375,7 @@ function appendRestoredRecords(chatId, chat, records) {
       const logicalPacketId = extractRestoreLogicalPacketId(rec.content);
       const closePacket = isRestoreClosePacket(rec.content);
       const parsedRecord = parseRestoreAssistantRecord(rec.content);
+      if (parsedRecord.fileChanges !== null) chat.fileChanges = parsedRecord.fileChanges;
       const confirmedInsertTids = extractMessageInsertTidsFromRawRecord(rec.content);
       const normalizedLogicalPacketId = normalizeStreamLogicalId(logicalPacketId);
       const hasCenterRenderablePayload = !!normalizeMessageText(parsedRecord.content);
@@ -47283,10 +47444,16 @@ function appendRestoredRecords(chatId, chat, records) {
         !String(parsedRecord.content || '').trim() &&
         !String(parsedRecord.cliSubContent || '').trim()
       );
+      const isPureFileChangeRecord = !!(
+        hasResponseFileChangePacketInRaw(rec.content) &&
+        !parsedRecord.error &&
+        !String(parsedRecord.content || '').trim() &&
+        !String(parsedRecord.cliSubContent || '').trim()
+      );
       const hasRenderablePayload = hasRenderableRestoreAssistantPayload(parsedRecord, rec.content);
-      if (isPureInlineHintRecord || isPureTaskBadgeRecord) {
+      if (isPureInlineHintRecord || isPureTaskBadgeRecord || isPureFileChangeRecord) {
         let uiAssistant = findRestoreUiAssistant(chat, activeUserIndex, logicalPacketId, activeAssistant);
-        if (!uiAssistant && chat.pendingRequest) {
+        if (!uiAssistant && (chat.pendingRequest || isPureFileChangeRecord)) {
           uiAssistant = buildPendingRestoreUiPlaceholderAssistant(ts, logicalPacketId);
           chat.messages.push(uiAssistant);
           if (chat.messages.length > MAX_STORE) chat.messages = chat.messages.slice(-MAX_STORE);
@@ -47298,6 +47465,10 @@ function appendRestoredRecords(chatId, chat, records) {
           if (!uiAssistant.createdAt) uiAssistant.createdAt = ts;
           const parsed = parseRestoreAssistantRecord(uiAssistant.rawSse);
           applyParsedAssistantSnapshot(uiAssistant, parsed);
+          if (parsed.fileChanges !== null) {
+            uiAssistant.fileChanges = parsed.fileChanges;
+            chat.fileChanges = parsed.fileChanges;
+          }
           markAssistantMetaUpdated(uiAssistant);
           activeAssistant = uiAssistant;
         }
@@ -47407,6 +47578,10 @@ function appendRestoredRecords(chatId, chat, records) {
       if (!activeAssistant.createdAt) activeAssistant.createdAt = ts;
       const parsed = parseRestoreAssistantRecord(activeAssistant.rawSse);
       applyParsedAssistantSnapshot(activeAssistant, parsed);
+      if (parsed.fileChanges !== null) {
+        activeAssistant.fileChanges = parsed.fileChanges;
+        chat.fileChanges = parsed.fileChanges;
+      }
       markAssistantMetaUpdated(activeAssistant);
       if (
         isCliSubOnlyRecord &&

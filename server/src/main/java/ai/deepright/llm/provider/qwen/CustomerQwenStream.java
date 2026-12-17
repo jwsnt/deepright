@@ -22,8 +22,8 @@ public class CustomerQwenStream extends CustomerOpenAiStreamFunCall {
     // 子类覆盖
     protected void addReason(Map<String, Object> message, Boolean finished) throws Exception {
         super.addReason(message, finished);
-        // 尚未推送且已经开始读取模型正文
-        if (!this.notifyReason && !this.request.getPrintReason() && !StringUtils.isEmpty(MapUtils.getString(message, "content"))) {
+        // 尚未推送且允许推送且已经开始读取模型正文
+        if (!this.notifyReason && this.request.getPrintReason() && !StringUtils.isEmpty(MapUtils.getString(message, "content"))) {
             RequestThinkingUtils.notifyMessage(this.notifierService, this.request.getMessage(), this.reasoning);
             this.notifyReason = true;
         }

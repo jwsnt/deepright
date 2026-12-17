@@ -768,7 +768,7 @@
 ### 统一变量名和转发报文
 > 新增自 ./iteration/20260528-1/REQUIREMENT.md
 + 技术规范的指导下收口：
-    + 统一变量名（蜂群开关→router_disable，思考模式→thinking，HTML开关→html，模型→model）
+    + 统一变量名（蜂群开关→router_disable，思考模式→thinking，SITE开关→site，模型→model）
     + 转发 /v1/chat/completions 和 /cli/get 时按统一报文格式
     + 唯一端口，所有功能均使用 --port 指定端口，默认 8080
 

@@ -360,9 +360,9 @@ public class SyncWorkflowTask extends SyncWriteBack implements WorkflowTask {
         SyncCallable syncCallable = syncConfig.getSyncCallable();
         Map<String, Object> metadata = syncConfig.getMetadata();
         Integer interval = syncConfig.getInterval();
-        Integer timeout = syncConfig.getTimeout();
         String takeover = syncConfig.getTakeover();
         String notifier = syncConfig.getNotifier();
+        Integer timeout = syncConfig.getTimeout();
         Boolean pure = syncConfig.getPure();
         String chat = syncConfig.getChat();
         Assert.hasText(workflow, "Workflow can not be empty");

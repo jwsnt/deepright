@@ -281,6 +281,30 @@ public class SyncWriteBackTest {
         Assertions.assertEquals(Integer.valueOf(1000), swb.getInterval());
     }
 
+    @Test
+    public void constructor_whenTimeoutAndIntervalAreNull_usesLongDefaultAndCapsInterval() {
+        SyncWriteBack swb = new SyncWriteBack(null, null, null, null, null, 1000L);
+
+        Assertions.assertEquals(Integer.valueOf(Integer.MAX_VALUE), swb.getTimeout());
+        Assertions.assertEquals(SyncWriteBack.MAX_INTERVAL, swb.getInterval());
+    }
+
+    @Test
+    public void constructor_whenTimeoutIsNull_preservesExplicitInterval() {
+        SyncWriteBack swb = new SyncWriteBack(null, null, null, 500, null, 1000L);
+
+        Assertions.assertEquals(Integer.valueOf(Integer.MAX_VALUE), swb.getTimeout());
+        Assertions.assertEquals(Integer.valueOf(500), swb.getInterval());
+    }
+
+    @Test
+    public void constructor_capsExplicitIntervalAtMaximum() {
+        SyncWriteBack swb = new SyncWriteBack(null, null, null, 20000, 30000, 1000L);
+
+        Assertions.assertEquals(Integer.valueOf(30000), swb.getTimeout());
+        Assertions.assertEquals(SyncWriteBack.MAX_INTERVAL, swb.getInterval());
+    }
+
     /**
      * 覆盖 get() 中 condition.await 返回 true 且 log.isDebugEnabled() 的分支：先阻塞 get()，再 signal
      */

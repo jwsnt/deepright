@@ -9,6 +9,8 @@ public interface MultiSourceFlag {
 
     public static final String PROCESS = "__PROCESS__";
 
+    public static final String CHANGE = "__CHANGE__";
+
     public static final String TARGET = "__TARGET__";
 
     public static final String DELAY = "__DELAY__";

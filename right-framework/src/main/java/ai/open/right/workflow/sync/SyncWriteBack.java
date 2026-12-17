@@ -68,13 +68,13 @@ public class SyncWriteBack implements NotifierWriteBack {
     protected String takeover;
 
     public SyncWriteBack(NotifierWriteBack notifierWriteBack, SyncCallable syncCallable, String takeover, Integer interval, Integer timeout, Long created) {
-        this.interval = Math.min(interval != null ? interval : timeout, SyncWriteBack.MAX_INTERVAL);
-        this.notifierWriteBack = notifierWriteBack;
-        this.start = System.currentTimeMillis();
-        this.syncCallable = syncCallable;
-        this.takeover = takeover;
-        this.timeout = timeout;
         this.created = created;
+        this.takeover = takeover;
+        this.syncCallable = syncCallable;
+        this.start = System.currentTimeMillis();
+        this.notifierWriteBack = notifierWriteBack;
+        this.timeout = timeout != null ? timeout : Integer.MAX_VALUE;
+        this.interval = Math.min(interval != null ? interval : this.timeout, SyncWriteBack.MAX_INTERVAL);
     }
 
     public SyncWriteBack(NotifierWriteBack notifierWriteBack, String takeover, Integer interval, Integer timeout, Long created) {

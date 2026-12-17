@@ -17,8 +17,8 @@ public class CustomerMiniMaxStream extends CustomerAnthropicStream {
 
     @Override
     protected String addContent(String text, Boolean finished) throws Exception {
-        // 尚未推送且已经开始读取模型正文
-        if (!this.notifyReason && !this.request.getPrintReason() && !StringUtils.isEmpty(text)) {
+        // 尚未推送且允许推送且已经开始读取模型正文
+        if (!this.notifyReason && this.request.getPrintReason() && !StringUtils.isEmpty(text)) {
             RequestThinkingUtils.notifyMessage(this.notifierService, this.request.getMessage(), this.reasoning);
             this.notifyReason = true;
         }

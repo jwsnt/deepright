@@ -32,6 +32,10 @@ public class JsonUtils {
 
     public static final String PREFIX_JSON = "```json";
 
+    public static final String EMPTY_OBJECT = "{}";
+
+    public static final String EMPTY_ARRAY = "[]";
+
     public static final String SUFFIX = "```";
 
     public static ObjectMapper MAPPER;
@@ -129,6 +133,25 @@ public class JsonUtils {
         }
     }
 
+    public static Boolean array(String t) throws Exception {
+        if (t != null) {
+            String json = JsonUtils.clean(t);
+            return (json.startsWith("[") && json.endsWith("]"));
+        } else {
+            return false;
+        }
+    }
+
+    public static Boolean empty(String t) throws Exception {
+        if (t != null) {
+            String json = JsonUtils.clean(t);
+            // 为{}或[]
+            return StringUtils.equalsIgnoreCase(json, JsonUtils.EMPTY_OBJECT) || StringUtils.equalsIgnoreCase(json, JsonUtils.EMPTY_ARRAY);
+        } else {
+            return false;
+        }
+    }
+
     // 清理大模型产生的json/js前后缀
     public static String clean(String t) throws Exception {
         if (!StringUtils.isEmpty(t)) {
@@ -161,15 +184,6 @@ public class JsonUtils {
         if (t != null) {
             String json = JsonUtils.clean(t);
             return (json.startsWith("[") && json.endsWith("]")) || (json.startsWith("{") && json.endsWith("}"));
-        } else {
-            return false;
-        }
-    }
-
-    public static Boolean array(String t) throws Exception {
-        if (t != null) {
-            String json = JsonUtils.clean(t);
-            return (json.startsWith("[") && json.endsWith("]"));
         } else {
             return false;
         }

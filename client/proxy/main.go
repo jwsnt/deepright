@@ -10440,10 +10440,35 @@ func syncForwardedBoolField(reqData map[string]interface{}, metaMap map[string]i
 	delete(reqData, key)
 }
 
+// syncForwardedSiteField migrates the old `html` toggle to the `site`
+// metadata key. Metadata values take precedence over legacy/current top-level
+// aliases so all clients converge on one upstream field.
+func syncForwardedSiteField(reqData map[string]interface{}, metaMap map[string]interface{}) {
+	if reqData == nil || metaMap == nil {
+		return
+	}
+	value, ok := sharedutil.ToBoolValue(metaMap["site"])
+	if !ok {
+		value, ok = sharedutil.ToBoolValue(metaMap["html"])
+	}
+	if !ok {
+		value, ok = sharedutil.ToBoolValue(reqData["site"])
+	}
+	if !ok {
+		value, ok = sharedutil.ToBoolValue(reqData["html"])
+	}
+	if ok {
+		metaMap["site"] = value
+	}
+	delete(metaMap, "html")
+	delete(reqData, "site")
+	delete(reqData, "html")
+}
+
 func syncForwardedChatRequestFlags(reqData map[string]interface{}, metaMap map[string]interface{}) {
 	syncForwardedBoolField(reqData, metaMap, "thinking")
 	syncForwardedBoolField(reqData, metaMap, "verify")
-	syncForwardedBoolField(reqData, metaMap, "html")
+	syncForwardedSiteField(reqData, metaMap)
 	syncForwardedBoolField(reqData, metaMap, "router_disable")
 }
 

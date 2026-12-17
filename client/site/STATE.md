@@ -7,7 +7,7 @@
 - 站内会话主键是 `chatId`。消息正文存在 `state.chats[chatId]`。
 - Agent 与会话的绑定关系存在 `chatAgents[chatId]`，统一通过 `getChatAgentId(chatId)` 读取。
 - `createNewChat()` 新建会话时，会默认把当前 `state.settings.agentId` 绑定到新 `chatId`。
-- `switchChat()` 切换会话时，会恢复该 `chatId` 绑定的 Agent、模型、Thinking/SWARM/HTML 开关等上下文。
+- `switchChat()` 切换会话时，会恢复该 `chatId` 绑定的 Agent、模型、Thinking/SWARM/SITE 开关等上下文。
 - `bindAgentToChat(chatId, agentId)` 是显式改绑入口，会把当前 chat 切到新 Agent，并刷新 VFS、技能状态、沙盒状态、待发送队列等依赖 Agent 的能力。
 - 备忘录时间线查看历史会话 `tlViewDo()` 时，也会把时间线明细里的 `agentId` 重新绑定到对应 `chatId`。说明“`chatId` 挂一个 Agent”是整个页面的基础约定。
 

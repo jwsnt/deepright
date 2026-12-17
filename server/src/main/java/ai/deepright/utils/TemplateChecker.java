@@ -19,7 +19,7 @@ public class TemplateChecker {
             "#deepright",
             "#creator",
             "#miniapp",
-            "#html",
+            "#site",
             "#agentId",
             "#answer",
             "#app",

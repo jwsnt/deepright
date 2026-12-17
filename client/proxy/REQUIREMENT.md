@@ -594,12 +594,12 @@ integration token get --help
 ### 统一变量名和转发报文
 > 新增自 ./iteration/20260528-1/REQUIREMENT.md
 + 统一变量名：
-    + Site 居中输入框、备忘录元数据、插件配置的蜂群开关、HTML开关、思考模式开关、模型选择
+    + Site 居中输入框、备忘录元数据、插件配置的蜂群开关、SITE开关、思考模式开关、模型选择
     + 蜂群（Swarm）开关对应参数名 router_disable，开关打开时 router_disable=false，关闭时 router_disable=true
     + 思考模式对应参数名 thinking
-    + HTML开关对应参数名 html
+    + SITE开关对应参数名 site；旧 html 入参兼容归一化为 site
     + 模型选择对应参数名 model
-+ 转发 /v1/chat/completions 时统一报文格式，metadata 中包含 router_disable、thinking、html 和 agents 数组
++ 转发 /v1/chat/completions 时统一报文格式，metadata 中包含 router_disable、thinking、site 和 agents 数组
 + 转发 /cli/get 时统一报文格式，metadata 的 agents 中包含 router_disable、thinking、provider
 + Site 或定时任务触发后按统一报文格式转发至 --host 指定的服务，只有一套协议，不需要老逻辑兼容
 + 所有功能均使用由 --port 指定的端口，默认为 8080

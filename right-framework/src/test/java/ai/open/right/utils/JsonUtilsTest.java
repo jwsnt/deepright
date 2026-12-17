@@ -294,6 +294,19 @@ public class JsonUtilsTest {
     }
 
     @Test
+    public void testEmptyJson() throws Exception {
+        Assert.assertFalse(JsonUtils.empty(null));
+        Assert.assertFalse(JsonUtils.empty(""));
+        Assert.assertTrue(JsonUtils.empty("{}"));
+        Assert.assertTrue(JsonUtils.empty("[]"));
+        Assert.assertTrue(JsonUtils.empty("```json\n{}\n```"));
+        Assert.assertFalse(JsonUtils.empty("{\"a\":1}"));
+        Assert.assertFalse(JsonUtils.empty("[1]"));
+        Assert.assertFalse(JsonUtils.empty("invalid{}"));
+        Assert.assertFalse(JsonUtils.empty("invalid[]"));
+    }
+
+    @Test
     public void testCleanEmpty() throws Exception {
         Assert.assertEquals("", JsonUtils.clean(""));
     }

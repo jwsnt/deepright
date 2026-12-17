@@ -38,6 +38,7 @@ public class MultiSourceNotifier extends SourceNotifier {
             metadata.put(MultiSourceFlag.TASK_CLOSE, MapUtils.getString(withOutMeta.getMetadata(), MultiSourceFlag.TASK_CLOSE));
             metadata.put(MultiSourceFlag.PROCESS, MapUtils.getString(withOutMeta.getMetadata(), MultiSourceFlag.PROCESS));
             metadata.put(MultiSourceFlag.TARGET, MapUtils.getString(withOutMeta.getMetadata(), MultiSourceFlag.TARGET));
+            metadata.put(MultiSourceFlag.CHANGE, MapUtils.getString(withOutMeta.getMetadata(), MultiSourceFlag.CHANGE));
             metadata.put(MultiSourceFlag.RESET, MapUtils.getString(withOutMeta.getMetadata(), MultiSourceFlag.RESET));
             metadata.put(MultiSourceFlag.IMAGE, MapUtils.getString(withOutMeta.getMetadata(), MultiSourceFlag.IMAGE));
             metadata.put(MultiSourceFlag.DELAY, MapUtils.getObject(withOutMeta.getMetadata(), MultiSourceFlag.DELAY));

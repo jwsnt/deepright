@@ -522,7 +522,7 @@ module/release/
 - `/v1/chat/completions`：`{ "messages": [...], "stream": ..., "metadata": ..., "model": ... }`
 - `/cli/get`：`{ "messages": [{"role":"user","content":""}], "metadata": ... }`
 - integration 内部 cron 执行请求：`{ "messages": [...], "stream": true, "metadata": ..., "model": ... }`
-- `thinking`、`html`、`router_disable` 只会保留在 `metadata` 内，不再继续向上游发送旧的顶层布尔字段
+- `thinking`、`site`、`router_disable` 只会保留在 `metadata` 内，不再继续向上游发送旧的顶层布尔字段；旧 `html` 入参会兼容归一到 `metadata.site`
 - 转发时如果请求体里自带 `metadata.agent`，integration 也会在发往上游前删掉，只保留 `metadata.agentId` 与 `metadata.agents[]`
 - `media` 不跟随 Agent metadata cache；每次真正发送 `/v1/chat/completions`、`/cli/get` 或 integration 内部 cron 请求前，都会重新读取对应 Agent 最新的 `config.json`
 

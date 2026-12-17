@@ -2,7 +2,7 @@
 + 以交接文档的规格用词简洁的总结我们在做什么任务、已经完成了什么、产生了哪些交付物#thinking
 + 本次任务需要#schema_app同时制作成`网页文件`呈现在`#origin/mapping/#agentId/`
 + 使用实际换行符分隔内容，不要输出字面量`\n`
-+ 使用结构化的HTML，数据以表格展示
++ 尽可能使用结构化HTML，数据必须以表格展示
 ``` 支持结构
 + 文本结构：div section article p span br hr
 + 标题：h1 到 h6

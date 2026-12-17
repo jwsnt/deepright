@@ -50,7 +50,7 @@ public class TaskRag extends RagCondition implements RagService {
 
     protected String template4schemaPlugin;
 
-    protected String template4schemaHtml;
+    protected String template4schemaSite;
 
     protected String template4schemaJson;
 
@@ -65,14 +65,14 @@ public class TaskRag extends RagCondition implements RagService {
         // 由IOUtils关闭资源
         this.template4schemaThinking = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4schemaThinking).openStream()), StandardCharsets.UTF_8);
         this.template4schemaPlugin = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4schemaPlugin).openStream()), StandardCharsets.UTF_8);
-        this.template4schemaHtml = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4schemaHtml).openStream()), StandardCharsets.UTF_8);
+        this.template4schemaSite = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4schemaSite).openStream()), StandardCharsets.UTF_8);
         this.template4schemaJson = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4schemaJson).openStream()), StandardCharsets.UTF_8);
         this.template4schemaApp = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4schemaApp).openStream()), StandardCharsets.UTF_8);
         this.template4schemaDef = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4schemaDef).openStream()), StandardCharsets.UTF_8);
         WorkflowException.checkCondition(StringUtils.isEmpty(this.template4schemaThinking), "The template thinking schema must not be empty", ProtocolCode.C400);
         WorkflowException.checkCondition(StringUtils.isEmpty(this.template4schemaPlugin), "The template plugin schema must not be empty", ProtocolCode.C400);
         WorkflowException.checkCondition(StringUtils.isEmpty(this.template4schemaJson), "The template json schema must not be empty", ProtocolCode.C400);
-        WorkflowException.checkCondition(StringUtils.isEmpty(this.template4schemaHtml), "The template html schema must not be empty", ProtocolCode.C400);
+        WorkflowException.checkCondition(StringUtils.isEmpty(this.template4schemaSite), "The template site schema must not be empty", ProtocolCode.C400);
         WorkflowException.checkCondition(StringUtils.isEmpty(this.template4schemaApp), "The template app schema must not be empty", ProtocolCode.C400);
         WorkflowException.checkCondition(StringUtils.isEmpty(this.template4schemaDef), "The template def schema must not be empty", ProtocolCode.C400);
     }
@@ -119,7 +119,7 @@ public class TaskRag extends RagCondition implements RagService {
 
     protected String buildTemplate(RagConfig ragConfig, RagData ragData) throws Exception {
         // 追加Thinking
-        String query = (FeatureFlag.isHtml(ragData.getQuery()) ? this.template4schemaHtml : this.template4schemaDef);
+        String query = (FeatureFlag.isSite(ragData.getQuery()) ? this.template4schemaSite : this.template4schemaDef);
         query = query.replace("#schema_app", SkillsSelector.contain(ragData.getQuery(), this.skillMiniApp) ? this.template4schemaApp.replace("#mini_app", this.skillMiniApp) : "");
         query = query.replace("#agentId", !FeatureFlag.isTest(ragData.getQuery()) ? FeatureUtils.buildAgentId(ragData.getQuery()) : "");
         query = query.replace("#thinking", ComplexityUtils.isThinking(ragData.getQuery()) ? this.template4schemaThinking : "");
@@ -163,8 +163,8 @@ public class TaskRag extends RagCondition implements RagService {
         @Value("${task.rag.schema.html:classpath:config/task/schema_plugin.md}")
         protected String template4schemaPlugin;
 
-        @Value("${task.rag.schema.html:classpath:config/task/schema_html.md}")
-        protected String template4schemaHtml;
+        @Value("${task.rag.schema.site:classpath:config/task/schema_site.md}")
+        protected String template4schemaSite;
 
         @Value("${task.rag.schema.json:classpath:config/task/schema_json.md}")
         protected String template4schemaJson;

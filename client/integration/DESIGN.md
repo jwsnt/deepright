@@ -526,7 +526,7 @@ HTTP 关闭接口不是立即退出，而是通过 `integrationShutdownControlle
    - `__model_multi_input`
    - `__model_multi_output`
 7. 处理 `knowledge.lastUpdate`
-8. 把 `thinking/html/router_disable` 归一化到 `metadata`
+8. 把 `thinking/site/router_disable` 归一化到 `metadata`；旧 `html` 输入会兼容转成 `site`
 9. 把 `metadata.type` 归一化成：
    - `page_session`
    - `scheduled_task`

@@ -21,12 +21,14 @@ import ai.open.right.WorkflowException;
 import ai.open.right.resouce.ResourceService;
 import ai.open.right.workflow.flow.WorkflowTask;
 import ai.open.right.workflow.flow.llm.Segment;
+import ai.open.right.workflow.flow.llm.provider.ProviderRequestService;
 import ai.open.right.workflow.flow.llm.store.history.History;
 import ai.open.right.workflow.notify.Notifier;
 import ai.open.right.workflow.notify.NotifierService;
 import ai.open.right.workflow.sync.SyncConfig;
 import ai.open.right.workflow.sync.SyncWorkflowTask;
 import ai.open.right.workflow.sync.impl.BaseCallable;
+import com.google.common.collect.ImmutableMap;
 import jakarta.annotation.PostConstruct;
 import lombok.Builder;
 import lombok.Getter;
@@ -184,6 +186,8 @@ public class KnowledgeService implements MemoryService {
 
     protected Map<String, Object> buildMetadata(WorkflowTask workTask) throws Exception {
         Map<String, Object> metadata = new HashMap<String, Object>(workTask.getMetadata());
+        // 关闭该任务在LLM将思考内容推送客户端
+        metadata.put(ProviderRequestService.KEY_INTERNAL + "printReason", false);
         // 标记知识库清洗
         metadata.put(FeatureField.KEY_KNOWLEDGE_COMMIT, true);
         // 关闭持久化上下文、关闭团队

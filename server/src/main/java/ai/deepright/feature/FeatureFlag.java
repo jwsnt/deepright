@@ -30,8 +30,8 @@ public class FeatureFlag {
 
     public static final String KEY_VERIFY = "verify";
 
-    // 是否开启了HTML输出
-    public static final String KEY_HTML = "html";
+    // 是否开启了SITE输出
+    public static final String KEY_SITE = "site";
 
     public static final String KEY_TEST = "test";
 
@@ -155,8 +155,8 @@ public class FeatureFlag {
         return FeatureFlag.isSilent(workTask.getMetadata()) || FeatureFlag.isResponseSchema(workTask);
     }
 
-    public static Boolean isHtml(WorkflowTask workTask) throws Exception {
-        return MapUtils.getBoolean(workTask.getMetadata(), FeatureFlag.KEY_HTML, false);
+    public static Boolean isSite(WorkflowTask workTask) throws Exception {
+        return MapUtils.getBoolean(workTask.getMetadata(), FeatureFlag.KEY_SITE, false);
     }
 
     public static Boolean isTask(WorkflowTask workTask) throws Exception {

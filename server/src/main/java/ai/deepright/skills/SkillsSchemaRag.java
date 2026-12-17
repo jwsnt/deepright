@@ -60,7 +60,7 @@ public class SkillsSchemaRag extends RagSkills implements SkillsChecker {
 
     protected String template4image;
 
-    protected String template4html;
+    protected String template4site;
 
     protected String template4init;
 
@@ -85,7 +85,7 @@ public class SkillsSchemaRag extends RagSkills implements SkillsChecker {
         this.template4usage = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4usage).openStream()), StandardCharsets.UTF_8);
         this.template4email = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4email).openStream()), StandardCharsets.UTF_8);
         this.template4image = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4image).openStream()), StandardCharsets.UTF_8);
-        this.template4html = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4html).openStream()), StandardCharsets.UTF_8);
+        this.template4site = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4site).openStream()), StandardCharsets.UTF_8);
         this.template4init = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4init).openStream()), StandardCharsets.UTF_8);
         // 覆盖（rewrite），不需要重入，启动检测，必要资源
         WorkflowException.checkCondition(StringUtils.isEmpty(this.template4miniapp), "The template miniapp must not be empty");
@@ -96,7 +96,7 @@ public class SkillsSchemaRag extends RagSkills implements SkillsChecker {
         WorkflowException.checkCondition(StringUtils.isEmpty(this.template4email), "The template email must not be empty");
         WorkflowException.checkCondition(StringUtils.isEmpty(this.template4image), "The template image must not be empty");
         WorkflowException.checkCondition(StringUtils.isEmpty(this.template4usage), "The template usage must not be empty");
-        WorkflowException.checkCondition(StringUtils.isEmpty(this.template4html), "The template html must not be empty");
+        WorkflowException.checkCondition(StringUtils.isEmpty(this.template4site), "The template html must not be empty");
         WorkflowException.checkCondition(StringUtils.isEmpty(this.template4init), "The template init must not be empty");
         this.activePlugins.put(SkillsChecker.PLUGIN_BROWSER_SKILL, SkillsChecker.PLUGIN_BROWSER_NAME);
         this.activePlugins.put(SkillsChecker.PLUGIN_REMOTE_SKILL, SkillsChecker.PLUGIN_REMOTE_NAME);
@@ -160,7 +160,7 @@ public class SkillsSchemaRag extends RagSkills implements SkillsChecker {
     }
 
     protected String buildUsage(RagConfig ragConfig, RagData ragData, Skills skills, String query) throws Exception {
-        String usage = this.template4usage.replace("#miniapp", SkillsSelector.contain(ragData.getQuery(), this.skillMiniApp) ? this.template4miniapp.replace("#miniapp", this.skillMiniApp).replace("#html", FeatureFlag.isHtml(ragData.getQuery()) ? this.template4html : "") : "");
+        String usage = this.template4usage.replace("#miniapp", SkillsSelector.contain(ragData.getQuery(), this.skillMiniApp) ? this.template4miniapp.replace("#miniapp", this.skillMiniApp).replace("#site", FeatureFlag.isSite(ragData.getQuery()) ? this.template4site : "") : "");
         usage = usage.replace("#feishu", FeatureFlag.isActivePlugin(ragData.getQuery(), SkillsChecker.PLUGIN_FEISHU_NAME) ? this.template4feishu.replace("#deepright", this.skillDeepRight).replace("#feishu", this.skillFeishu) : "");
         usage = usage.replace("#browser", this.allowedSkill(ragConfig, ragData, SkillsChecker.PLUGIN_BROWSER_SKILL) ? this.template4browser.replace("#browser", SkillsChecker.PLUGIN_BROWSER_SKILL) : "");
         usage = usage.replace("#remote", this.allowedSkill(ragConfig, ragData, SkillsChecker.PLUGIN_REMOTE_SKILL) ? this.template4remote.replace("#remote", SkillsChecker.PLUGIN_REMOTE_SKILL) : "");
@@ -213,8 +213,8 @@ public class SkillsSchemaRag extends RagSkills implements SkillsChecker {
         @Value("${skills.schema.template.email:classpath:config/skills/email.md}")
         protected String template4email;
 
-        @Value("${skills.schema.template.html:classpath:config/skills/html.md}")
-        protected String template4html;
+        @Value("${skills.schema.template.html:classpath:config/skills/site.md}")
+        protected String template4site;
 
         @Value("${skills.schema.template.init:classpath:config/skills/main.md}")
         protected String template4init;
