@@ -1,13 +1,12 @@
 package ai.deepright.config;
 
-import static org.springframework.util.ObjectUtils.isEmpty;
-
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.env.EnvironmentPostProcessor;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.MutablePropertySources;
 import org.springframework.core.env.PropertiesPropertySource;
+import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.support.PropertiesLoaderUtils;
@@ -34,8 +33,13 @@ public class PropertyProcessor implements EnvironmentPostProcessor {
         for (String fileName : PropertyProcessor.CONFIG_FILES) {
             Properties props = loadProperties(fileName, configPath);
             if (!props.isEmpty()) {
-                // addFirst: 外部加载的优先级高于jar内默认值
-                propertySources.addFirst(new PropertiesPropertySource(fileName, props));
+                // Keep JVM properties and OS environment variables above these files, while letting external files override packaged defaults.
+                PropertiesPropertySource propertySource = new PropertiesPropertySource(fileName, props);
+                if (propertySources.contains(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME)) {
+                    propertySources.addAfter(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME, propertySource);
+                } else {
+                    propertySources.addFirst(propertySource);
+                }
                 log.info("Loaded [{}] into environment", fileName);
             }
         }
