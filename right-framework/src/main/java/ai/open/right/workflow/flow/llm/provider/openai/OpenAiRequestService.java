@@ -44,6 +44,8 @@ public class OpenAiRequestService extends ProviderRequestService<OpenAiRequest> 
 
     public static final String NAME = "OpenAiRequestService";
 
+    public static final String LUNA = "gpt-6-luna";
+
     protected String reasoningEffort;
 
     protected Boolean parallelTool;
@@ -144,8 +146,20 @@ public class OpenAiRequestService extends ProviderRequestService<OpenAiRequest> 
             // 回退检查type=enabled
             reasoning = StringUtils.equalsIgnoreCase(MapUtils.getString(MapUtils.getMap(llmQuery.getMetadata(), ProviderRequestService.KEY_INTERNAL + ProviderRequestService.KEY_THINKING), "type"), "enabled") || StringUtils.equalsIgnoreCase(MapUtils.getString(MapUtils.getMap(llmConfig.getAdditional(), ProviderRequestService.KEY_THINKING), "type"), "enabled") ? this.reasoningEffort : null;
         }
-        if (!StringUtils.isEmpty(reasoning)) {
-            request.setExtra(OpenAiRequestService.KEY_REASONING, ImmutableMap.of("effort", reasoning));
+        // GPT‑6 Luna：Chat Completions可以调用函数工具，但reasoning_effort必须设为none
+        // GPT‑6 Astra、GPT‑6.1 Sol：Chat Completions不支持函数调用，使用Responses API
+        // 其他 GPT‑6 型号：限制和可用的reasoning等级需看各自模型页，不能直接套用Luna的规则
+        if (StringUtils.containsIgnoreCase(request.getModel(), OpenAiRequestService.LUNA) && !CollectionUtils.isEmpty(request.getFunCalls())) {
+            request.setReasoningEffort("none");
+        } else {
+            if (!StringUtils.isEmpty(reasoning)) {
+                if (!StringUtils.containsIgnoreCase(request.getModel(), OpenAiRequestService.LUNA)) {
+                    request.setExtra(OpenAiRequestService.KEY_REASONING, ImmutableMap.of("effort", reasoning));
+                } else {
+                    // GPT‑6 Luna
+                    request.setReasoningEffort(reasoning);
+                }
+            }
         }
     }
 
@@ -153,6 +167,10 @@ public class OpenAiRequestService extends ProviderRequestService<OpenAiRequest> 
         // ParallelTool在无工具时禁止开启
         if (this.parallelTool != null && this.parallelTool && !CollectionUtils.isEmpty(request.getFunCalls())) {
             request.setExtra(OpenAiRequestService.KEY_PARALLEL_TOOL, true);
+        }
+        // Only the default (1) value is supported on LUNA
+        if (StringUtils.containsIgnoreCase(request.getModel(), OpenAiRequestService.LUNA)) {
+            request.setTemperature(1d);
         }
     }
 

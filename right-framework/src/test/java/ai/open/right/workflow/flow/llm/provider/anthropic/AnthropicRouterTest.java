@@ -95,6 +95,7 @@ public class AnthropicRouterTest {
         message.setQuery("current");
         History history = new History();
         history.setFunction(History.FUN_CHAT);
+        history.setAnswer();
         history.setRole(History.ROLE_ASSISTANT);
         history.setContent("previous answer");
         history.setCreated(1L);
@@ -177,9 +178,11 @@ public class AnthropicRouterTest {
         AnthropicRequest request = mockAnthropicRequest();
         Message message = EasyMock.createMock(Message.class);
         EasyMock.expect(message.getCreated()).andReturn(Long.MAX_VALUE).anyTimes();
-        History history = EasyMock.createMock(History.class);
-        EasyMock.expect(history.getCreated()).andReturn(1L).anyTimes();
-        EasyMock.expect(history.isFunction(0)).andReturn(true).anyTimes();
+        History history = new History();
+        history.setCreated(1L);
+        history.setQuery();
+        history.setUser();
+        history.setContent("history content");
         EasyMock.expect(request.getThinking()).andReturn(null).anyTimes();
         EasyMock.expect(request.getMaxTokens()).andReturn(null).anyTimes();
         EasyMock.expect(request.getResponseFormat()).andReturn(null).anyTimes();
@@ -192,9 +195,6 @@ public class AnthropicRouterTest {
         // 模拟历史记录
         EasyMock.expect(message.hasHistory()).andReturn(true).anyTimes();
         EasyMock.expect(message.getHistories()).andReturn(Arrays.asList(history)).anyTimes();
-        EasyMock.expect(history.isRole(History.ROLE_USER)).andReturn(true).anyTimes();
-        EasyMock.expect(history.getContent()).andReturn("history content").anyTimes();
-        EasyMock.expect(history.getRole()).andReturn(History.ROLE_USER).anyTimes();
 
         EasyMock.expect(request.hasMimeContext()).andReturn(false).anyTimes();
         EasyMock.expect(message.getQuery()).andReturn("hello").anyTimes();
@@ -202,7 +202,7 @@ public class AnthropicRouterTest {
         EasyMock.expect(request.hasFunCallData()).andReturn(false).anyTimes();
         EasyMock.expect(request.hasFunCall()).andReturn(false).anyTimes();
 
-        EasyMock.replay(request, message, history);
+        EasyMock.replay(request, message);
 
         AnthropicRouter.AnthropicMessage anthropicMessage = new AnthropicRouter.AnthropicMessage(request);
         // 验证消息列表包含历史记录和当前 Query
@@ -212,7 +212,7 @@ public class AnthropicRouterTest {
         // 验证默认 MaxToken
         Assertions.assertEquals(Integer.valueOf(AnthropicRouter.MAX_TOKEN), anthropicMessage.getMaxTokens());
 
-        EasyMock.verify(request, message, history);
+        EasyMock.verify(request, message);
     }
 
     @Test
@@ -225,6 +225,7 @@ public class AnthropicRouterTest {
         History history = new History();
         history.setFunction(History.FUN_CHAT);
         history.setCreated(50L);
+        history.setQuery();
         history.setContent("HISTORY_CONTENT");
         history.setRole(History.ROLE_USER);
 
@@ -461,6 +462,7 @@ public class AnthropicRouterTest {
         History historyQuery = new History();
         historyQuery.setFunction(History.FUN_FUNCALL);
         historyQuery.setType(History.TYPE_QUERY);
+        historyQuery.setUser();
         historyQuery.setContent(requestJson);
 
         AnthropicRequest request = mockAnthropicRequest();
@@ -484,15 +486,16 @@ public class AnthropicRouterTest {
         EasyMock.replay(request, message);
 
         AnthropicRouter.AnthropicMessage anthropicMessage = new AnthropicRouter.AnthropicMessage(request);
-        Assertions.assertEquals(2, anthropicMessage.getMessages().size());
-        AnthropicRouter.AnthropicContent first = anthropicMessage.getMessages().get(0);
+        Assertions.assertEquals(3, anthropicMessage.getMessages().size());
+        Assertions.assertEquals("", anthropicMessage.getMessages().get(0).getContent());
+        AnthropicRouter.AnthropicContent first = anthropicMessage.getMessages().get(1);
         Assertions.assertEquals("assistant", first.getRole());
         Object[] content = (Object[]) first.getContent();
         Map<String, Object> toolUse = (Map<String, Object>) content[0];
         Assertions.assertEquals("tool_use", toolUse.get("type"));
         Assertions.assertEquals("tool_a", toolUse.get("name"));
         Assertions.assertEquals("id1", toolUse.get("id"));
-        Assertions.assertEquals("q", anthropicMessage.getMessages().get(1).getContent());
+        Assertions.assertEquals("q", anthropicMessage.getMessages().get(2).getContent());
         EasyMock.verify(request, message);
     }
 
@@ -504,6 +507,7 @@ public class AnthropicRouterTest {
         History historyAnswer = new History();
         historyAnswer.setFunction(History.FUN_FUNCALL);
         historyAnswer.setType(History.TYPE_ANSWER);
+        historyAnswer.setAssistant();
         historyAnswer.setContent(responseJson);
 
         AnthropicRequest request = mockAnthropicRequest();
@@ -547,10 +551,12 @@ public class AnthropicRouterTest {
         History hQuery = new History();
         hQuery.setFunction(History.FUN_FUNCALL);
         hQuery.setType(History.TYPE_QUERY);
+        hQuery.setUser();
         hQuery.setContent(JsonUtils.write(funCallRequest));
         History hAnswer = new History();
         hAnswer.setFunction(History.FUN_FUNCALL);
         hAnswer.setType(History.TYPE_ANSWER);
+        hAnswer.setAssistant();
         hAnswer.setContent(JsonUtils.write(funCallResponse));
 
         AnthropicRequest request = mockAnthropicRequest();
@@ -574,10 +580,11 @@ public class AnthropicRouterTest {
         EasyMock.replay(request, message);
 
         AnthropicRouter.AnthropicMessage anthropicMessage = new AnthropicRouter.AnthropicMessage(request);
-        Assertions.assertEquals(3, anthropicMessage.getMessages().size());
-        Assertions.assertEquals("assistant", anthropicMessage.getMessages().get(0).getRole());
-        Assertions.assertEquals("user", anthropicMessage.getMessages().get(1).getRole());
-        Assertions.assertEquals("q", anthropicMessage.getMessages().get(2).getContent());
+        Assertions.assertEquals(4, anthropicMessage.getMessages().size());
+        Assertions.assertEquals("", anthropicMessage.getMessages().get(0).getContent());
+        Assertions.assertEquals("assistant", anthropicMessage.getMessages().get(1).getRole());
+        Assertions.assertEquals("user", anthropicMessage.getMessages().get(2).getRole());
+        Assertions.assertEquals("q", anthropicMessage.getMessages().get(3).getContent());
         EasyMock.verify(request, message);
     }
 
@@ -585,7 +592,7 @@ public class AnthropicRouterTest {
     public void buildHistories_mixedChatAndFunCall_chatThenToolUseToolResultAndQuery() throws Exception {
         History chat = new History();
         chat.setFunction(History.FUN_CHAT);
-        chat.setType(History.TYPE_QUERY);
+        chat.setType(History.TYPE_ANSWER);
         chat.setRole(History.ROLE_ASSISTANT);
         chat.setContent("assistant said");
         ProviderFunCallRequest funCallRequest = ProviderFunCallRequest.builder()
@@ -595,10 +602,12 @@ public class AnthropicRouterTest {
         History hQuery = new History();
         hQuery.setFunction(History.FUN_FUNCALL);
         hQuery.setType(History.TYPE_QUERY);
+        hQuery.setUser();
         hQuery.setContent(JsonUtils.write(funCallRequest));
         History hAnswer = new History();
         hAnswer.setFunction(History.FUN_FUNCALL);
         hAnswer.setType(History.TYPE_ANSWER);
+        hAnswer.setAssistant();
         hAnswer.setContent(JsonUtils.write(funCallResponse));
 
         AnthropicRequest request = mockAnthropicRequest();
@@ -622,12 +631,13 @@ public class AnthropicRouterTest {
         EasyMock.replay(request, message);
 
         AnthropicRouter.AnthropicMessage anthropicMessage = new AnthropicRouter.AnthropicMessage(request);
-        Assertions.assertEquals(4, anthropicMessage.getMessages().size());
-        Assertions.assertEquals("assistant", anthropicMessage.getMessages().get(0).getRole());
-        Assertions.assertEquals("assistant said", anthropicMessage.getMessages().get(0).getContent());
+        Assertions.assertEquals(5, anthropicMessage.getMessages().size());
+        Assertions.assertEquals("", anthropicMessage.getMessages().get(0).getContent());
         Assertions.assertEquals("assistant", anthropicMessage.getMessages().get(1).getRole());
-        Assertions.assertEquals("user", anthropicMessage.getMessages().get(2).getRole());
-        Assertions.assertEquals("q", anthropicMessage.getMessages().get(3).getContent());
+        Assertions.assertEquals("assistant said", anthropicMessage.getMessages().get(1).getContent());
+        Assertions.assertEquals("assistant", anthropicMessage.getMessages().get(2).getRole());
+        Assertions.assertEquals("user", anthropicMessage.getMessages().get(3).getRole());
+        Assertions.assertEquals("q", anthropicMessage.getMessages().get(4).getContent());
         EasyMock.verify(request, message);
     }
 
@@ -638,6 +648,7 @@ public class AnthropicRouterTest {
         History h = new History();
         h.setFunction(History.FUN_FUNCALL);
         h.setType(History.TYPE_QUERY);
+        h.setUser();
         h.setContent(JsonUtils.write(funCallRequest));
 
         AnthropicRequest request = mockAnthropicRequest();
@@ -661,8 +672,9 @@ public class AnthropicRouterTest {
         EasyMock.replay(request, message);
 
         AnthropicRouter.AnthropicMessage anthropicMessage = new AnthropicRouter.AnthropicMessage(request);
-        Assertions.assertEquals(2, anthropicMessage.getMessages().size());
-        Assertions.assertEquals("tool_use", ((Map) ((Object[]) anthropicMessage.getMessages().get(0).getContent())[0]).get("type"));
+        Assertions.assertEquals(3, anthropicMessage.getMessages().size());
+        Assertions.assertEquals("", anthropicMessage.getMessages().get(0).getContent());
+        Assertions.assertEquals("tool_use", ((Map) ((Object[]) anthropicMessage.getMessages().get(1).getContent())[0]).get("type"));
         EasyMock.verify(request, message);
     }
 
@@ -673,6 +685,7 @@ public class AnthropicRouterTest {
         History h = new History();
         h.setFunction(History.FUN_FUNCALL);
         h.setType(History.TYPE_ANSWER);
+        h.setAssistant();
         h.setContent(JsonUtils.write(funCallResponse));
 
         AnthropicRequest request = mockAnthropicRequest();
@@ -1057,7 +1070,7 @@ public class AnthropicRouterTest {
      * 覆盖 AnthropicMessage：按 created 排序后，早于/等于当前 query 的历史在前，晚于当前 query 的历史在后
      */
     @Test
-    public void buildHistories_timestamp_splitsAroundUserQuery() throws Exception {
+    public void buildHistories_timestamp_mergesConsecutiveSameTypeHistories() throws Exception {
         LLMQuery llmQuery = ObjectBuilder.buildLLMQuery();
         NettyRequest nr = (NettyRequest) ((LLMQueryDelegate) llmQuery).getWorkTask();
         nr.setCreated(1000L);
@@ -1065,18 +1078,21 @@ public class AnthropicRouterTest {
 
         History before1 = new History();
         before1.setFunction(History.FUN_CHAT);
+        before1.setQuery();
         before1.setCreated(100L);
         before1.setContent("MSG_BEFORE_1");
         before1.setRole(History.ROLE_USER);
 
         History before2 = new History();
         before2.setFunction(History.FUN_CHAT);
+        before2.setQuery();
         before2.setCreated(1000L);
         before2.setContent("MSG_BEFORE_2");
         before2.setRole(History.ROLE_USER);
 
         History after1 = new History();
         after1.setFunction(History.FUN_CHAT);
+        after1.setQuery();
         after1.setCreated(1001L);
         after1.setContent("MSG_AFTER");
         after1.setRole(History.ROLE_USER);
@@ -1088,11 +1104,10 @@ public class AnthropicRouterTest {
         request.setMessage(message);
 
         AnthropicRouter.AnthropicMessage anthropicMessage = new AnthropicRouter.AnthropicMessage(request);
-        Assertions.assertEquals(4, anthropicMessage.getMessages().size());
-        Assertions.assertEquals("MSG_BEFORE_1", anthropicMessage.getMessages().get(0).getContent());
-        Assertions.assertEquals("MSG_BEFORE_2", anthropicMessage.getMessages().get(1).getContent());
-        Assertions.assertEquals("CURRENT_QUERY", anthropicMessage.getMessages().get(2).getContent());
-        Assertions.assertEquals("MSG_AFTER", anthropicMessage.getMessages().get(3).getContent());
+        Assertions.assertEquals(2, anthropicMessage.getMessages().size());
+        Assertions.assertEquals("MSG_BEFORE_1" + System.lineSeparator() + "MSG_BEFORE_2" + System.lineSeparator() + "MSG_AFTER",
+                anthropicMessage.getMessages().get(0).getContent());
+        Assertions.assertEquals("CURRENT_QUERY", anthropicMessage.getMessages().get(1).getContent());
     }
 
     /**
@@ -1107,6 +1122,7 @@ public class AnthropicRouterTest {
 
         History after = new History();
         after.setFunction(History.FUN_CHAT);
+        after.setQuery();
         after.setCreated(200L);
         after.setContent("HIST_LATER");
         after.setRole(History.ROLE_USER);
@@ -1135,6 +1151,7 @@ public class AnthropicRouterTest {
 
         History h = new History();
         h.setFunction(History.FUN_CHAT);
+        h.setQuery();
         h.setCreated(400L);
         h.setContent("HIST_OLD");
         h.setRole(History.ROLE_USER);
@@ -1181,7 +1198,9 @@ public class AnthropicRouterTest {
         try {
             History h = new History();
             h.setFunction(History.FUN_FUNCALL);
-            h.setType(History.TYPE_QUERY); // 或 TYPE_ANSWER
+            h.setType(History.TYPE_QUERY);
+        h.setUser(); // 或 TYPE_ANSWER
+            h.setUser();
             h.setContent("{invalid_json");
 
             AnthropicRequest request = new AnthropicRequest();

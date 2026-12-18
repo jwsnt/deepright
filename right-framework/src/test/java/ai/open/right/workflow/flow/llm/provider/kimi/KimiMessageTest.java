@@ -40,13 +40,15 @@ public class KimiMessageTest {
         Assert.assertEquals(cms.getTemperature(), Double.valueOf(0.3D));
         Assert.assertEquals(cms.getStream(), false);
         Assert.assertEquals(cms.getModel(), "moonshot-v1-8k");
-        Assert.assertEquals(cms.getMessages().size(), 3);
-        // History -> Mime -> Query -> System
-        Assert.assertEquals(cms.getMessages().get(0).getContent(), "Content");
-        Assert.assertEquals(cms.getMessages().get(0).getRole(), "assistant");
-        Assert.assertEquals(cms.getMessages().get(1).getContent(), "Prompt");
-        Assert.assertEquals(cms.getMessages().get(1).getRole(), "system");
-        Assert.assertEquals(cms.getMessages().get(2).getContent(), "MY QUERY");
-        Assert.assertEquals(cms.getMessages().get(2).getRole(), "user");
+        Assert.assertEquals(4, cms.getMessages().size());
+        // An empty user turn precedes recalled assistant history.
+        Assert.assertEquals("", cms.getMessages().get(0).getContent());
+        Assert.assertEquals("user", cms.getMessages().get(0).getRole());
+        Assert.assertEquals("Content", cms.getMessages().get(1).getContent());
+        Assert.assertEquals("assistant", cms.getMessages().get(1).getRole());
+        Assert.assertEquals("Prompt", cms.getMessages().get(2).getContent());
+        Assert.assertEquals("system", cms.getMessages().get(2).getRole());
+        Assert.assertEquals("MY QUERY", cms.getMessages().get(3).getContent());
+        Assert.assertEquals("user", cms.getMessages().get(3).getRole());
     }
 }

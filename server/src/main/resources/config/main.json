@@ -63,38 +63,7 @@
           "key": "rag_check",
           "sort": 0
         }
-      ],
-      "additional": {
-        "response_schema": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "name": {
-                "type": "string",
-                "description": "File name."
-              },
-              "path": {
-                "type": "string",
-                "description": "Absolute file system path."
-              },
-              "status": {
-                "type": "integer",
-                "enum": [
-                  0,
-                  1
-                ],
-                "description": "File status: 0 for newly added, 1 for modified."
-              }
-            },
-            "required": [
-              "name",
-              "path",
-              "status"
-            ]
-          }
-        }
-      }
+      ]
     }
   }
 }

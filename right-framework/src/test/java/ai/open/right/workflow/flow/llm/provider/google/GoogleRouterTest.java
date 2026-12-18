@@ -70,11 +70,13 @@ public class GoogleRouterTest {
         long currentCreated = req.getMessage().getCreated();
         History h1 = new History();
         h1.setUser();
+        h1.setQuery();
         h1.setContent("H1");
         h1.setCreated(currentCreated + 100000L);
         histories.add(h1);
         History h2 = new History();
         h2.setAssistant();
+        h2.setAnswer();
         h2.setContent("H2");
         h2.setCreated(currentCreated + 100000L);
         histories.add(h2);

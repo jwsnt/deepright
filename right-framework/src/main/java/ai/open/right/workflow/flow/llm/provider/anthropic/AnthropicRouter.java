@@ -161,7 +161,7 @@ public class AnthropicRouter extends ProviderRouter<AnthropicRequest> {
 
         protected void buildHistories(List<History> histories) throws Exception {
             if (!CollectionUtils.isEmpty(histories)) {
-                for (History each : histories) {
+                for (History each : History.mergeHistory(histories)) {
                     try {
                         if (each.isFunction(History.FUN_CHAT)) {
                             this.buildChat(each);

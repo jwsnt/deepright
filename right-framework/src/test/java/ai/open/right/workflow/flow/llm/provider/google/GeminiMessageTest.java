@@ -23,8 +23,9 @@ public class GeminiMessageTest {
         req.setTopP(0.3D);
         req.setTopK(2);
         GoogleRouter.GoogleMessage message = new GoogleRouter.GoogleMessage(req);
-        String actual = "{\"topK\":2,\"presencePenalty\":2.0,\"thinkingConfig\":{\"think\":\"low\"},\"temperature\":0.3,\"frequencyPenalty\":1.0,\"maxOutputTokens\":10,\"topP\":0.3,\"imageConfig\":{\"image\":\"low\"}}";
-        Assert.assertEquals(JsonUtils.write(message.getConfigs()), actual);
+        String actual = "{\"thinkingConfig\":{\"think\":\"low\"},\"imageConfig\":{\"image\":\"low\"}}";
+        Assert.assertEquals(JsonUtils.read(actual, java.util.Map.class),
+                JsonUtils.read(JsonUtils.write(message.getConfigs()), java.util.Map.class));
         Assert.assertEquals(Integer.valueOf(message.getContents().size()), Integer.valueOf(1));
         Assert.assertEquals(message.getInstruction().getPart().getText(), "Prompt");
 

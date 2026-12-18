@@ -2071,8 +2071,7 @@ body.rs-url-preview-expanded .rs-url-preview-expanded-backdrop{opacity:1;visibil
 .assistant-change-files:hover .assistant-change-files-popover,.assistant-change-files:focus-within .assistant-change-files-popover{display:block}
 .assistant-change-files-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:12px;text-align:left}
 .assistant-change-files-table th,.assistant-change-files-table td{padding:5px 3px;border-bottom:1px solid color-mix(in srgb,var(--border) 45%,transparent);overflow:hidden}
-.assistant-change-files-table th:first-child,.assistant-change-files-table td:first-child{width:110px}
-.assistant-change-files-table th:last-child,.assistant-change-files-table td:last-child{width:30px;white-space:nowrap}
+.assistant-change-files-table th:first-child,.assistant-change-files-table td:first-child{width:100%}
 .assistant-change-files a.message-path-link{display:inline-flex;align-items:center;box-sizing:border-box;max-width:100%;margin:0;padding:2px 7px;border:1px solid color-mix(in srgb,var(--accent) 24%,var(--border) 76%);border-radius:12px;background:linear-gradient(180deg,color-mix(in srgb,var(--bg-card) 86%,var(--accent) 14%),color-mix(in srgb,var(--bg-card) 94%,rgba(255,255,255,.22) 6%));color:var(--accent);font-weight:700;line-height:1.45;text-decoration:none;vertical-align:middle;overflow:hidden;box-shadow:0 6px 14px rgba(16,24,40,.1),inset 0 1px 0 rgba(255,255,255,.5);cursor:pointer}
 .assistant-change-files a.message-path-link:hover{border-color:color-mix(in srgb,var(--accent) 42%,var(--border) 58%);text-decoration:none}
 .assistant-change-files .message-path-link-label{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -42468,13 +42467,13 @@ function validateResponseFileChanges(value) {
   if (!Array.isArray(value)) return null;
   const result = [];
   for (const item of value) {
-    if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
-    const name = typeof item.name === 'string' ? item.name : '';
-    const path = typeof item.path === 'string' ? item.path : '';
-    const status = item.status;
+    // Current CHANGE payloads contain paths only; also accept old saved SSE records.
+    const path = typeof item === 'string' ? item : (item && typeof item === 'object' && !Array.isArray(item) && typeof item.path === 'string' ? item.path : '');
     const absolutePath = path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path) || /^\\\\/.test(path);
-    if (!name.trim() || !absolutePath || !Number.isInteger(status) || (status !== 0 && status !== 1)) return null;
-    result.push({ name, path, status });
+    if (!path.trim() || !absolutePath) return null;
+    const normalizedPath = path.replace(/\\/g, '/');
+    const name = normalizedPath.split('/').filter(Boolean).pop() || path;
+    result.push({ name, path });
   }
   return result;
 }
@@ -42539,8 +42538,8 @@ function assistantFileChangesHtml(message) {
     ? validateResponseFileChanges(message.fileChanges)
     : extractResponseFileChangesFromRaw(message && message.rawSse);
   if (!files || !files.length) return '';
-  const rows = files.map(file => '<tr><td><a href="#" class="assistant-change-files-link" data-change-file-path="' + esc(file.path) + '" title="' + esc(file.path) + '">' + esc(file.name) + '</a></td><td>' + (file.status === 0 ? '新增' : '更新') + '</td></tr>').join('');
-  return '<div class="assistant-change-files"><button type="button" class="assistant-change-files-trigger" aria-label="查看文件变更" title="文件变更"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg></button><div class="assistant-change-files-popover" role="tooltip"><table class="assistant-change-files-table"><thead><tr><th>文件名</th><th>状态</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
+  const rows = files.map(file => '<tr><td><a href="#" class="assistant-change-files-link" data-change-file-path="' + esc(file.path) + '" title="' + esc(file.path) + '">' + esc(file.name) + '</a></td></tr>').join('');
+  return '<div class="assistant-change-files"><button type="button" class="assistant-change-files-trigger" aria-label="查看文件变更" title="文件变更"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg></button><div class="assistant-change-files-popover" role="tooltip"><table class="assistant-change-files-table"><thead><tr><th>文件名</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
 }
 
 function bindAssistantFileChangesWidget(messageEl) {

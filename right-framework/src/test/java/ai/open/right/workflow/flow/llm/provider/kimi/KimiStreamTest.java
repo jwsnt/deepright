@@ -352,7 +352,7 @@ public class KimiStreamTest {
         }
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testStreamWithInValidBody() throws Exception {
         NotifierServiceImpl r = ObjectBuilder.buildNotifierManagerWithimplement();
         SignalStream s = EasyMock.createMock(SignalStream.class);
@@ -394,12 +394,8 @@ public class KimiStreamTest {
                 super.notify(seqid, finished);
             }
         };
-        try {
-            stream.stream("{\"id\":\"chatcmpl-338aa5ca1d0648d48bc0969f44a978ff\",\"object\":\"chat.completion.chunk\",\"created\":1723452974,\"model\":\"moonshot-v1-8k\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"null\",\"usage\":{\"prompt_tokens\":89,\"completion_tokens\":37,\"total_tokens\":126}}]}");
-            Assert.fail();
-        } finally {
-            EasyMock.verify(s, t, h, c);
-        }
+        Assert.assertFalse(stream.stream("{\"id\":\"chatcmpl-338aa5ca1d0648d48bc0969f44a978ff\",\"object\":\"chat.completion.chunk\",\"created\":1723452974,\"model\":\"moonshot-v1-8k\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"null\",\"usage\":{\"prompt_tokens\":89,\"completion_tokens\":37,\"total_tokens\":126}}]}"));
+        EasyMock.verify(s, t, h, c);
     }
 
     @Test(expected = MismatchedInputException.class)

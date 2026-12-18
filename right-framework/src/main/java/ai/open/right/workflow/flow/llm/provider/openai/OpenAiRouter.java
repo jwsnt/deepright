@@ -201,7 +201,7 @@ public class OpenAiRouter extends ProviderRouter<OpenAiRequest> {
 
         protected void buildExtraBody(OpenAiRequest openAiRequest) throws Exception {
             if (!MapUtils.isEmpty(openAiRequest.getExtraBody())) {
-                this.extraBody = openAiRequest.getExtraBody();
+                this.extraBody = new HashMap<String, Object>(openAiRequest.getExtraBody());
                 this.reasoning = Map.class.cast(this.extraBody.remove(ProviderRequestService.KEY_REASONING));
                 this.thinking = Map.class.cast(this.extraBody.remove(ProviderRequestService.KEY_THINKING));
             }
@@ -231,7 +231,7 @@ public class OpenAiRouter extends ProviderRouter<OpenAiRequest> {
         protected void buildHistories(List<History> histories) throws Exception {
             if (!CollectionUtils.isEmpty(histories)) {
                 ProviderFunCallRequest lastRequest = null;
-                for (History each : histories) {
+                for (History each : History.mergeHistory(histories)) {
                     try {
                         if (each.isFunction(History.FUN_CHAT)) {
                             this.messages.add(new OpenAiContent(each));

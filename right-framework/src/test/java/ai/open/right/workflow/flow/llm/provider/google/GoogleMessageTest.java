@@ -287,6 +287,7 @@ public class GoogleMessageTest {
         History h = new History();
         h.setFunction(History.FUN_FUNCALL);
         h.setType(History.TYPE_ANSWER);
+        h.setAssistant();
         h.setContent(JsonUtils.write(resp));
 
         GoogleRequest req = new GoogleRequest();
@@ -295,7 +296,7 @@ public class GoogleMessageTest {
         req.setPrompt("p");
 
         GoogleRouter.GoogleMessage message = new GoogleRouter.GoogleMessage(req);
-        Assert.assertEquals(2, message.getContents().size());
+        Assert.assertEquals(3, message.getContents().size());
         GoogleRouter.GoogleMessage.GoogleContent responseContent = message.getContents().stream()
                 .filter(each -> GoogleRouter.GoogleMessage.GoogleContent.ROLE_ASSISTANT.equals(each.getRole()))
                 .filter(each -> each.getParts().get(0).getFunctionResponse() != null)
@@ -311,6 +312,7 @@ public class GoogleMessageTest {
         History h = new History();
         h.setFunction(History.FUN_FUNCALL);
         h.setType(History.TYPE_QUERY);
+        h.setUser();
         h.setContent(JsonUtils.write(reqObj));
 
         GoogleRequest req = new GoogleRequest();
@@ -319,11 +321,13 @@ public class GoogleMessageTest {
         req.setPrompt("p");
 
         GoogleRouter.GoogleMessage message = new GoogleRouter.GoogleMessage(req);
-        Assert.assertEquals(2, message.getContents().size());
-        GoogleRouter.GoogleMessage.GoogleContent first = message.getContents().get(0);
-        Assert.assertEquals(GoogleRouter.GoogleMessage.GoogleContent.ROLE_ASSISTANT, first.getRole());
-        Assert.assertNotNull(first.getParts().get(0).getFunctionCall());
-        Assert.assertEquals("tool_b", first.getParts().get(0).getFunctionCall().get("name"));
+        Assert.assertEquals(3, message.getContents().size());
+        GoogleRouter.GoogleMessage.GoogleContent functionCall = message.getContents().stream()
+                .filter(each -> each.getParts().get(0).getFunctionCall() != null)
+                .findFirst().orElse(null);
+        Assert.assertNotNull(functionCall);
+        Assert.assertEquals(GoogleRouter.GoogleMessage.GoogleContent.ROLE_ASSISTANT, functionCall.getRole());
+        Assert.assertEquals("tool_b", functionCall.getParts().get(0).getFunctionCall().get("name"));
     }
 
     /** 覆盖 Fun Call 分支：一条 TYPE_ANSWER + 一条 TYPE_QUERY，顺序为 ANSWER 先、QUERY 后。 */
@@ -334,10 +338,12 @@ public class GoogleMessageTest {
         History hAnswer = new History();
         hAnswer.setFunction(History.FUN_FUNCALL);
         hAnswer.setType(History.TYPE_ANSWER);
+        hAnswer.setAssistant();
         hAnswer.setContent(JsonUtils.write(resp));
         History hQuery = new History();
         hQuery.setFunction(History.FUN_FUNCALL);
         hQuery.setType(History.TYPE_QUERY);
+        hQuery.setUser();
         hQuery.setContent(JsonUtils.write(reqObj));
 
         GoogleRequest req = new GoogleRequest();
@@ -346,7 +352,7 @@ public class GoogleMessageTest {
         req.setPrompt("p");
 
         GoogleRouter.GoogleMessage message = new GoogleRouter.GoogleMessage(req);
-        Assert.assertEquals(3, message.getContents().size());
+        Assert.assertEquals(4, message.getContents().size());
         GoogleRouter.GoogleMessage.GoogleContent responseContent = message.getContents().stream()
                 .filter(each -> GoogleRouter.GoogleMessage.GoogleContent.ROLE_ASSISTANT.equals(each.getRole()))
                 .filter(each -> each.getParts().get(0).getFunctionResponse() != null)
@@ -359,11 +365,12 @@ public class GoogleMessageTest {
         Assert.assertNotNull(requestContent);
     }
 
-    /** appendQuery：当首条 history 的 role 为 ROLE_USER 时，在 contents 前插入一条空 user 轮（满足 Gemini function call 必须紧跟 user/function response 的要求）。 */
+    /** 首条内容已经是 user 时，不额外插入空 user 轮。 */
     @Test
-    public void appendQuery_whenFirstHistoryIsUser_addsEmptyUserContent() throws Exception {
+    public void appendQuery_whenFirstHistoryIsUser_doesNotAddEmptyUserContent() throws Exception {
         History h = new History();
         h.setFunction(History.FUN_CHAT);
+        h.setQuery();
         h.setRole(History.ROLE_USER);
         h.setContent("user said something");
 
@@ -378,16 +385,17 @@ public class GoogleMessageTest {
         Assert.assertEquals(GoogleRouter.GoogleMessage.GoogleContent.ROLE_USER, first.getRole());
         Assert.assertNotNull(first.getParts());
         Assert.assertEquals(1, first.getParts().size());
-        Assert.assertEquals("", first.getParts().get(0).getText());
+        Assert.assertEquals("user said something", first.getParts().get(0).getText());
     }
 
-    /** appendQuery：当首条 history 的 role 非 USER（如 ROLE_ASSISTANT）时，不插入空 user 轮。 */
+    /** 首条 assistant history 前插入空 user 轮。 */
     @Test
-    public void appendQuery_whenFirstHistoryIsAssistant_doesNotAddEmptyUserContent() throws Exception {
+    public void appendQuery_whenFirstHistoryIsAssistant_addsEmptyUserContent() throws Exception {
         ProviderFunCallResponse resp = ProviderFunCallResponse.builder().id("id1").response("r").name("tool_a").build();
         History h = new History();
         h.setFunction(History.FUN_FUNCALL);
         h.setType(History.TYPE_ANSWER);
+        h.setAssistant();
         h.setRole(History.ROLE_ASSISTANT);
         h.setContent(JsonUtils.write(resp));
 
@@ -397,7 +405,8 @@ public class GoogleMessageTest {
         req.setPrompt("p");
 
         GoogleRouter.GoogleMessage message = new GoogleRouter.GoogleMessage(req);
-        Assert.assertEquals(2, message.getContents().size());
+        Assert.assertEquals(3, message.getContents().size());
+        Assert.assertEquals("", message.getContents().get(0).getParts().get(0).getText());
         GoogleRouter.GoogleMessage.GoogleContent responseContent = message.getContents().stream()
                 .filter(each -> GoogleRouter.GoogleMessage.GoogleContent.ROLE_ASSISTANT.equals(each.getRole()))
                 .filter(each -> each.getParts().get(0).getFunctionResponse() != null)
@@ -415,6 +424,7 @@ public class GoogleMessageTest {
         History history = new History();
         history.setFunction(History.FUN_CHAT);
         history.setCreated(1L);
+        history.setAnswer();
         history.setRole(History.ROLE_ASSISTANT);
         history.setContent("previous answer");
         history.setReason("thought-signature");
@@ -424,14 +434,24 @@ public class GoogleMessageTest {
         withReason.getMessage().addHistory(history);
         withReason.setPrintReason(true);
         GoogleRouter.GoogleMessage messageWithReason = new GoogleRouter.GoogleMessage(withReason);
-        Assert.assertEquals("thought-signature", messageWithReason.getContents().getFirst().getParts().getFirst().getThoughtSignature());
+        GoogleRouter.GoogleMessage.GoogleContent historyWithReason = messageWithReason.getContents().stream()
+                .filter(each -> each.getParts().getFirst().getText() != null)
+                .filter(each -> "previous answer".equals(each.getParts().getFirst().getText()))
+                .findFirst().orElse(null);
+        Assert.assertNotNull(historyWithReason);
+        Assert.assertEquals("thought-signature", historyWithReason.getParts().getFirst().getThoughtSignature());
 
         GoogleRequest withoutReason = new GoogleRequest();
         withoutReason.setMessage(Message.build(llmQuery));
         withoutReason.getMessage().addHistory(history);
         withoutReason.setPrintReason(false);
         GoogleRouter.GoogleMessage messageWithoutReason = new GoogleRouter.GoogleMessage(withoutReason);
-        Assert.assertNull(messageWithoutReason.getContents().getFirst().getParts().getFirst().getThoughtSignature());
+        GoogleRouter.GoogleMessage.GoogleContent historyWithoutReason = messageWithoutReason.getContents().stream()
+                .filter(each -> each.getParts().getFirst().getText() != null)
+                .filter(each -> "previous answer".equals(each.getParts().getFirst().getText()))
+                .findFirst().orElse(null);
+        Assert.assertNotNull(historyWithoutReason);
+        Assert.assertNull(historyWithoutReason.getParts().getFirst().getThoughtSignature());
     }
 
     // ---------- 按 created 升序排序：旧历史在前，当前 query 在中间或末尾，较新历史在后 ----------
@@ -452,18 +472,21 @@ public class GoogleMessageTest {
         before1.setCreated(100L);
         before1.setContent("G_OLD");
         before1.setRole(History.ROLE_ASSISTANT);
+        before1.setAnswer();
 
         History before2 = new History();
         before2.setFunction(History.FUN_CHAT);
         before2.setCreated(1000L);
         before2.setContent("G_EQ");
         before2.setRole(History.ROLE_ASSISTANT);
+        before2.setAnswer();
 
         History after1 = new History();
         after1.setFunction(History.FUN_CHAT);
         after1.setCreated(1001L);
         after1.setContent("G_NEW");
         after1.setRole(History.ROLE_USER);
+        after1.setQuery();
 
         GoogleRequest req = new GoogleRequest();
         req.setMessage(Message.build(llmQuery));
@@ -472,8 +495,8 @@ public class GoogleMessageTest {
 
         GoogleRouter.GoogleMessage message = new GoogleRouter.GoogleMessage(req);
         Assert.assertEquals(4, message.getContents().size());
-        Assert.assertEquals("G_OLD", message.getContents().get(0).getParts().get(0).getText());
-        Assert.assertEquals("G_EQ", message.getContents().get(1).getParts().get(0).getText());
+        Assert.assertEquals("", message.getContents().get(0).getParts().get(0).getText());
+        Assert.assertEquals("G_OLD" + System.lineSeparator() + "G_EQ", message.getContents().get(1).getParts().get(0).getText());
         Assert.assertEquals("G_CURRENT", message.getContents().get(2).getParts().get(0).getText());
         Assert.assertEquals("G_NEW", message.getContents().get(3).getParts().get(0).getText());
     }
@@ -489,6 +512,7 @@ public class GoogleMessageTest {
         History after = new History();
         after.setFunction(History.FUN_CHAT);
         after.setCreated(200L);
+        after.setAnswer();
         after.setContent("G_LATE");
         after.setRole(History.ROLE_ASSISTANT);
 
@@ -503,7 +527,7 @@ public class GoogleMessageTest {
         Assert.assertEquals("G_LATE", message.getContents().get(1).getParts().get(0).getText());
     }
 
-    /** 全部早于等于当前 query：兼容空 user 在前，再历史，最后当前 query */
+    /** 全部早于等于当前 query 且首条已是 user：不需要额外空 user。 */
     @Test
     public void buildHistories_allOnOrBeforeTimeline_queryLast() throws Exception {
         LLMQuery llmQuery = ObjectBuilder.buildLLMQuery();
@@ -514,6 +538,7 @@ public class GoogleMessageTest {
         History h = new History();
         h.setFunction(History.FUN_CHAT);
         h.setCreated(400L);
+        h.setQuery();
         h.setContent("G_EARLY");
         h.setRole(History.ROLE_USER);
 
@@ -523,10 +548,9 @@ public class GoogleMessageTest {
         req.setPrompt(null);
 
         GoogleRouter.GoogleMessage message = new GoogleRouter.GoogleMessage(req);
-        Assert.assertEquals(3, message.getContents().size());
-        Assert.assertEquals("", message.getContents().get(0).getParts().get(0).getText());
-        Assert.assertEquals("G_EARLY", message.getContents().get(1).getParts().get(0).getText());
-        Assert.assertEquals("G_END", message.getContents().get(2).getParts().get(0).getText());
+        Assert.assertEquals(2, message.getContents().size());
+        Assert.assertEquals("G_EARLY", message.getContents().get(0).getParts().get(0).getText());
+        Assert.assertEquals("G_END", message.getContents().get(1).getParts().get(0).getText());
     }
 
     /** 无历史：仅 buildUserQuery */
@@ -557,6 +581,7 @@ public class GoogleMessageTest {
             History h = new History();
             h.setFunction(History.FUN_FUNCALL);
             h.setType(History.TYPE_ANSWER);
+        h.setAssistant();
             h.setContent("{invalid_json");
 
             GoogleRequest req = new GoogleRequest();

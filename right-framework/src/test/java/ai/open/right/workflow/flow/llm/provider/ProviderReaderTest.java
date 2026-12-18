@@ -59,6 +59,7 @@ public class ProviderReaderTest {
      */
     static void receiveHttp(ProviderReader<?> reader, int statusCode) throws Exception {
         HttpResponse response = EasyMock.createMock(HttpResponse.class);
+        EasyMock.expect(response.getAllHeaders()).andReturn(new Header[0]).anyTimes();
         StatusLine status = EasyMock.createMock(StatusLine.class);
         EasyMock.expect(status.getStatusCode()).andReturn(statusCode).anyTimes();
         EasyMock.expect(response.getStatusLine()).andReturn(status).anyTimes();
@@ -73,6 +74,7 @@ public class ProviderReaderTest {
         req.setStream(true);
         Message message = Message.build(ObjectBuilder.buildLLMQuery());
         HttpResponse response = EasyMock.createMock(HttpResponse.class);
+        EasyMock.expect(response.getAllHeaders()).andReturn(new Header[0]).anyTimes();
         StatusLine status = EasyMock.createMock(StatusLine.class);
         EasyMock.expect(status.getStatusCode()).andReturn(200).anyTimes();
         EasyMock.expect(response.getStatusLine()).andReturn(status).anyTimes();
@@ -120,6 +122,7 @@ public class ProviderReaderTest {
         req.setStream(true);
         Message message = Message.build(ObjectBuilder.buildLLMQuery());
         HttpResponse response = EasyMock.createMock(HttpResponse.class);
+        EasyMock.expect(response.getAllHeaders()).andReturn(new Header[0]).anyTimes();
         StatusLine status = EasyMock.createMock(StatusLine.class);
         EasyMock.expect(status.getStatusCode()).andReturn(200).anyTimes();
         EasyMock.expect(response.getStatusLine()).andReturn(status).anyTimes();
@@ -177,6 +180,7 @@ public class ProviderReaderTest {
         req.setStream(true);
         Message message = Message.build(ObjectBuilder.buildLLMQuery());
         HttpResponse response = EasyMock.createMock(HttpResponse.class);
+        EasyMock.expect(response.getAllHeaders()).andReturn(new Header[0]).anyTimes();
         StatusLine status = EasyMock.createMock(StatusLine.class);
         EasyMock.expect(status.getStatusCode()).andReturn(400).anyTimes();
         EasyMock.expect(response.getStatusLine()).andReturn(status).anyTimes();
@@ -228,6 +232,7 @@ public class ProviderReaderTest {
         req.setStream(true);
         Message message = Message.build(ObjectBuilder.buildLLMQuery());
         HttpResponse response = EasyMock.createMock(HttpResponse.class);
+        EasyMock.expect(response.getAllHeaders()).andReturn(new Header[0]).anyTimes();
         StatusLine status = EasyMock.createMock(StatusLine.class);
         EasyMock.expect(status.getStatusCode()).andReturn(400).anyTimes();
         EasyMock.expect(response.getStatusLine()).andReturn(status).anyTimes();
@@ -1221,6 +1226,7 @@ public class ProviderReaderTest {
         req.setMessage(message);
 
         HttpResponse response = EasyMock.createMock(HttpResponse.class);
+        EasyMock.expect(response.getAllHeaders()).andReturn(new Header[0]).anyTimes();
         StatusLine status = EasyMock.createMock(StatusLine.class);
         EasyMock.expect(status.getStatusCode()).andReturn(200).anyTimes();
         EasyMock.expect(response.getStatusLine()).andReturn(status).anyTimes();
@@ -1248,6 +1254,7 @@ public class ProviderReaderTest {
         req.setMessage(message);
 
         HttpResponse response = EasyMock.createMock(HttpResponse.class);
+        EasyMock.expect(response.getAllHeaders()).andReturn(new Header[0]).anyTimes();
         StatusLine status = EasyMock.createMock(StatusLine.class);
         EasyMock.expect(status.getStatusCode()).andReturn(299).anyTimes();
         EasyMock.expect(response.getStatusLine()).andReturn(status).anyTimes();
@@ -1268,6 +1275,7 @@ public class ProviderReaderTest {
         req.getProviderData().setRequest("mock-request-body");
 
         HttpResponse response = EasyMock.createMock(HttpResponse.class);
+        EasyMock.expect(response.getAllHeaders()).andReturn(new Header[0]).anyTimes();
         StatusLine status = EasyMock.createMock(StatusLine.class);
         int statusCode = 400;
         EasyMock.expect(status.getStatusCode()).andReturn(statusCode).anyTimes();
@@ -1289,6 +1297,7 @@ public class ProviderReaderTest {
         req.getProviderData().setRequest("request-body");
 
         HttpResponse response = EasyMock.createMock(HttpResponse.class);
+        EasyMock.expect(response.getAllHeaders()).andReturn(new Header[0]).anyTimes();
         StatusLine status = EasyMock.createMock(StatusLine.class);
         int statusCode = 500;
         EasyMock.expect(status.getStatusCode()).andReturn(statusCode).anyTimes();

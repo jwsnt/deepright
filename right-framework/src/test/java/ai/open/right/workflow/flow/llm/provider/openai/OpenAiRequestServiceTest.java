@@ -136,6 +136,68 @@ public class OpenAiRequestServiceTest {
     }
 
     @Test
+    public void testLunaReasoningUsesNoneWhenFunctionCallsArePresent() throws Exception {
+        OpenAiRequestService service = new OpenAiRequestService();
+        OpenAiRequest request = new OpenAiRequest();
+        request.setModel("azure/gpt-6-luna");
+        request.setFunCalls(List.of(new LLMFunCall()));
+        LLMConfig config = new LLMConfig();
+        config.getAdditional().put(ProviderRequestService.KEY_REASONING_EFFORT, "medium");
+
+        service.reasoning(request, config, ObjectBuilder.buildLLMQuery());
+
+        Assert.assertEquals("none", request.getReasoningEffort());
+        Assert.assertNull(request.getExtraBody());
+    }
+
+    @Test
+    public void testLunaReasoningUsesConfiguredEffortWithoutFunctionCalls() throws Exception {
+        OpenAiRequestService service = new OpenAiRequestService();
+        OpenAiRequest request = new OpenAiRequest();
+        request.setModel("gpt-6-luna");
+        LLMConfig config = new LLMConfig();
+        config.getAdditional().put(ProviderRequestService.KEY_REASONING_EFFORT, "high");
+
+        service.reasoning(request, config, ObjectBuilder.buildLLMQuery());
+
+        Assert.assertEquals("high", request.getReasoningEffort());
+        Assert.assertNull(request.getExtraBody());
+    }
+
+    @Test
+    public void testLunaReasoningRemainsUnsetWithoutEffortOrFunctionCalls() throws Exception {
+        OpenAiRequest request = new OpenAiRequest();
+        request.setModel("gpt-6-luna");
+
+        new OpenAiRequestService().reasoning(request, new LLMConfig(), ObjectBuilder.buildLLMQuery());
+
+        Assert.assertNull(request.getReasoningEffort());
+        Assert.assertNull(request.getExtraBody());
+    }
+
+    @Test
+    public void testExtraForcesDefaultTemperatureForLuna() throws Exception {
+        OpenAiRequest request = new OpenAiRequest();
+        request.setModel("gpt-6-luna");
+        request.setTemperature(0.2d);
+
+        new OpenAiRequestService().extra(request, new LLMConfig(), ObjectBuilder.buildLLMQuery());
+
+        Assert.assertEquals(Double.valueOf(1d), request.getTemperature());
+    }
+
+    @Test
+    public void testExtraPreservesTemperatureForNonLunaModel() throws Exception {
+        OpenAiRequest request = new OpenAiRequest();
+        request.setModel("gpt-6.3-astra");
+        request.setTemperature(0.2d);
+
+        new OpenAiRequestService().extra(request, new LLMConfig(), ObjectBuilder.buildLLMQuery());
+
+        Assert.assertEquals(Double.valueOf(0.2d), request.getTemperature());
+    }
+
+    @Test
     public void testExtraEnablesParallelToolForFunctionCalls() throws Exception {
         OpenAiRequestService service = new OpenAiRequestService();
         service.setParallelTool(true);

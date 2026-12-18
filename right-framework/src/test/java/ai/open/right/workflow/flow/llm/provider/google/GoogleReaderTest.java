@@ -1,11 +1,9 @@
 package ai.open.right.workflow.flow.llm.provider.google;
 
 import ai.open.right.ObjectBuilder;
-import ai.open.right.WorkflowException;
 import ai.open.right.protocol.ProtocolCode;
 import ai.open.right.workflow.flow.llm.LLMCallback;
 import ai.open.right.workflow.flow.llm.MessageDelegate;
-import ai.open.right.workflow.flow.llm.provider.ProviderData;
 import ai.open.right.workflow.flow.llm.provider.ProviderUtils;
 import com.fasterxml.jackson.core.JsonParseException;
 import org.apache.commons.io.IOUtils;
@@ -24,19 +22,19 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import ai.open.right.workflow.flow.llm.provider.ProviderReaderConfig;
 public class GoogleReaderTest {
 
+    private GoogleRequest request() throws Exception {
+        GoogleRequest request = new GoogleRequest();
+        request.setMessage(new MessageDelegate(ObjectBuilder.buildLLMQuery()));
+        request.setStream(true);
+        return request;
+    }
+
     @Test
     public void testContent() throws Exception {
         BufferedReader stream = new BufferedReader(new InputStreamReader(ResourceUtils.getURL("classpath:VertexResponse_stream.json").openStream(), "UTF-8"));
         StringBuilder buffer = new StringBuilder();
         String content = IOUtils.toString(stream);
-        GoogleRequest request = EasyMock.createMock(GoogleRequest.class);
-        request.appendResponse(EasyMock.anyString());
-        EasyMock.expectLastCall().anyTimes();
-        EasyMock.expect(request.getProviderData()).andReturn(new ProviderData()).anyTimes();
-        EasyMock.expect(request.getStream()).andReturn(true).anyTimes();
-        EasyMock.expect(request.hasFunCall()).andReturn(false).anyTimes();
-        EasyMock.expect(request.getMessage()).andReturn(new MessageDelegate(ObjectBuilder.buildLLMQuery())).anyTimes();
-        EasyMock.replay(request);
+        GoogleRequest request = request();
         AtomicBoolean finished = new AtomicBoolean(false);
         GoogleReader googleReader = new GoogleReader(ProviderReaderConfig.<GoogleRequest>builder()
                 .request(request)
@@ -69,10 +67,7 @@ public class GoogleReaderTest {
 
     @Test
     public void testPrepareSkipFirst() throws Exception {
-        GoogleRequest request = EasyMock.createMock(GoogleRequest.class);
-        EasyMock.expect(request.getMessage()).andReturn(new MessageDelegate(ObjectBuilder.buildLLMQuery())).anyTimes();
-        EasyMock.expect(request.getStream()).andReturn(true).anyTimes();
-        EasyMock.replay(request);
+        GoogleRequest request = request();
         GoogleReader reader = new GoogleReader(ProviderReaderConfig.<GoogleRequest>builder()
                 .request(request)
                 .llmCallback(null)
@@ -95,9 +90,7 @@ public class GoogleReaderTest {
 
     @Test
     public void testCompletedWithInvalidJson() throws Exception {
-        GoogleRequest request = EasyMock.createMock(GoogleRequest.class);
-        EasyMock.expect(request.getMessage()).andReturn(new MessageDelegate(ObjectBuilder.buildLLMQuery())).anyTimes();
-        EasyMock.replay(request);
+        GoogleRequest request = request();
         LLMCallback callback = EasyMock.createMock(LLMCallback.class);
         // callback should NOT be called
         EasyMock.replay(callback);
@@ -120,19 +113,8 @@ public class GoogleReaderTest {
     @Test
     public void testCheck() throws Exception {
         String content = "[]";
-        GoogleRequest request = EasyMock.createMock(GoogleRequest.class);
-        request.setUrl(EasyMock.anyString());
-        EasyMock.expectLastCall().anyTimes();
-        EasyMock.expect(request.getUrl()).andReturn("http://www.w3c.com").anyTimes();
-        request.appendResponse(EasyMock.anyString());
-        EasyMock.expectLastCall().anyTimes();
-        request.autoDump(EasyMock.anyObject(WorkflowException.class));
-        EasyMock.expectLastCall().anyTimes();
-        EasyMock.expect(request.getProviderData()).andReturn(new ProviderData()).anyTimes();
-        EasyMock.expect(request.getStream()).andReturn(true).anyTimes();
-        EasyMock.expect(request.hasFunCall()).andReturn(false).anyTimes();
-        EasyMock.expect(request.getMessage()).andReturn(new MessageDelegate(ObjectBuilder.buildLLMQuery())).anyTimes();
-        EasyMock.replay(request);
+        GoogleRequest request = request();
+        request.setUrl("http://www.w3c.com");
         GoogleReader googleReader = new GoogleReader(ProviderReaderConfig.<GoogleRequest>builder()
                 .request(request)
                 .llmCallback(new LLMCallback() {
@@ -153,24 +135,15 @@ public class GoogleReaderTest {
         googleReader.setSkipFirst(false);
         try {
             googleReader.consumeContent(ProviderUtils.buildDecoder(googleReader, content), null);
-        } catch (WorkflowException e) {
+        } catch (ai.open.right.WorkflowException e) {
             Assert.assertEquals(ProtocolCode.C914, e.getCode());
-        } finally {
-            EasyMock.verify(request);
         }
     }
 
     @Test
     public void testWithJsonException() throws Exception {
         String content = "[]";
-        GoogleRequest request = EasyMock.createMock(GoogleRequest.class);
-        request.appendResponse(EasyMock.anyString());
-        EasyMock.expectLastCall().anyTimes();
-        EasyMock.expect(request.getProviderData()).andReturn(new ProviderData()).anyTimes();
-        EasyMock.expect(request.getStream()).andReturn(true).anyTimes();
-        EasyMock.expect(request.hasFunCall()).andReturn(false).anyTimes();
-        EasyMock.expect(request.getMessage()).andReturn(new MessageDelegate(ObjectBuilder.buildLLMQuery())).anyTimes();
-        EasyMock.replay(request);
+        GoogleRequest request = request();
         GoogleReader googleReader = new GoogleReader(ProviderReaderConfig.<GoogleRequest>builder()
                 .request(request)
                 .llmCallback(new LLMCallback() {

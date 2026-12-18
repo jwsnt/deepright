@@ -272,6 +272,7 @@ public class OpenAiMessageTest {
         History h = new History();
         h.setFunction(History.FUN_FUNCALL);
         h.setType(History.TYPE_QUERY);
+        h.setUser();
         h.setContent(JsonUtils.write(reqObj));
 
         OpenAiRequest openAiRequest = new OpenAiRequest();
@@ -280,10 +281,12 @@ public class OpenAiMessageTest {
         openAiRequest.setPrompt(null);
 
         OpenAiRouter.OpenAiMessage openAiMessage = new OpenAiRouter.OpenAiMessage(openAiRequest);
-        Assert.assertEquals(2, openAiMessage.getMessages().size());
-        OpenAiRouter.OpenAiContent first = openAiMessage.getMessages().get(0);
+        Assert.assertEquals(3, openAiMessage.getMessages().size());
+        OpenAiRouter.OpenAiContent first = openAiMessage.getMessages().stream()
+                .filter(each -> each.getToolCalls() != null)
+                .findFirst().orElse(null);
+        Assert.assertNotNull(first);
         Assert.assertEquals(OpenAiRouter.OpenAiContent.ROLE_ASSISTANT, first.getRole());
-        Assert.assertNotNull(first.getToolCalls());
     }
 
     /** 覆盖 OpenAiMessage 中 Fun Call 分支：else -> TYPE_ANSWER -> buildFunCallResponse -> OpenAiContent(response)。 */
@@ -293,6 +296,7 @@ public class OpenAiMessageTest {
         History h = new History();
         h.setFunction(History.FUN_FUNCALL);
         h.setType(History.TYPE_ANSWER);
+        h.setAssistant();
         h.setContent(JsonUtils.write(resp));
 
         OpenAiRequest openAiRequest = new OpenAiRequest();
@@ -301,7 +305,7 @@ public class OpenAiMessageTest {
         openAiRequest.setPrompt(null);
 
         OpenAiRouter.OpenAiMessage openAiMessage = new OpenAiRouter.OpenAiMessage(openAiRequest);
-        Assert.assertEquals(2, openAiMessage.getMessages().size());
+        Assert.assertEquals(3, openAiMessage.getMessages().size());
         OpenAiRouter.OpenAiContent tool = openAiMessage.getMessages().stream()
                 .filter(each -> OpenAiRouter.OpenAiContent.ROLE_TOOL.equals(each.getRole()))
                 .findFirst().orElse(null);
@@ -318,10 +322,12 @@ public class OpenAiMessageTest {
         History hQuery = new History();
         hQuery.setFunction(History.FUN_FUNCALL);
         hQuery.setType(History.TYPE_QUERY);
+        hQuery.setUser();
         hQuery.setContent(JsonUtils.write(reqObj));
         History hAnswer = new History();
         hAnswer.setFunction(History.FUN_FUNCALL);
         hAnswer.setType(History.TYPE_ANSWER);
+        hAnswer.setAssistant();
         hAnswer.setContent(JsonUtils.write(resp));
 
         OpenAiRequest openAiRequest = new OpenAiRequest();
@@ -330,7 +336,7 @@ public class OpenAiMessageTest {
         openAiRequest.setPrompt(null);
 
         OpenAiRouter.OpenAiMessage openAiMessage = new OpenAiRouter.OpenAiMessage(openAiRequest);
-        Assert.assertEquals(3, openAiMessage.getMessages().size());
+        Assert.assertEquals(4, openAiMessage.getMessages().size());
         OpenAiRouter.OpenAiContent assistant = openAiMessage.getMessages().stream()
                 .filter(each -> OpenAiRouter.OpenAiContent.ROLE_ASSISTANT.equals(each.getRole()))
                 .findFirst().orElse(null);
@@ -355,7 +361,8 @@ public class OpenAiMessageTest {
         try {
             History h = new History();
             h.setFunction(History.FUN_FUNCALL);
-            h.setType(History.TYPE_ANSWER); // 或 TYPE_QUERY
+            h.setType(History.TYPE_ANSWER);
+        h.setAssistant(); // 或 TYPE_QUERY
             h.setContent("{invalid_json");
 
             OpenAiRequest openAiRequest = new OpenAiRequest();
@@ -381,6 +388,7 @@ public class OpenAiMessageTest {
 
     /**
      * 覆盖 OpenAiMessage.buildHistories：hasHistory 且带 timestamp 时，按 History.split 先旧会话、再当前 user query、再新会话。
+     * 业务上连续历史不会跨当前 query，因此时间点后的历史使用 TYPE_ANSWER，避免构造跨当前 query 的连续 query 历史。
      */
     @Test
     public void buildHistories_withTimestamp_splitsAroundUserQuery() throws Exception {
@@ -393,16 +401,19 @@ public class OpenAiMessageTest {
         before1.setCreated(100L);
         before1.setContent("MSG_BEFORE_1");
         before1.setRole(History.ROLE_USER);
+        before1.setQuery();
 
         History before2 = new History();
         before2.setCreated(1000L);
         before2.setContent("MSG_BEFORE_2");
         before2.setRole(History.ROLE_USER);
+        before2.setQuery();
 
         History after1 = new History();
         after1.setCreated(1001L);
         after1.setContent("MSG_AFTER");
-        after1.setRole(History.ROLE_USER);
+        after1.setRole(History.ROLE_ASSISTANT);
+        after1.setAnswer();
 
         Message message = Message.build(llmQuery);
         message.addHistories(Arrays.asList(before1, before2, after1));
@@ -413,11 +424,10 @@ public class OpenAiMessageTest {
 
         OpenAiRouter.OpenAiMessage openAiMessage = new OpenAiRouter.OpenAiMessage(openAiRequest);
         List<OpenAiRouter.OpenAiContent> msgs = openAiMessage.getMessages();
-        Assert.assertEquals(4, msgs.size());
-        Assert.assertEquals("MSG_BEFORE_1", msgs.get(0).getContent());
-        Assert.assertEquals("MSG_BEFORE_2", msgs.get(1).getContent());
-        Assert.assertEquals("CURRENT_QUERY", msgs.get(2).getContent());
-        Assert.assertEquals("MSG_AFTER", msgs.get(3).getContent());
+        Assert.assertEquals(3, msgs.size());
+        Assert.assertEquals("MSG_BEFORE_1" + System.lineSeparator() + "MSG_BEFORE_2", msgs.get(0).getContent());
+        Assert.assertEquals("CURRENT_QUERY", msgs.get(1).getContent());
+        Assert.assertEquals("MSG_AFTER", msgs.get(2).getContent());
     }
 
     /** 覆盖 buildHistories：全部晚于 timestamp 时，先 user query，再接较晚历史 */
@@ -432,6 +442,7 @@ public class OpenAiMessageTest {
         after.setCreated(200L);
         after.setContent("HIST_LATER");
         after.setRole(History.ROLE_USER);
+        after.setQuery();
 
         Message message = Message.build(llmQuery);
         message.addHistories(Collections.singletonList(after));
@@ -458,6 +469,7 @@ public class OpenAiMessageTest {
         h.setCreated(400L);
         h.setContent("HIST_OLD");
         h.setRole(History.ROLE_USER);
+        h.setQuery();
 
         Message message = Message.build(llmQuery);
         message.addHistories(Collections.singletonList(h));
@@ -501,12 +513,14 @@ public class OpenAiMessageTest {
         History hQuery = new History();
         hQuery.setFunction(History.FUN_FUNCALL);
         hQuery.setType(History.TYPE_QUERY);
+        hQuery.setUser();
         hQuery.setContent(JsonUtils.write(reqObj));
 
         // 第二条 TYPE_ANSWER 内容非法 JSON，触发 JsonParseException
         History hAnswer = new History();
         hAnswer.setFunction(History.FUN_FUNCALL);
         hAnswer.setType(History.TYPE_ANSWER);
+        hAnswer.setAssistant();
         hAnswer.setContent("not a json");
 
         // 拦截 INFO 日志，验证 fallback 日志输出
@@ -524,7 +538,7 @@ public class OpenAiMessageTest {
 
             OpenAiRouter.OpenAiMessage openAiMessage = new OpenAiRouter.OpenAiMessage(openAiRequest);
             // 结果：assistant(tool_calls from query) + tool(fallback) + user(query) = 3条
-            Assert.assertEquals(3, openAiMessage.getMessages().size());
+            Assert.assertEquals(4, openAiMessage.getMessages().size());
 
             // assistant — 来自 TYPE_QUERY 的正确解析
             OpenAiRouter.OpenAiContent assistant = openAiMessage.getMessages().stream()
@@ -571,6 +585,7 @@ public class OpenAiMessageTest {
             History hAnswer = new History();
             hAnswer.setFunction(History.FUN_FUNCALL);
             hAnswer.setType(History.TYPE_ANSWER);
+        hAnswer.setAssistant();
             hAnswer.setContent("{invalid_json}");
 
             OpenAiRequest openAiRequest = new OpenAiRequest();

@@ -109,7 +109,7 @@ abstract public class GoogleRouter extends ProviderRouter<GoogleRequest> {
 
         protected void buildHistories(GoogleRequest googleRequest, List<History> histories) {
             if (!CollectionUtils.isEmpty(histories)) {
-                for (History each : histories) {
+                for (History each : History.mergeHistory(histories)) {
                     try {
                         if (each.isFunction(History.FUN_CHAT)) {
                             // 是否输出PrintReason

@@ -61,43 +61,27 @@ class XiaomiStreamTest {
     }
 
     @Test
-    @DisplayName("stream: source以其他前缀开头时应抛出IllegalArgumentException")
-    void testStream_SourceWithOtherPrefix_ShouldThrowException() {
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
-                () -> xiaomiStream.stream("event: message")
-        );
-        assertEquals("Invalid data", exception.getMessage());
+    @DisplayName("stream: source以其他前缀开头时返回false")
+    void testStream_SourceWithOtherPrefix_ShouldReturnFalse() throws Exception {
+        assertFalse(xiaomiStream.stream("event: message"));
     }
 
     @Test
-    @DisplayName("stream: source为空字符串时应抛出IllegalArgumentException")
-    void testStream_SourceEmpty_ShouldThrowException() {
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
-                () -> xiaomiStream.stream("")
-        );
-        assertEquals("Invalid data", exception.getMessage());
+    @DisplayName("stream: source为空字符串时返回false")
+    void testStream_SourceEmpty_ShouldReturnFalse() throws Exception {
+        assertFalse(xiaomiStream.stream(""));
     }
 
     @Test
-    @DisplayName("stream: source为null时应抛出IllegalArgumentException")
-    void testStream_SourceNull_ShouldThrowException() {
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
-                () -> xiaomiStream.stream(null)
-        );
-        assertEquals("Invalid data", exception.getMessage());
+    @DisplayName("stream: source为null时返回false")
+    void testStream_SourceNull_ShouldReturnFalse() throws Exception {
+        assertFalse(xiaomiStream.stream(null));
     }
 
     @Test
-    @DisplayName("stream: source包含PROCESSING但不在开头时应抛出IllegalArgumentException")
-    void testStream_SourceContainsProcessingNotAtStart_ShouldThrowException() {
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
-                () -> xiaomiStream.stream("some data : PROCESSING in middle")
-        );
-        assertEquals("Invalid data", exception.getMessage());
+    @DisplayName("stream: source包含PROCESSING但不在开头时返回false")
+    void testStream_SourceContainsProcessingNotAtStart_ShouldReturnFalse() throws Exception {
+        assertFalse(xiaomiStream.stream("some data : PROCESSING in middle"));
     }
 
     @Test

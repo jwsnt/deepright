@@ -246,4 +246,27 @@ public class History {
     public static Long buildFirstTimeline(List<History> histories) {
         return !CollectionUtils.isEmpty(histories) ? histories.stream().map(History::getCreated).filter(Objects::nonNull).min(Long::compare).orElse(null) : null;
     }
+
+    public static List<History> mergeHistory(List<History> histories, String split) {
+        return !CollectionUtils.isEmpty(histories)
+                ? histories.stream()
+                .filter(Objects::nonNull)
+                .filter(history -> history.getType() != null && history.getRole() != null)
+                .collect(ArrayList::new, (result, history) -> {
+                    if (result.isEmpty() || !Objects.equals(result.get(result.size() - 1).getType(), history.getType())) {
+                        result.add(history.copy());
+                    } else {
+                        History merged = result.get(result.size() - 1);
+                        merged.setContent(StringUtils.defaultString(merged.getContent()) + StringUtils.defaultString(split) + StringUtils.defaultString(history.getContent()));
+                        if (history.getCreated() != null && (merged.getCreated() == null || history.getCreated() < merged.getCreated())) {
+                            merged.setCreated(history.getCreated());
+                        }
+                    }
+                }, ArrayList::addAll)
+                : null;
+    }
+
+    public static List<History> mergeHistory(List<History> histories) {
+        return History.mergeHistory(histories, System.lineSeparator());
+    }
 }

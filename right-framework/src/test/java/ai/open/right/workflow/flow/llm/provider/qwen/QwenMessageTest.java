@@ -41,13 +41,14 @@ public class QwenMessageTest {
         Assert.assertEquals(qwenMessage.getTemperature(), Double.valueOf(0.3D));
         Assert.assertEquals(qwenMessage.getStream(), false);
         Assert.assertEquals(qwenMessage.getModel(), "qwen-plus");
-        Assert.assertEquals(qwenMessage.getMessages().size(), 3);
-        // History -> Mime -> Query -> System
-        Assert.assertEquals(qwenMessage.getMessages().get(0).getContent(), "Content");
-        Assert.assertEquals(qwenMessage.getMessages().get(0).getRole(), "assistant");
-        Assert.assertEquals(qwenMessage.getMessages().get(1).getContent(), "Prompt");
-        Assert.assertEquals(qwenMessage.getMessages().get(1).getRole(), "system");
-        Assert.assertEquals(qwenMessage.getMessages().get(2).getContent(), "MY QUERY");
-        Assert.assertEquals(qwenMessage.getMessages().get(2).getRole(), "user");
+        Assert.assertEquals(4, qwenMessage.getMessages().size());
+        Assert.assertEquals("", qwenMessage.getMessages().get(0).getContent());
+        Assert.assertEquals("user", qwenMessage.getMessages().get(0).getRole());
+        Assert.assertEquals("Content", qwenMessage.getMessages().get(1).getContent());
+        Assert.assertEquals("assistant", qwenMessage.getMessages().get(1).getRole());
+        Assert.assertEquals("Prompt", qwenMessage.getMessages().get(2).getContent());
+        Assert.assertEquals("system", qwenMessage.getMessages().get(2).getRole());
+        Assert.assertEquals("MY QUERY", qwenMessage.getMessages().get(3).getContent());
+        Assert.assertEquals("user", qwenMessage.getMessages().get(3).getRole());
     }
 }

@@ -518,4 +518,99 @@ public class HistoryTest {
         Assert.assertEquals(Long.valueOf(77_888L), h.getCreated());
         Assert.assertEquals(History.FUN_CHAT, h.getFunction());
     }
+
+    @Test
+    public void mergeHistory_nullOrEmptyInput_returnsNull() {
+        Assert.assertNull(History.mergeHistory(null));
+        Assert.assertNull(History.mergeHistory(Collections.emptyList()));
+        Assert.assertNull(History.mergeHistory(null, "|"));
+        Assert.assertNull(History.mergeHistory(Collections.emptyList(), "|"));
+    }
+
+    @Test
+    public void mergeHistory_mergesAdjacentSameTypesAndPreservesTypeBoundaries() {
+        History query1 = history(History.TYPE_QUERY, "q1", 10L);
+        History query2 = history(History.TYPE_QUERY, "q2", 2L);
+        History answer = history(History.TYPE_ANSWER, "a1", 3L);
+        History query3 = history(History.TYPE_QUERY, "q3", 4L);
+
+        List<History> result = History.mergeHistory(Arrays.asList(query1, query2, answer, query3), " <split> ");
+
+        Assert.assertEquals(3, result.size());
+        Assert.assertEquals(Integer.valueOf(History.TYPE_QUERY), result.get(0).getType());
+        Assert.assertEquals("q1 <split> q2", result.get(0).getContent());
+        Assert.assertEquals(Long.valueOf(2L), result.get(0).getCreated());
+        Assert.assertEquals(Integer.valueOf(History.TYPE_ANSWER), result.get(1).getType());
+        Assert.assertEquals("a1", result.get(1).getContent());
+        Assert.assertEquals(Integer.valueOf(History.TYPE_QUERY), result.get(2).getType());
+        Assert.assertEquals("q3", result.get(2).getContent());
+        Assert.assertNotSame(query1, result.get(0));
+        Assert.assertEquals("q1", query1.getContent());
+        Assert.assertEquals("q2", query2.getContent());
+    }
+
+    @Test
+    public void mergeHistory_filtersNullEntriesMissingTypeOrRoleAndHandlesNullContentAndSplit() {
+        History first = history(History.TYPE_QUERY, null, 1L);
+        History second = history(History.TYPE_QUERY, "next", 2L);
+        History missingType = history(null, "missing type", 3L);
+        History missingRole = history(History.TYPE_QUERY, "missing role", 4L);
+        missingRole.setRole(null);
+
+        List<History> result = History.mergeHistory(Arrays.asList(null, first, missingType, null, second, missingRole), null);
+
+        Assert.assertEquals(1, result.size());
+        Assert.assertEquals("next", result.get(0).getContent());
+        Assert.assertEquals(Long.valueOf(1L), result.get(0).getCreated());
+    }
+
+    @Test
+    public void mergeHistory_allEntriesFiltered_returnsEmptyList() {
+        History missingType = history(null, "missing type", 1L);
+        History missingRole = history(History.TYPE_QUERY, "missing role", 2L);
+        missingRole.setRole(null);
+
+        List<History> result = History.mergeHistory(Arrays.asList(null, missingType, missingRole));
+
+        Assert.assertNotNull(result);
+        Assert.assertTrue(result.isEmpty());
+    }
+
+    @Test
+    public void mergeHistory_usesOldestNonNullCreatedWhenFirstCreatedIsNull() {
+        History first = history(History.TYPE_ANSWER, "a1", null);
+        History second = history(History.TYPE_ANSWER, "a2", 5L);
+        History third = history(History.TYPE_ANSWER, "a3", 8L);
+        History fourth = history(History.TYPE_ANSWER, null, null);
+
+        List<History> result = History.mergeHistory(Arrays.asList(first, second, third, fourth), "\n");
+
+        Assert.assertEquals(1, result.size());
+        Assert.assertEquals("a1\na2\na3\n", result.get(0).getContent());
+        Assert.assertEquals(Long.valueOf(5L), result.get(0).getCreated());
+    }
+
+    @Test
+    public void mergeHistory_defaultOverloadUsesPlatformNewline() {
+        History first = history(History.TYPE_ANSWER, "a1", 1L);
+        History second = history(History.TYPE_ANSWER, "a2", 2L);
+
+        List<History> result = History.mergeHistory(Arrays.asList(first, second));
+
+        Assert.assertEquals(1, result.size());
+        Assert.assertEquals("a1" + System.lineSeparator() + "a2", result.get(0).getContent());
+    }
+
+    private History history(Integer type, String content, Long created) {
+        History history = new History();
+        history.setType(type);
+        history.setContent(content);
+        history.setCreated(created);
+        if (History.TYPE_QUERY.equals(type)) {
+            history.setRole(History.ROLE_USER);
+        } else if (History.TYPE_ANSWER.equals(type)) {
+            history.setRole(History.ROLE_ASSISTANT);
+        }
+        return history;
+    }
 }

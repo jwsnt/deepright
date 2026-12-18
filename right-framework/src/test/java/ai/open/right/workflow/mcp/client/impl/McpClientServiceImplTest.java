@@ -54,7 +54,7 @@ public class McpClientServiceImplTest {
         EasyMock.replay(eventListenerService);
         mcpClientService.setEventListener(eventListenerService);
         Assert.assertEquals(executorService, mcpClientService.getExecutorService());
-        String expect = "[{\"properties\":{\"sql\":{\"type\":\"string\"}},\"required\":[\"sql\"],\"description\":\"Execute SQL queries safely\",\"refer\":false,\"name\":\"Tools_DCxDzTDhRgCghRTjCyyTQDBSAjSRxwDj\"}]";
+        String expect = "[{\"properties\":{\"sql\":{\"type\":\"string\"}},\"required\":[\"sql\"],\"description\":\"Execute SQL queries safely\",\"refer\":false,\"type\":\"function\",\"name\":\"Tools_DCxDzTDhRgCghRTjCyyTQDBSAjSRxwDj\"}]";
         McpDimension mcpDimension = McpDimension.builder().build();
         Assert.assertEquals(expect, JsonUtils.write(mcpClientService.toolsList("SQLite Explorer", mcpDimension)));
         try {
@@ -63,9 +63,9 @@ public class McpClientServiceImplTest {
         } catch (Exception e) {
             Assert.assertEquals("Output validation error: {'A': 'B', 'C': {'D': 'E'}} is not of type 'string'", e.getMessage());
         }
-        String expected = "[{\"properties\":{\"text\":{\"description\":\"\",\"type\":\"string\"}},\"required\":[\"text\"],\"description\":\"Generate a prompt asking for a summary.\",\"refer\":false,\"name\":\"Prompt_CQyjziyRhwCQjxSiyCChgBgTghCiCAgQ\"}]";
+        String expected = "[{\"properties\":{\"text\":{\"description\":\"\",\"type\":\"string\"}},\"required\":[\"text\"],\"description\":\"Generate a prompt asking for a summary.\",\"refer\":false,\"type\":\"function\",\"name\":\"Prompt_CQyjziyRhwCQjxSiyCChgBgTghCiCAgQ\"}]";
         Assert.assertEquals(expected, JsonUtils.write(mcpClientService.promptList("SQLite Explorer", mcpDimension)));
-        expected = "[{\"properties\":{\"uri\":{\"description\":\"URI format: schema://main. Provide the database schema as a resource\",\"type\":\"string\"}},\"required\":[\"uri\"],\"description\":\"URI format: schema://main. Provide the database schema as a resource\",\"refer\":false,\"name\":\"Resource_gzgzhBRQCDjjjzgTyhDTBziByQAyzByj\"}]";
+        expected = "[{\"properties\":{\"uri\":{\"description\":\"URI format: schema://main. Provide the database schema as a resource\",\"type\":\"string\"}},\"required\":[\"uri\"],\"description\":\"URI format: schema://main. Provide the database schema as a resource\",\"refer\":false,\"type\":\"function\",\"name\":\"Resource_gzgzhBRQCDjjjzgTyhDTBziByQAyzByj\"}]";
         Assert.assertEquals(expected, JsonUtils.write(mcpClientService.resourcesList("SQLite Explorer", mcpDimension)));
         Assert.assertEquals("A\n" + "B\n", mcpClientService.resourcesRead("SQLite Explorer", "schema://main", null, mcpDimension).getResult());
         Assert.assertEquals("Please summarize the following text:\n" + "\n" + "MyTable", mcpClientService.promptGet("SQLite Explorer", "summarize_request", Collections.singletonMap("text", "MyTable"), null, mcpDimension).getResult().getFirst().getContent());

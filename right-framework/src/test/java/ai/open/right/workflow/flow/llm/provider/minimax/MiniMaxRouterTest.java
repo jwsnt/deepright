@@ -163,14 +163,18 @@ public class MiniMaxRouterTest {
         AnthropicRequest chatRequest = buildRequest(new HashMap<String, Object>());
         History history = new History();
         history.setCreated(1L);
+        history.setAnswer();
         history.setRole(History.ROLE_ASSISTANT);
         history.setContent("previous answer");
         history.setReason("previous thinking");
         chatRequest.getMessage().addHistory(history);
 
         MiniMaxRouter.MiniMaxMessage chatMessage = (MiniMaxRouter.MiniMaxMessage) miniMaxRouter.body(chatRequest);
-        Assertions.assertInstanceOf(MiniMaxRouter.MiniMaxContent.class, chatMessage.getMessages().getFirst());
-        Assertions.assertEquals(2, ((Object[]) chatMessage.getMessages().getFirst().getContent()).length);
+        MiniMaxRouter.MiniMaxContent chatContent = chatMessage.getMessages().stream()
+                .filter(MiniMaxRouter.MiniMaxContent.class::isInstance)
+                .map(MiniMaxRouter.MiniMaxContent.class::cast)
+                .findFirst().orElseThrow();
+        Assertions.assertEquals(2, ((Object[]) chatContent.getContent()).length);
     }
 
     /**

@@ -5,14 +5,13 @@ import ai.open.right.workflow.flow.llm.LLMCallback;
 import ai.open.right.workflow.flow.llm.MessageDelegate;
 import ai.open.right.workflow.flow.llm.provider.anthropic.AnthropicReader;
 import ai.open.right.workflow.flow.llm.provider.anthropic.AnthropicRequest;
-import ai.open.right.workflow.flow.llm.provider.coze.CozeReader;
-import ai.open.right.workflow.flow.llm.provider.coze.CozeRequest;
 import ai.open.right.workflow.flow.llm.provider.google.GoogleReader;
 import ai.open.right.workflow.flow.llm.provider.google.GoogleRequest;
 import ai.open.right.workflow.flow.llm.provider.openai.OpenAiReader;
 import ai.open.right.workflow.flow.llm.provider.openai.OpenAiRequest;
 import ai.open.right.workflow.flow.llm.provider.seedream.SeedreamReader;
 import ai.open.right.workflow.flow.llm.provider.seedream.SeedreamRequest;
+import org.apache.http.Header;
 import org.apache.http.HttpResponse;
 import org.apache.http.StatusLine;
 import org.easymock.EasyMock;
@@ -26,9 +25,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * {@link ProviderReader} 各实现类：构造、HTTP 状态与 buildResult 分支覆盖。
@@ -37,6 +34,7 @@ class ProviderReaderImplementationsTest {
 
     private static void receiveHttp(ProviderReader<?> reader, int statusCode) throws Exception {
         HttpResponse response = EasyMock.createMock(HttpResponse.class);
+        EasyMock.expect(response.getAllHeaders()).andReturn(new Header[0]).anyTimes();
         StatusLine status = EasyMock.createMock(StatusLine.class);
         EasyMock.expect(status.getStatusCode()).andReturn(statusCode).anyTimes();
         EasyMock.expect(response.getStatusLine()).andReturn(status).anyTimes();
@@ -99,17 +97,6 @@ class ProviderReaderImplementationsTest {
         AnthropicReader reader = new AnthropicReader(baseConfig(req, m -> { }));
         receiveHttp(reader, 200);
         reader.getByteBuffer().put("{\"a\":1}".getBytes(StandardCharsets.UTF_8));
-        assertDoesNotThrow(() -> ProviderUtils.buildResult(reader));
-    }
-
-    @Test
-    void cozeReader_buildResult_200_singleChunk() throws Exception {
-        CozeRequest req = new CozeRequest();
-        req.setMessage(new MessageDelegate(ObjectBuilder.buildLLMQuery()));
-        req.setStream(false);
-        CozeReader reader = new CozeReader(baseConfig(req, m -> { }));
-        receiveHttp(reader, 200);
-        reader.getByteBuffer().put("{}".getBytes(StandardCharsets.UTF_8));
         assertDoesNotThrow(() -> ProviderUtils.buildResult(reader));
     }
 
