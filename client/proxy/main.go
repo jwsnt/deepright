@@ -674,6 +674,7 @@ func ensureCronSchema(db *sql.DB) {
 			task_type TEXT NOT NULL DEFAULT 'cron',
 			model TEXT NOT NULL,
 			thinking INTEGER NOT NULL DEFAULT 0,
+			reasoning_effort TEXT NOT NULL DEFAULT 'medium',
 			verify INTEGER NOT NULL DEFAULT 0,
 			router_disable INTEGER NOT NULL DEFAULT 1,
 			cron TEXT NOT NULL,
@@ -690,6 +691,7 @@ func ensureCronSchema(db *sql.DB) {
 			task_type TEXT NOT NULL DEFAULT 'cron',
 			model TEXT NOT NULL,
 			thinking INTEGER NOT NULL DEFAULT 0,
+			reasoning_effort TEXT NOT NULL DEFAULT 'medium',
 			verify INTEGER NOT NULL DEFAULT 0,
 			router_disable INTEGER NOT NULL DEFAULT 1,
 			content TEXT NOT NULL,
@@ -713,6 +715,7 @@ func ensureCronSchema(db *sql.DB) {
 			raw_time TEXT NOT NULL DEFAULT '',
 			model TEXT NOT NULL,
 			thinking INTEGER NOT NULL DEFAULT 0,
+			reasoning_effort TEXT NOT NULL DEFAULT 'medium',
 			verify INTEGER NOT NULL DEFAULT 0,
 			router_disable INTEGER NOT NULL DEFAULT 1,
 			cron TEXT NOT NULL DEFAULT '',
@@ -731,6 +734,7 @@ func ensureCronSchema(db *sql.DB) {
 			exec_time INTEGER NOT NULL,
 			model TEXT NOT NULL,
 			thinking INTEGER NOT NULL DEFAULT 0,
+			reasoning_effort TEXT NOT NULL DEFAULT 'medium',
 			verify INTEGER NOT NULL DEFAULT 0,
 			router_disable INTEGER NOT NULL DEFAULT 1,
 			content TEXT NOT NULL,
@@ -746,12 +750,14 @@ func ensureCronSchema(db *sql.DB) {
 		`ALTER TABLE task_meta ADD COLUMN task_type TEXT NOT NULL DEFAULT 'cron'`,
 		`ALTER TABLE task_meta ADD COLUMN response_schema TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE task_meta ADD COLUMN router_disable INTEGER NOT NULL DEFAULT 1`,
+		`ALTER TABLE task_meta ADD COLUMN reasoning_effort TEXT NOT NULL DEFAULT 'medium'`,
 		`ALTER TABLE task_detail ADD COLUMN chat_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE task_detail ADD COLUMN meta_ref TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE task_detail ADD COLUMN started INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE task_detail ADD COLUMN task_type TEXT NOT NULL DEFAULT 'cron'`,
 		`ALTER TABLE task_detail ADD COLUMN response_schema TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE task_detail ADD COLUMN router_disable INTEGER NOT NULL DEFAULT 1`,
+		`ALTER TABLE task_detail ADD COLUMN reasoning_effort TEXT NOT NULL DEFAULT 'medium'`,
 		`ALTER TABLE task_detail ADD COLUMN result_content TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE task_detail ADD COLUMN replied_at TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE task_detail ADD COLUMN reply_state TEXT NOT NULL DEFAULT ''`,
@@ -6433,60 +6439,63 @@ type cronDetailFilter struct {
 }
 
 type cronMetaResult struct {
-	ID             int    `json:"id"`
-	Cycle          int    `json:"cycle"`
-	RawTime        string `json:"rawTime"`
-	AgentID        string `json:"agentId"`
-	Type           string `json:"type"`
-	Model          string `json:"model"`
-	Thinking       bool   `json:"thinking"`
-	Verify         bool   `json:"verify"`
-	RouterDisable  bool   `json:"router_disable"`
-	Cron           string `json:"cron"`
-	Content        string `json:"content"`
-	ResponseSchema string `json:"responseSchema"`
-	ChatID         string `json:"chatId,omitempty"`
-	DetailStatuses string `json:"detailStatuses,omitempty"`
+	ID              int    `json:"id"`
+	Cycle           int    `json:"cycle"`
+	RawTime         string `json:"rawTime"`
+	AgentID         string `json:"agentId"`
+	Type            string `json:"type"`
+	Model           string `json:"model"`
+	Thinking        bool   `json:"thinking"`
+	ReasoningEffort string `json:"reasoning_effort"`
+	Verify          bool   `json:"verify"`
+	RouterDisable   bool   `json:"router_disable"`
+	Cron            string `json:"cron"`
+	Content         string `json:"content"`
+	ResponseSchema  string `json:"responseSchema"`
+	ChatID          string `json:"chatId,omitempty"`
+	DetailStatuses  string `json:"detailStatuses,omitempty"`
 }
 
 type cronDetailResult struct {
-	ID             int    `json:"id"`
-	MetaID         int    `json:"metaId"`
-	ExecTime       int64  `json:"execTime"`
-	AgentID        string `json:"agentId"`
-	ChatID         string `json:"chatId,omitempty"`
-	MetaRef        string `json:"metaRef,omitempty"`
-	Type           string `json:"type"`
-	Model          string `json:"model"`
-	Thinking       bool   `json:"thinking"`
-	Verify         bool   `json:"verify"`
-	RouterDisable  bool   `json:"router_disable"`
-	Content        string `json:"content"`
-	ResponseSchema string `json:"responseSchema"`
-	ResultContent  string `json:"resultContent,omitempty"`
-	RepliedAt      string `json:"repliedAt,omitempty"`
-	Started        int    `json:"started"`
-	Cycle          int    `json:"cycle"`
-	RawTime        string `json:"rawTime"`
-	Cron           string `json:"cron"`
+	ID              int    `json:"id"`
+	MetaID          int    `json:"metaId"`
+	ExecTime        int64  `json:"execTime"`
+	AgentID         string `json:"agentId"`
+	ChatID          string `json:"chatId,omitempty"`
+	MetaRef         string `json:"metaRef,omitempty"`
+	Type            string `json:"type"`
+	Model           string `json:"model"`
+	Thinking        bool   `json:"thinking"`
+	ReasoningEffort string `json:"reasoning_effort"`
+	Verify          bool   `json:"verify"`
+	RouterDisable   bool   `json:"router_disable"`
+	Content         string `json:"content"`
+	ResponseSchema  string `json:"responseSchema"`
+	ResultContent   string `json:"resultContent,omitempty"`
+	RepliedAt       string `json:"repliedAt,omitempty"`
+	Started         int    `json:"started"`
+	Cycle           int    `json:"cycle"`
+	RawTime         string `json:"rawTime"`
+	Cron            string `json:"cron"`
 }
 
 type cronMetaLogEntry struct {
-	MetaID         int
-	AgentID        string
-	ChatID         string
-	TaskType       string
-	Action         string
-	Cycle          int
-	RawTime        string
-	Model          string
-	Thinking       bool
-	Verify         bool
-	RouterDisable  bool
-	Cron           string
-	Content        string
-	ResponseSchema string
-	CreatedAt      string
+	MetaID          int
+	AgentID         string
+	ChatID          string
+	TaskType        string
+	Action          string
+	Cycle           int
+	RawTime         string
+	Model           string
+	Thinking        bool
+	ReasoningEffort string
+	Verify          bool
+	RouterDisable   bool
+	Cron            string
+	Content         string
+	ResponseSchema  string
+	CreatedAt       string
 }
 
 type cronDetailLogEntry struct {
@@ -6926,7 +6935,7 @@ func loadCronMetaLogMap(queryer interface {
 	if db, ok := queryer.(*sql.DB); ok {
 		selectVerify = cronVerifySelect(db, "task_meta")
 	}
-	rows, err := queryer.Query(fmt.Sprintf(`SELECT id, cycle, raw_time, agent_id, model, thinking, %s, %s, cron, content, response_schema, chat_id, task_type FROM task_meta WHERE id IN (%s)`, selectVerify, selectRouterDisable, placeholders(len(metaIDs))), intsToInterfaces(metaIDs)...)
+	rows, err := queryer.Query(fmt.Sprintf(`SELECT id, cycle, raw_time, agent_id, model, thinking, reasoning_effort, %s, %s, cron, content, response_schema, chat_id, task_type FROM task_meta WHERE id IN (%s)`, selectVerify, selectRouterDisable, placeholders(len(metaIDs))), intsToInterfaces(metaIDs)...)
 	if err != nil {
 		return nil, err
 	}
@@ -6934,11 +6943,12 @@ func loadCronMetaLogMap(queryer interface {
 	for rows.Next() {
 		var item cronMetaResult
 		var th, verify, routerDisable int
-		if err := rows.Scan(&item.ID, &item.Cycle, &item.RawTime, &item.AgentID, &item.Model, &th, &verify, &routerDisable, &item.Cron, &item.Content, &item.ResponseSchema, &item.ChatID, &item.Type); err != nil {
+		if err := rows.Scan(&item.ID, &item.Cycle, &item.RawTime, &item.AgentID, &item.Model, &th, &item.ReasoningEffort, &verify, &routerDisable, &item.Cron, &item.Content, &item.ResponseSchema, &item.ChatID, &item.Type); err != nil {
 			return nil, err
 		}
 		item.Type = sharedutil.NormalizeTaskType(item.Type)
 		item.Thinking = th != 0
+		item.ReasoningEffort = normalizeReasoningEffort(item.ReasoningEffort)
 		item.Verify = verify != 0
 		item.RouterDisable = routerDisable != 0
 		result[item.ID] = item
@@ -6960,7 +6970,7 @@ func loadCronDetailsByMetaIDs(queryer interface {
 	if db, ok := queryer.(*sql.DB); ok {
 		selectVerify = cronVerifySelectExpr(db, "task_detail", "d.verify")
 	}
-	query := fmt.Sprintf(`SELECT d.id, d.meta_id, d.exec_time, d.agent_id, d.chat_id, d.task_type, d.model, d.thinking, %s, %s, d.content, d.response_schema, d.started, m.cycle, m.raw_time, m.cron
+	query := fmt.Sprintf(`SELECT d.id, d.meta_id, d.exec_time, d.agent_id, d.chat_id, d.task_type, d.model, d.thinking, d.reasoning_effort, %s, %s, d.content, d.response_schema, d.started, m.cycle, m.raw_time, m.cron
 		FROM task_detail d
 		LEFT JOIN task_meta m ON m.id = d.meta_id
 		WHERE d.meta_id IN (%s)`, selectVerify, selectRouterDisable, placeholders(len(metaIDs)))
@@ -6977,11 +6987,12 @@ func loadCronDetailsByMetaIDs(queryer interface {
 	for rows.Next() {
 		var item cronDetailResult
 		var th, verify, routerDisable int
-		if err := rows.Scan(&item.ID, &item.MetaID, &item.ExecTime, &item.AgentID, &item.ChatID, &item.Type, &item.Model, &th, &verify, &routerDisable, &item.Content, &item.ResponseSchema, &item.Started, &item.Cycle, &item.RawTime, &item.Cron); err != nil {
+		if err := rows.Scan(&item.ID, &item.MetaID, &item.ExecTime, &item.AgentID, &item.ChatID, &item.Type, &item.Model, &th, &item.ReasoningEffort, &verify, &routerDisable, &item.Content, &item.ResponseSchema, &item.Started, &item.Cycle, &item.RawTime, &item.Cron); err != nil {
 			return nil, err
 		}
 		item.Type = sharedutil.NormalizeTaskType(item.Type)
 		item.Thinking = th != 0
+		item.ReasoningEffort = normalizeReasoningEffort(item.ReasoningEffort)
 		item.Verify = verify != 0
 		item.RouterDisable = routerDisable != 0
 		items = append(items, item)
@@ -6997,7 +7008,7 @@ func loadCronDetailLogMap(db *sql.DB, detailIDs []int) (map[int]cronDetailResult
 	if len(detailIDs) == 0 {
 		return result, nil
 	}
-	rows, err := db.Query(fmt.Sprintf(`SELECT d.id, d.meta_id, d.exec_time, d.agent_id, d.chat_id, d.task_type, d.model, d.thinking, %s, %s, d.content, d.response_schema, d.started, m.cycle, m.raw_time, m.cron
+	rows, err := db.Query(fmt.Sprintf(`SELECT d.id, d.meta_id, d.exec_time, d.agent_id, d.chat_id, d.task_type, d.model, d.thinking, d.reasoning_effort, %s, %s, d.content, d.response_schema, d.started, m.cycle, m.raw_time, m.cron
 		FROM task_detail d
 		LEFT JOIN task_meta m ON m.id = d.meta_id
 		WHERE d.id IN (%s)`, cronVerifySelectExpr(db, "task_detail", "d.verify"), cronRouterDisableSelectExpr(db, "task_detail", "d.router_disable"), placeholders(len(detailIDs))), intsToInterfaces(detailIDs)...)
@@ -7008,11 +7019,12 @@ func loadCronDetailLogMap(db *sql.DB, detailIDs []int) (map[int]cronDetailResult
 	for rows.Next() {
 		var item cronDetailResult
 		var th, verify, routerDisable int
-		if err := rows.Scan(&item.ID, &item.MetaID, &item.ExecTime, &item.AgentID, &item.ChatID, &item.Type, &item.Model, &th, &verify, &routerDisable, &item.Content, &item.ResponseSchema, &item.Started, &item.Cycle, &item.RawTime, &item.Cron); err != nil {
+		if err := rows.Scan(&item.ID, &item.MetaID, &item.ExecTime, &item.AgentID, &item.ChatID, &item.Type, &item.Model, &th, &item.ReasoningEffort, &verify, &routerDisable, &item.Content, &item.ResponseSchema, &item.Started, &item.Cycle, &item.RawTime, &item.Cron); err != nil {
 			return nil, err
 		}
 		item.Type = sharedutil.NormalizeTaskType(item.Type)
 		item.Thinking = th != 0
+		item.ReasoningEffort = normalizeReasoningEffort(item.ReasoningEffort)
 		item.Verify = verify != 0
 		item.RouterDisable = routerDisable != 0
 		result[item.ID] = item
@@ -7261,7 +7273,7 @@ func escapeCronLikeContains(value string) string {
 }
 
 func queryCronMetas(db *sql.DB, filter cronMetaFilter) ([]cronMetaResult, error) {
-	query := fmt.Sprintf(`SELECT id, cycle, raw_time, agent_id, model, thinking, %s, %s, cron, content, response_schema, chat_id, task_type,
+	query := fmt.Sprintf(`SELECT id, cycle, raw_time, agent_id, model, thinking, reasoning_effort, %s, %s, cron, content, response_schema, chat_id, task_type,
 		COALESCE((SELECT GROUP_CONCAT(DISTINCT status_detail.started) FROM task_detail status_detail WHERE status_detail.meta_id = task_meta.id), '')
 		FROM task_meta WHERE 1=1`, cronVerifySelect(db, "task_meta"), cronRouterDisableSelect(db, "task_meta"))
 	args := make([]interface{}, 0, 10)
@@ -7322,7 +7334,7 @@ func queryCronMetas(db *sql.DB, filter cronMetaFilter) ([]cronMetaResult, error)
 			verify        int
 			routerDisable int
 		)
-		if err := rows.Scan(&item.ID, &item.Cycle, &item.RawTime, &item.AgentID, &item.Model, &th, &verify, &routerDisable, &item.Cron, &item.Content, &item.ResponseSchema, &item.ChatID, &item.Type, &item.DetailStatuses); err != nil {
+		if err := rows.Scan(&item.ID, &item.Cycle, &item.RawTime, &item.AgentID, &item.Model, &th, &item.ReasoningEffort, &verify, &routerDisable, &item.Cron, &item.Content, &item.ResponseSchema, &item.ChatID, &item.Type, &item.DetailStatuses); err != nil {
 			return nil, err
 		}
 		item.Type = sharedutil.NormalizeTaskType(item.Type)
@@ -7373,7 +7385,7 @@ func queryCronDetails(db *sql.DB, filter cronDetailFilter) ([]cronDetailResult, 
 	if !hasTableColumn(db, "task_detail", "replied_at") {
 		selectRepliedAt = `'' AS replied_at`
 	}
-	query := fmt.Sprintf(`SELECT d.id, d.meta_id, d.exec_time, d.agent_id, d.chat_id, d.meta_ref, d.task_type, d.model, d.thinking, %s, %s, d.content, %s, %s, %s, d.started, m.cycle, m.raw_time, m.cron
+	query := fmt.Sprintf(`SELECT d.id, d.meta_id, d.exec_time, d.agent_id, d.chat_id, d.meta_ref, d.task_type, d.model, d.thinking, d.reasoning_effort, %s, %s, d.content, %s, %s, %s, d.started, m.cycle, m.raw_time, m.cron
 		FROM task_detail d
 		INNER JOIN task_meta m ON m.id = d.meta_id
 		WHERE 1=1`, cronVerifySelectExpr(db, "task_detail", "d.verify"), cronRouterDisableSelectExpr(db, "task_detail", "d.router_disable"), selectResponseSchema, selectResultContent, selectRepliedAt)
@@ -7433,7 +7445,7 @@ func queryCronDetails(db *sql.DB, filter cronDetailFilter) ([]cronDetailResult, 
 			verify        int
 			routerDisable int
 		)
-		if err := rows.Scan(&item.ID, &item.MetaID, &item.ExecTime, &item.AgentID, &item.ChatID, &item.MetaRef, &item.Type, &item.Model, &th, &verify, &routerDisable, &item.Content, &item.ResponseSchema, &item.ResultContent, &item.RepliedAt, &item.Started, &item.Cycle, &item.RawTime, &item.Cron); err != nil {
+		if err := rows.Scan(&item.ID, &item.MetaID, &item.ExecTime, &item.AgentID, &item.ChatID, &item.MetaRef, &item.Type, &item.Model, &th, &item.ReasoningEffort, &verify, &routerDisable, &item.Content, &item.ResponseSchema, &item.ResultContent, &item.RepliedAt, &item.Started, &item.Cycle, &item.RawTime, &item.Cron); err != nil {
 			return nil, err
 		}
 		item.Type = sharedutil.NormalizeTaskType(item.Type)
@@ -7608,14 +7620,15 @@ func logCronDetailStatusByID(db *sql.DB, detailID int, action string) {
 	if hasTableColumn(db, "task_detail", "response_schema") {
 		selectResponseSchema = `response_schema`
 	}
-	row := db.QueryRow(fmt.Sprintf(`SELECT id, meta_id, exec_time, agent_id, chat_id, %s, model, thinking, %s, %s, content, %s, started FROM task_detail WHERE id = ?`,
+	row := db.QueryRow(fmt.Sprintf(`SELECT id, meta_id, exec_time, agent_id, chat_id, %s, model, thinking, reasoning_effort, %s, %s, content, %s, started FROM task_detail WHERE id = ?`,
 		selectMetaRef, cronVerifySelect(db, "task_detail"), cronRouterDisableSelect(db, "task_detail"), selectResponseSchema), detailID)
 	var d cronDetailResult
 	var th, verify, routerDisable int
-	if err := row.Scan(&d.ID, &d.MetaID, &d.ExecTime, &d.AgentID, &d.ChatID, &d.MetaRef, &d.Model, &th, &verify, &routerDisable, &d.Content, &d.ResponseSchema, &d.Started); err != nil {
+	if err := row.Scan(&d.ID, &d.MetaID, &d.ExecTime, &d.AgentID, &d.ChatID, &d.MetaRef, &d.Model, &th, &d.ReasoningEffort, &verify, &routerDisable, &d.Content, &d.ResponseSchema, &d.Started); err != nil {
 		return
 	}
 	d.Thinking = th != 0
+	d.ReasoningEffort = normalizeReasoningEffort(d.ReasoningEffort)
 	d.Verify = verify != 0
 	d.RouterDisable = routerDisable != 0
 	appendCronDetailLog(db, cronDetailLogEntry{
@@ -9195,32 +9208,34 @@ func validateProxyCronCreateSchedule(cycle int, rawTime, cronExpr string) (time.
 }
 
 type cronCreateRequest struct {
-	Content        string `json:"content"`
-	Model          string `json:"model"`
-	Thinking       bool   `json:"thinking"`
-	Verify         bool   `json:"verify"`
-	RouterDisable  bool   `json:"router_disable"`
-	RawTime        string `json:"rawTime"`
-	Cycle          int    `json:"cycle"`
-	Cron           string `json:"cron"`
-	ChatID         string `json:"chatId"`
-	Type           string `json:"type"`
-	ResponseSchema string `json:"responseSchema"`
+	Content         string `json:"content"`
+	Model           string `json:"model"`
+	Thinking        bool   `json:"thinking"`
+	ReasoningEffort string `json:"reasoning_effort"`
+	Verify          bool   `json:"verify"`
+	RouterDisable   bool   `json:"router_disable"`
+	RawTime         string `json:"rawTime"`
+	Cycle           int    `json:"cycle"`
+	Cron            string `json:"cron"`
+	ChatID          string `json:"chatId"`
+	Type            string `json:"type"`
+	ResponseSchema  string `json:"responseSchema"`
 }
 
 func (r *cronCreateRequest) UnmarshalJSON(data []byte) error {
 	type rawCronCreateRequest struct {
-		Content        string `json:"content"`
-		Model          string `json:"model"`
-		Thinking       bool   `json:"thinking"`
-		Verify         bool   `json:"verify"`
-		RouterDisable  *bool  `json:"router_disable"`
-		RawTime        string `json:"rawTime"`
-		Cycle          int    `json:"cycle"`
-		Cron           string `json:"cron"`
-		ChatID         string `json:"chatId"`
-		Type           string `json:"type"`
-		ResponseSchema string `json:"responseSchema"`
+		Content         string `json:"content"`
+		Model           string `json:"model"`
+		Thinking        bool   `json:"thinking"`
+		ReasoningEffort string `json:"reasoning_effort"`
+		Verify          bool   `json:"verify"`
+		RouterDisable   *bool  `json:"router_disable"`
+		RawTime         string `json:"rawTime"`
+		Cycle           int    `json:"cycle"`
+		Cron            string `json:"cron"`
+		ChatID          string `json:"chatId"`
+		Type            string `json:"type"`
+		ResponseSchema  string `json:"responseSchema"`
 	}
 
 	var raw rawCronCreateRequest
@@ -9231,6 +9246,7 @@ func (r *cronCreateRequest) UnmarshalJSON(data []byte) error {
 	r.Content = raw.Content
 	r.Model = raw.Model
 	r.Thinking = raw.Thinking
+	r.ReasoningEffort = normalizeReasoningEffort(raw.ReasoningEffort)
 	r.Verify = raw.Verify
 	r.RawTime = raw.RawTime
 	r.Cycle = raw.Cycle
@@ -9243,6 +9259,15 @@ func (r *cronCreateRequest) UnmarshalJSON(data []byte) error {
 		r.RouterDisable = *raw.RouterDisable
 	}
 	return nil
+}
+
+func normalizeReasoningEffort(value string) string {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "low", "medium", "high":
+		return strings.ToLower(strings.TrimSpace(value))
+	default:
+		return "medium"
+	}
 }
 
 func createCronTask(agentID string, req cronCreateRequest) (map[string]interface{}, error) {
@@ -9299,8 +9324,8 @@ func createCronTask(agentID string, req cronCreateRequest) (map[string]interface
 		rawTime = req.RawTime
 	}
 
-	res, err := db.Exec(`INSERT INTO task_meta (cycle, raw_time, agent_id, model, thinking, verify, router_disable, cron, content, response_schema, chat_id, task_type) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-		req.Cycle, rawTime, agentID, req.Model, thinkInt, verifyInt, routerDisableInt, cronExpr, req.Content, req.ResponseSchema, req.ChatID, req.Type)
+	res, err := db.Exec(`INSERT INTO task_meta (cycle, raw_time, agent_id, model, thinking, reasoning_effort, verify, router_disable, cron, content, response_schema, chat_id, task_type) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		req.Cycle, rawTime, agentID, req.Model, thinkInt, req.ReasoningEffort, verifyInt, routerDisableInt, cronExpr, req.Content, req.ResponseSchema, req.ChatID, req.Type)
 	if err != nil {
 		return nil, fmt.Errorf("insert error: %w", err)
 	}
@@ -9325,8 +9350,8 @@ func createCronTask(agentID string, req cronCreateRequest) (map[string]interface
 
 	if req.Cycle >= 0 && req.Cycle <= 2 && rawTime != "" {
 		t, _ := time.ParseInLocation("2006-01-02 15:04", rawTime, time.Local)
-		detailRes, _ := db.Exec(`INSERT OR IGNORE INTO task_detail (meta_id, exec_time, agent_id, chat_id, task_type, model, thinking, verify, router_disable, content, response_schema, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,0)`,
-			metaID, t.Unix(), agentID, req.ChatID, req.Type, req.Model, thinkInt, verifyInt, routerDisableInt, req.Content, req.ResponseSchema)
+		detailRes, _ := db.Exec(`INSERT OR IGNORE INTO task_detail (meta_id, exec_time, agent_id, chat_id, task_type, model, thinking, reasoning_effort, verify, router_disable, content, response_schema, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0)`,
+			metaID, t.Unix(), agentID, req.ChatID, req.Type, req.Model, thinkInt, req.ReasoningEffort, verifyInt, routerDisableInt, req.Content, req.ResponseSchema)
 		if detailRes != nil {
 			if n, _ := detailRes.RowsAffected(); n > 0 {
 				if detailID, err := detailRes.LastInsertId(); err == nil {
@@ -9339,8 +9364,8 @@ func createCronTask(agentID string, req cronCreateRequest) (map[string]interface
 			day := t.AddDate(0, 0, 1)
 			for !day.After(end) {
 				if req.Cycle == 2 || (day.Weekday() >= time.Monday && day.Weekday() <= time.Friday) {
-					detailRes, _ := db.Exec(`INSERT OR IGNORE INTO task_detail (meta_id, exec_time, agent_id, chat_id, task_type, model, thinking, verify, router_disable, content, response_schema, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,0)`,
-						metaID, day.Unix(), agentID, req.ChatID, req.Type, req.Model, thinkInt, verifyInt, routerDisableInt, req.Content, req.ResponseSchema)
+					detailRes, _ := db.Exec(`INSERT OR IGNORE INTO task_detail (meta_id, exec_time, agent_id, chat_id, task_type, model, thinking, reasoning_effort, verify, router_disable, content, response_schema, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0)`,
+						metaID, day.Unix(), agentID, req.ChatID, req.Type, req.Model, thinkInt, req.ReasoningEffort, verifyInt, routerDisableInt, req.Content, req.ResponseSchema)
 					if detailRes != nil {
 						if n, _ := detailRes.RowsAffected(); n > 0 {
 							if detailID, err := detailRes.LastInsertId(); err == nil {
@@ -9360,8 +9385,8 @@ func createCronTask(agentID string, req cronCreateRequest) (map[string]interface
 		end := start.Add(5 * 24 * time.Hour)
 		tick := start
 		for !tick.After(end) {
-			detailRes, _ := db.Exec(`INSERT OR IGNORE INTO task_detail (meta_id, exec_time, agent_id, chat_id, task_type, model, thinking, verify, router_disable, content, response_schema, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,0)`,
-				metaID, tick.Unix(), agentID, req.ChatID, req.Type, req.Model, thinkInt, verifyInt, routerDisableInt, req.Content, req.ResponseSchema)
+			detailRes, _ := db.Exec(`INSERT OR IGNORE INTO task_detail (meta_id, exec_time, agent_id, chat_id, task_type, model, thinking, reasoning_effort, verify, router_disable, content, response_schema, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0)`,
+				metaID, tick.Unix(), agentID, req.ChatID, req.Type, req.Model, thinkInt, req.ReasoningEffort, verifyInt, routerDisableInt, req.Content, req.ResponseSchema)
 			if detailRes != nil {
 				if n, _ := detailRes.RowsAffected(); n > 0 {
 					if detailID, err := detailRes.LastInsertId(); err == nil {
@@ -9718,8 +9743,8 @@ func createImmediateCronTaskFromConnect(db *sql.DB, meta *connectsvc.Meta, reqs 
 	}, connectsvc.ImmediateCronTaskPersistence{
 		InsertMeta: func(seed *connectsvc.ImmediateCronTaskSeed) (int, error) {
 			taskType := sharedutil.NormalizeTaskType(seed.TaskType)
-			res, err := db.Exec(`INSERT INTO task_meta (cycle, raw_time, agent_id, chat_id, task_type, model, thinking, verify, router_disable, cron, content, response_schema) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-				0, seed.RawTime, seed.AgentID, seed.ChatID, taskType, seed.Model, boolToInt(seed.Thinking), boolToInt(seed.Verify), boolToInt(seed.RouterDisable), "", seed.Content, seed.ResponseSchema)
+			res, err := db.Exec(`INSERT INTO task_meta (cycle, raw_time, agent_id, chat_id, task_type, model, thinking, reasoning_effort, verify, router_disable, cron, content, response_schema) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+				0, seed.RawTime, seed.AgentID, seed.ChatID, taskType, seed.Model, boolToInt(seed.Thinking), seed.ReasoningEffort, boolToInt(seed.Verify), boolToInt(seed.RouterDisable), "", seed.Content, seed.ResponseSchema)
 			if err != nil {
 				return 0, err
 			}
@@ -9747,8 +9772,8 @@ func createImmediateCronTaskFromConnect(db *sql.DB, meta *connectsvc.Meta, reqs 
 		},
 		InsertDetail: func(metaID int, chatID string, seed *connectsvc.ImmediateCronTaskSeed) (int, error) {
 			taskType := sharedutil.NormalizeTaskType(seed.TaskType)
-			res, err := db.Exec(`INSERT OR IGNORE INTO task_detail (meta_id, exec_time, agent_id, chat_id, meta_ref, task_type, model, thinking, verify, router_disable, content, response_schema, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-				metaID, seed.ExecTime, seed.AgentID, chatID, seed.MetaRef, taskType, seed.Model, boolToInt(seed.Thinking), boolToInt(seed.Verify), boolToInt(seed.RouterDisable), seed.Content, seed.ResponseSchema, seed.Started)
+			res, err := db.Exec(`INSERT OR IGNORE INTO task_detail (meta_id, exec_time, agent_id, chat_id, meta_ref, task_type, model, thinking, reasoning_effort, verify, router_disable, content, response_schema, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+				metaID, seed.ExecTime, seed.AgentID, chatID, seed.MetaRef, taskType, seed.Model, boolToInt(seed.Thinking), seed.ReasoningEffort, boolToInt(seed.Verify), boolToInt(seed.RouterDisable), seed.Content, seed.ResponseSchema, seed.Started)
 			if err != nil {
 				return 0, err
 			}
@@ -9987,19 +10012,20 @@ func lookupTokenByModel(db *sql.DB, model string) (string, error) {
 }
 
 type dueTask struct {
-	ID             int
-	MetaID         int
-	ExecTime       int64
-	AgentID        string
-	ChatID         string
-	MetaRef        string
-	TaskType       string
-	Model          string
-	Thinking       bool
-	Verify         bool
-	RouterDisable  bool
-	Content        string
-	ResponseSchema string
+	ID              int
+	MetaID          int
+	ExecTime        int64
+	AgentID         string
+	ChatID          string
+	MetaRef         string
+	TaskType        string
+	Model           string
+	Thinking        bool
+	ReasoningEffort string
+	Verify          bool
+	RouterDisable   bool
+	Content         string
+	ResponseSchema  string
 }
 
 // setDeviceIDHeader preserves the public Header spelling expected by upstream.
@@ -10088,6 +10114,11 @@ func runDueTask(p *ProxyServer, db *sql.DB, task dueTask, alreadyStarted bool) b
 	metaMap["type"] = chatTypeScheduledTask
 	metaMap["cron_type"] = task.TaskType
 	metaMap["thinking"] = task.Thinking
+	if task.Thinking {
+		metaMap["reasoning_effort"] = normalizeReasoningEffort(task.ReasoningEffort)
+	} else {
+		delete(metaMap, "reasoning_effort")
+	}
 	metaMap["verify"] = task.Verify
 	metaMap["router_disable"] = task.RouterDisable
 	injectProxyApplicationDataDirMetadata(metaMap, p.AgentDir)
@@ -10205,7 +10236,7 @@ func cronExecuteOnce(p *ProxyServer) {
 
 	now := time.Now()
 	oneHourAgo := now.Add(-1 * time.Hour)
-	rows, err := db.Query(fmt.Sprintf(`SELECT id, meta_id, exec_time, agent_id, chat_id, meta_ref, task_type, model, thinking, %s, %s, content, response_schema FROM task_detail WHERE started = 0 AND exec_time <= ? AND exec_time >= ? ORDER BY exec_time, id`,
+	rows, err := db.Query(fmt.Sprintf(`SELECT id, meta_id, exec_time, agent_id, chat_id, meta_ref, task_type, model, thinking, reasoning_effort, %s, %s, content, response_schema FROM task_detail WHERE started = 0 AND exec_time <= ? AND exec_time >= ? ORDER BY exec_time, id`,
 		cronVerifySelect(db, "task_detail"), cronRouterDisableSelect(db, "task_detail")),
 		now.Unix(), oneHourAgo.Unix())
 	if err != nil {
@@ -10217,11 +10248,12 @@ func cronExecuteOnce(p *ProxyServer) {
 	for rows.Next() {
 		var item dueTask
 		var thinking, verify, routerDisable int
-		if err := rows.Scan(&item.ID, &item.MetaID, &item.ExecTime, &item.AgentID, &item.ChatID, &item.MetaRef, &item.TaskType, &item.Model, &thinking, &verify, &routerDisable, &item.Content, &item.ResponseSchema); err != nil {
+		if err := rows.Scan(&item.ID, &item.MetaID, &item.ExecTime, &item.AgentID, &item.ChatID, &item.MetaRef, &item.TaskType, &item.Model, &thinking, &item.ReasoningEffort, &verify, &routerDisable, &item.Content, &item.ResponseSchema); err != nil {
 			continue
 		}
 		item.TaskType = sharedutil.NormalizeTaskType(item.TaskType)
 		item.Thinking = thinking != 0
+		item.ReasoningEffort = normalizeReasoningEffort(item.ReasoningEffort)
 		item.Verify = verify != 0
 		item.RouterDisable = routerDisable != 0
 		tasks = append(tasks, item)
@@ -10465,8 +10497,33 @@ func syncForwardedSiteField(reqData map[string]interface{}, metaMap map[string]i
 	delete(reqData, "html")
 }
 
+func syncForwardedReasoningEffort(reqData map[string]interface{}, metaMap map[string]interface{}) {
+	if reqData != nil {
+		delete(reqData, "reasoning_effort")
+	}
+	if metaMap == nil {
+		return
+	}
+	if thinking, ok := metaMap["thinking"].(bool); ok && !thinking {
+		delete(metaMap, "reasoning_effort")
+		return
+	}
+	value, ok := metaMap["reasoning_effort"].(string)
+	if !ok {
+		delete(metaMap, "reasoning_effort")
+		return
+	}
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "low", "medium", "high":
+		metaMap["reasoning_effort"] = strings.ToLower(strings.TrimSpace(value))
+	default:
+		delete(metaMap, "reasoning_effort")
+	}
+}
+
 func syncForwardedChatRequestFlags(reqData map[string]interface{}, metaMap map[string]interface{}) {
 	syncForwardedBoolField(reqData, metaMap, "thinking")
+	syncForwardedReasoningEffort(reqData, metaMap)
 	syncForwardedBoolField(reqData, metaMap, "verify")
 	syncForwardedSiteField(reqData, metaMap)
 	syncForwardedBoolField(reqData, metaMap, "router_disable")

@@ -169,14 +169,14 @@ public class DefMemoryService extends BaseFunction implements MemoryService {
         // 不为定时任务，不为Task，不为后台任务、不为归纳Skills、不为Profile整理
         // Task禁止更新，外部不受控Query会干扰长期记忆
         // 知识库整理部分由KnowledgeService决策
-        // Original为原始请求，Query为改写请求（等同Answer），不保存无价值记忆
+        // Original为原始请求，Query为改写请求（等同Answer），不保存无价值（信息过载或无用）记忆
         return !FeatureFlag.isProfileCommit(workTask) && !FeatureFlag.isCron(workTask) && !FeatureFlag.isTask(workTask) && !FeatureFlag.isDaemon(workTask) && !FeatureFlag.isKnowledgeCommit(workTask) && !FeatureFlag.isSkillExtract(workTask) && ((!ComplexityUtils.score(workTask.getOriginal() + System.lineSeparator() + workTask.getQuery()).is(ComplexityMode.FAST_REPLY)));
     }
 
     protected Boolean allowedUpdateMemory(WorkflowTask workTask) throws Exception {
         // 不为非定时任务或Task的后台任务、不为归纳Skills、不为Profile整理
         // 知识库整理部分由KnowledgeService决策
-        // Original为原始请求，Query为改写请求（等同Answer），不保存无价值记忆
+        // Original为原始请求，Query为改写请求（等同Answer），不保存无价值（信息过载或无用）记忆
         return (!FeatureFlag.isDaemon(workTask) || FeatureFlag.isCron(workTask) || FeatureFlag.isTask(workTask)) && !FeatureFlag.isProfileCommit(workTask) && !FeatureFlag.isKnowledgeCommit(workTask) && !FeatureFlag.isSkillExtract(workTask) && ((!ComplexityUtils.score(workTask.getOriginal() + System.lineSeparator() + workTask.getQuery()).is(ComplexityMode.FAST_REPLY)));
     }
 

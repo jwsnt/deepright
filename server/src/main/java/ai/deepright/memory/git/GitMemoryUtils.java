@@ -13,7 +13,7 @@ public class GitMemoryUtils {
 
     public static String buildMarkdown(WorkflowTask workTask, String content) throws Exception {
         StringBuffer title = new StringBuffer().append("|").append(XmlResourceLang.get(GitMemoryService.LANG_KEY_DATETIME)).append("|").append(XmlResourceLang.get(GitMemoryService.LANG_KEY_IMPORTANT)).append("|").append(XmlResourceLang.get(GitMemoryService.LANG_KEY_DIGEST)).append("|").append(XmlResourceLang.get(GitMemoryService.LANG_KEY_NEEDS)).append("|");
-        StringBuilder buffer = new StringBuilder(title.toString()).append(System.lineSeparator()).append("|---|---|---|---|---|");
+        StringBuilder buffer = new StringBuilder(title.toString()).append(System.lineSeparator()).append("|---|---|---|---|");
         for (String raw : StringUtils.defaultString(content).split("\\R")) {
             String line = StringUtils.trimToEmpty(raw);
             if (StringUtils.isBlank(line)) {
@@ -26,10 +26,9 @@ public class GitMemoryUtils {
             }
             String datetime = GitMemoryUtils.readMemoryField(sections, offset, "datetime");
             String important = GitMemoryUtils.readMemoryField(sections, offset + 1, "important");
-            String digest = GitMemoryUtils.readMemoryField(sections, offset + 2, null);
-            String entity = GitMemoryUtils.readMemoryField(sections, offset + 3, null);
-            String needs = GitMemoryUtils.readMemoryField(sections, offset + 4, null);
-            buffer.append(System.lineSeparator()).append("|").append(GitMemoryUtils.escapeMarkdownCell(datetime)).append("|").append(GitMemoryUtils.escapeMarkdownCell(important)).append("|").append(GitMemoryUtils.escapeMarkdownCell(digest)).append("|").append(GitMemoryUtils.escapeMarkdownCell(entity)).append("|").append(GitMemoryUtils.escapeMarkdownCell(needs)).append("|");
+            String digest = GitMemoryUtils.readMemoryField(sections, offset + 3, null);
+            String needs = GitMemoryUtils.readMemoryField(sections, offset + 2, null);
+            buffer.append(System.lineSeparator()).append("|").append(GitMemoryUtils.escapeMarkdownCell(datetime)).append("|").append(GitMemoryUtils.escapeMarkdownCell(important)).append("|").append(GitMemoryUtils.escapeMarkdownCell(digest)).append("|").append(GitMemoryUtils.escapeMarkdownCell(needs)).append("|");
         }
         return buffer.toString();
     }

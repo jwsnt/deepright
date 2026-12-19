@@ -52,6 +52,9 @@ import org.unix4j.line.Line;
 import org.unix4j.unix.Grep;
 
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 @Slf4j
@@ -59,7 +62,9 @@ import java.util.*;
 @Setter
 public class GitMemoryService extends BaseFunction implements GitPath, MemoryService {
 
-    public static final FastDateFormat DATE_FORMAT = FastDateFormat.getInstance("yyyy-MM-dd HH:mm:ss");
+    private static final DateTimeFormatter DATE_FORMAT_ZONE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+    public static final FastDateFormat DATE_FORMAT_FAST = FastDateFormat.getInstance("yyyy-MM-dd HH:mm:ss");
 
     public static final String LANG_KEY_RECALL_MESSAGE = "memory.recall.message";
 
@@ -127,8 +132,8 @@ public class GitMemoryService extends BaseFunction implements GitPath, MemorySer
         // 如果没有指定After就使用LastTimeLine
         Long lastTimeline = History.buildLastTimeline(workTask.getHistories());
         // 如果没有Before则lastTimeline（最新的历史记录之前的提交）
-        String b = recall.hasBefore() ? (" --before " + FeatureUtils.escapeShell(workTask, recall.getBefore()) + " ") : (lastTimeline != null ? " --before " + FeatureUtils.escapeShell(workTask, GitMemoryService.DATE_FORMAT.format(lastTimeline)) : "");
-        String a = recall.hasAfter() ? (" --after " + FeatureUtils.escapeShell(workTask, recall.getAfter()) + " ") : "";
+        String b = recall.hasBefore() ? (" --before " + FeatureUtils.escapeShell(workTask, this.buildServerTime(workTask, recall.getBefore())) + " ") : (lastTimeline != null ? " --before " + FeatureUtils.escapeShell(workTask, GitMemoryService.DATE_FORMAT_FAST.format(lastTimeline)) : "");
+        String a = recall.hasAfter() ? (" --after " + FeatureUtils.escapeShell(workTask, this.buildServerTime(workTask, recall.getAfter())) + " ") : "";
         String g = this.buildRecallGrep(workTask, recall);
         // git log -n 20 --grep='' --format="%h" | xargs -r git show -p --pretty=format:''  | grep '^+' | grep -v '^+++' | cut -c 2-
         String l = new StringBuffer(FeatureUtils.escapeShell(workTask, this.buildGitApp(workTask))).append(" log -n ").append(this.buildRecall(workTask)).append(b).append(a).append(g).append(" ").toString();
@@ -289,6 +294,14 @@ public class GitMemoryService extends BaseFunction implements GitPath, MemorySer
         return buffer.toString();
     }
 
+    protected String buildServerTime(WorkflowTask workTask, String clientTime) throws Exception {
+        String clientTimezone = FeatureUtils.buildTimezone(workTask);
+        ZoneId clientZone = StringUtils.isBlank(clientTimezone) ? ZoneId.systemDefault() : ZoneId.of(clientTimezone);
+        ZoneId serverZone = ZoneId.systemDefault();
+        LocalDateTime localTime = LocalDateTime.parse(clientTime, GitMemoryService.DATE_FORMAT_ZONE);
+        return localTime.atZone(clientZone).withZoneSameInstant(serverZone).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+    }
+
     // 全量存储，但只召回重要的，grep '\[important=1\]'
     protected CliPubData buildInitData(WorkflowTask workTask) throws Exception {
         // --before="2026-03-26 11:25:23"
@@ -381,14 +394,14 @@ public class GitMemoryService extends BaseFunction implements GitPath, MemorySer
                     Map<String, Object> memory = JsonUtils.read(this.buffer.toString(), Map.class);
                     WorkflowException.checkCondition(MapUtils.isEmpty(memory), "The git memory commit can not be empty");
                     Integer important = MapUtils.getInteger(memory, "important", 0);
-                    digest = "[datetime=" + GitMemoryService.DATE_FORMAT.format(this.workTask.getCreated()) + "][important=" + important + "][needs=" + MapUtils.getString(memory, "needs") + "][digest=" + MapUtils.getString(memory, "digest", "") + "]";
+                    digest = "[datetime=" + GitMemoryService.DATE_FORMAT_FAST.format(this.workTask.getCreated()) + "][important=" + important + "][needs=" + MapUtils.getString(memory, "needs") + "][digest=" + MapUtils.getString(memory, "digest", "") + "]";
                     why = MapUtils.getString(memory, "why_do_this");
                     if (log.isInfoEnabled()) {
                         log.info("The long-term memory refreshed, important={}, why={}", important, why);
                     }
                 } else if (log.isWarnEnabled()) {
                     log.warn("The long-term memory refresh failed, the result is not JSON.");
-                    digest = "[datetime=" + GitMemoryService.DATE_FORMAT.format(this.workTask.getCreated()) + "][important=0][digest=" + this.workTask.getOriginal() + "]";
+                    digest = "[datetime=" + GitMemoryService.DATE_FORMAT_FAST.format(this.workTask.getCreated()) + "][important=0][digest=" + this.workTask.getOriginal() + "]";
                 }
                 // 使用>覆盖，只保留Git
                 String gitData = this.gitPath.buildGitData(this.workTask);

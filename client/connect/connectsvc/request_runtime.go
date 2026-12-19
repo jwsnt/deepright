@@ -32,20 +32,21 @@ type CompletedReplyDispatchOptions struct {
 }
 
 type ImmediateCronTaskSeed struct {
-	RawTime        string
-	ExecTime       int64
-	AgentID        string
-	ChatID         string
-	TaskType       string
-	Model          string
-	Thinking       bool
-	Verify         bool
-	RouterDisable  bool
-	Content        string
-	ResponseSchema string
-	MetaRef        string
-	Started        int
-	LastRequestID  string
+	RawTime         string
+	ExecTime        int64
+	AgentID         string
+	ChatID          string
+	TaskType        string
+	Model           string
+	Thinking        bool
+	ReasoningEffort string
+	Verify          bool
+	RouterDisable   bool
+	Content         string
+	ResponseSchema  string
+	MetaRef         string
+	Started         int
+	LastRequestID   string
 }
 
 type ImmediateCronTaskResult struct {
@@ -272,20 +273,21 @@ func BuildImmediateCronTaskSeed(meta *Meta, reqs []Request, started int, buildCo
 	}
 
 	return &ImmediateCronTaskSeed{
-		RawTime:        time.Now().Format("2006-01-02 15:04"),
-		ExecTime:       time.Now().Unix(),
-		AgentID:        strings.TrimSpace(meta.AgentID),
-		ChatID:         strings.TrimSpace(meta.ChatID),
-		TaskType:       strings.TrimSpace(firstNonEmpty(meta.Key, meta.Name)),
-		Model:          strings.TrimSpace(meta.Model),
-		Thinking:       meta.Thinking,
-		Verify:         meta.Verify,
-		RouterDisable:  meta.RouterDisable,
-		Content:        content,
-		ResponseSchema: strings.TrimSpace(LastRequest(reqs).ResponseSchema),
-		MetaRef:        strings.Join(metaRefs, ","),
-		Started:        started,
-		LastRequestID:  LastRequestID(reqs),
+		RawTime:         time.Now().Format("2006-01-02 15:04"),
+		ExecTime:        time.Now().Unix(),
+		AgentID:         strings.TrimSpace(meta.AgentID),
+		ChatID:          strings.TrimSpace(meta.ChatID),
+		TaskType:        strings.TrimSpace(firstNonEmpty(meta.Key, meta.Name)),
+		Model:           strings.TrimSpace(meta.Model),
+		Thinking:        meta.Thinking,
+		ReasoningEffort: normalizeThinkingEffort(meta.Thinking, meta.ReasoningEffort),
+		Verify:          meta.Verify,
+		RouterDisable:   meta.RouterDisable,
+		Content:         content,
+		ResponseSchema:  strings.TrimSpace(LastRequest(reqs).ResponseSchema),
+		MetaRef:         strings.Join(metaRefs, ","),
+		Started:         started,
+		LastRequestID:   LastRequestID(reqs),
 	}, nil
 }
 

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"knowledge/knowledgecore"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	_ "github.com/glebarez/go-sqlite"
@@ -131,6 +133,22 @@ func init() {
 }
 
 var structCache outputCache
+var outputTraceSequence atomic.Uint64
+
+func metadataTraceStart(traceID, stage, detail string) time.Time {
+	startedAt := time.Now()
+	log.Printf("[agent-metadata] component=agentcore ts=%s trace=%s event=start stage=%s %s", startedAt.Format(time.RFC3339Nano), traceID, stage, strings.TrimSpace(detail))
+	return startedAt
+}
+
+func metadataTraceDone(traceID, stage string, startedAt time.Time, err error, detail string) {
+	event := "done"
+	if err != nil {
+		event = "error"
+		detail = strings.TrimSpace(detail + " err=" + err.Error())
+	}
+	log.Printf("[agent-metadata] component=agentcore ts=%s trace=%s event=%s stage=%s elapsed_ms=%d %s", time.Now().Format(time.RFC3339Nano), traceID, event, stage, time.Since(startedAt).Milliseconds(), strings.TrimSpace(detail))
+}
 
 type outputCache struct {
 	mu      sync.Mutex
@@ -355,7 +373,7 @@ func UpdateAgentConfig(agentDir string, updates []byte) error {
 	return nil
 }
 
-func scanAgents(root string) ([]Agent, error) {
+func scanAgents(root string, traceID string) ([]Agent, error) {
 	absRoot, err := filepath.Abs(root)
 	if err != nil {
 		return nil, fmt.Errorf("cannot resolve path: %w", err)
@@ -372,6 +390,7 @@ func scanAgents(root string) ([]Agent, error) {
 			continue
 		}
 		agentDir := filepath.Join(absRoot, entry.Name())
+		agentStartedAt := metadataTraceStart(traceID, "scan_agent", "agent_id="+entry.Name())
 
 		soul := readFileContent(filepath.Join(agentDir, "SOUL.md"))
 		user := readFileContent(filepath.Join(agentDir, "USER.md"))
@@ -382,10 +401,13 @@ func scanAgents(root string) ([]Agent, error) {
 		var skills []Skill
 		skillsDir := filepath.Join(agentDir, "skills")
 		if info, err := os.Stat(skillsDir); err == nil && info.IsDir() {
+			skillsStartedAt := metadataTraceStart(traceID, "scan_agent_skills", "agent_id="+entry.Name())
 			skills, err = skillscore.ScanAgentSkills(skillsDir)
 			if err != nil {
+				metadataTraceDone(traceID, "scan_agent_skills", skillsStartedAt, err, "agent_id="+entry.Name())
 				return nil, fmt.Errorf("scanning skills for agent %s: %w", entry.Name(), err)
 			}
+			metadataTraceDone(traceID, "scan_agent_skills", skillsStartedAt, nil, "agent_id="+entry.Name())
 		}
 		if skills == nil {
 			skills = []Skill{}
@@ -409,6 +431,7 @@ func scanAgents(root string) ([]Agent, error) {
 			User:              user,
 			Skills:            skills,
 		})
+		metadataTraceDone(traceID, "scan_agent", agentStartedAt, nil, "agent_id="+entry.Name())
 	}
 	sortAgents(agents)
 	return agents, nil
@@ -890,32 +913,58 @@ func isProcessRunning(pid int) bool {
 	}
 }
 
-func buildOutput(root string, appDir string, deviceID string) (*Output, error) {
-	agents, err := scanAgents(root)
+func buildOutput(root string, appDir string, deviceID string, traceID string) (*Output, error) {
+	stageStartedAt := metadataTraceStart(traceID, "scan_agents", "")
+	agents, err := scanAgents(root, traceID)
 	if err != nil {
+		metadataTraceDone(traceID, "scan_agents", stageStartedAt, err, "")
 		return nil, err
 	}
+	metadataTraceDone(traceID, "scan_agents", stageStartedAt, nil, fmt.Sprintf("agent_count=%d", len(agents)))
 
 	if deviceID == "" {
 		deviceID = generateDeviceID()
 	}
+	stageStartedAt = metadataTraceStart(traceID, "detect_app", "")
 	appPath := detectApp()
+	metadataTraceDone(traceID, "detect_app", stageStartedAt, nil, "")
+	stageStartedAt = metadataTraceStart(traceID, "detect_timezone", "")
+	timezone := detectTimezone()
+	metadataTraceDone(traceID, "detect_timezone", stageStartedAt, nil, "")
+	stageStartedAt = metadataTraceStart(traceID, "detect_terminal", "")
+	terminal := detectTerminal()
+	metadataTraceDone(traceID, "detect_terminal", stageStartedAt, nil, "")
+	stageStartedAt = metadataTraceStart(traceID, "detect_plugins", "")
+	plugins := detectPlugins(appPath)
+	metadataTraceDone(traceID, "detect_plugins", stageStartedAt, nil, fmt.Sprintf("plugin_count=%d", len(plugins)))
+	stageStartedAt = metadataTraceStart(traceID, "lookup_knowledge", "")
+	knowledge := lookupKnowledge(resolveAppDir(root, appDir))
+	metadataTraceDone(traceID, "lookup_knowledge", stageStartedAt, nil, "")
+	stageStartedAt = metadataTraceStart(traceID, "detect_git", "")
+	gitPath := detectGit()
+	metadataTraceDone(traceID, "detect_git", stageStartedAt, nil, "")
+	stageStartedAt = metadataTraceStart(traceID, "detect_gateway", "")
+	gateway := detectGateway()
+	metadataTraceDone(traceID, "detect_gateway", stageStartedAt, nil, "")
+	stageStartedAt = metadataTraceStart(traceID, "detect_sys", "")
+	sys := detectSys()
+	metadataTraceDone(traceID, "detect_sys", stageStartedAt, nil, "")
 
 	return &Output{
-		Timezone:  detectTimezone(),
+		Timezone:  timezone,
 		DeviceID:  deviceID,
-		Terminal:  detectTerminal(),
-		Plugins:   detectPlugins(appPath),
-		Knowledge: lookupKnowledge(resolveAppDir(root, appDir)),
-		Git:       detectGit(),
-		Gateway:   detectGateway(),
-		Sys:       detectSys(),
+		Terminal:  terminal,
+		Plugins:   plugins,
+		Knowledge: knowledge,
+		Git:       gitPath,
+		Gateway:   gateway,
+		Sys:       sys,
 		App:       appPath,
 		Agents:    agents,
 	}, nil
 }
 
-func refreshAgentSkills(output *Output) error {
+func refreshAgentSkills(output *Output, traceID string) error {
 	if output == nil {
 		return nil
 	}
@@ -926,10 +975,13 @@ func refreshAgentSkills(output *Output) error {
 			output.Agents[i].Skills = []Skill{}
 			continue
 		}
+		stageStartedAt := metadataTraceStart(traceID, "refresh_agent_skills_for_agent", "agent_id="+output.Agents[i].AgentID)
 		skills, err := skillscore.ScanAgentSkills(skillsDir)
 		if err != nil {
+			metadataTraceDone(traceID, "refresh_agent_skills_for_agent", stageStartedAt, err, "agent_id="+output.Agents[i].AgentID)
 			return fmt.Errorf("scanning skills for agent %s: %w", output.Agents[i].AgentID, err)
 		}
+		metadataTraceDone(traceID, "refresh_agent_skills_for_agent", stageStartedAt, nil, fmt.Sprintf("agent_id=%s skill_count=%d", output.Agents[i].AgentID, len(skills)))
 		if skills == nil {
 			skills = []Skill{}
 		}
@@ -1031,7 +1083,20 @@ func GetOutput(root string, deviceID string, ttl time.Duration) (*Output, error)
 }
 
 func GetOutputForApp(root string, appDir string, deviceID string, ttl time.Duration) (*Output, error) {
+	traceID := fmt.Sprintf("core-%d", outputTraceSequence.Add(1))
+	return GetOutputForAppWithTraceID(root, appDir, deviceID, ttl, traceID)
+}
+
+// GetOutputForAppWithTraceID lets callers correlate their surrounding metadata
+// stages with the internal Agent and Skill scan.
+func GetOutputForAppWithTraceID(root string, appDir string, deviceID string, ttl time.Duration, traceID string) (*Output, error) {
+	traceID = strings.TrimSpace(traceID)
+	if traceID == "" {
+		traceID = fmt.Sprintf("core-%d", outputTraceSequence.Add(1))
+	}
+	totalStartedAt := metadataTraceStart(traceID, "get_output_for_app", "")
 	resolvedAppDir := resolveAppDir(root, appDir)
+	stageStartedAt := metadataTraceStart(traceID, "cache_lock", "")
 	structCache.mu.Lock()
 	cacheHit := structCache.output != nil && structCache.root == root && structCache.appDir == resolvedAppDir && structCache.device == deviceID && time.Now().Before(structCache.expires)
 	var cached *Output
@@ -1039,23 +1104,37 @@ func GetOutputForApp(root string, appDir string, deviceID string, ttl time.Durat
 		cached = cloneOutput(structCache.output)
 	}
 	structCache.mu.Unlock()
+	metadataTraceDone(traceID, "cache_lock", stageStartedAt, nil, fmt.Sprintf("cache_hit=%t", cacheHit))
 	if cacheHit {
+		stageStartedAt = metadataTraceStart(traceID, "check_agent_directory_layout", "")
 		layoutChanged, err := agentDirectoryLayoutChanged(root, cached)
 		if err != nil {
+			metadataTraceDone(traceID, "check_agent_directory_layout", stageStartedAt, err, "")
 			return nil, err
 		}
+		metadataTraceDone(traceID, "check_agent_directory_layout", stageStartedAt, nil, fmt.Sprintf("changed=%t", layoutChanged))
 		if !layoutChanged {
-			if err := refreshAgentSkills(cached); err != nil {
+			stageStartedAt = metadataTraceStart(traceID, "refresh_agent_skills", "")
+			if err := refreshAgentSkills(cached, traceID); err != nil {
+				metadataTraceDone(traceID, "refresh_agent_skills", stageStartedAt, err, "")
 				return nil, err
 			}
+			metadataTraceDone(traceID, "refresh_agent_skills", stageStartedAt, nil, "")
+			stageStartedAt = metadataTraceStart(traceID, "refresh_dynamic_output_fields", "")
 			refreshDynamicOutputFields(cached)
+			metadataTraceDone(traceID, "refresh_dynamic_output_fields", stageStartedAt, nil, "")
+			metadataTraceDone(traceID, "get_output_for_app", totalStartedAt, nil, "cache_hit=true")
 			return cached, nil
 		}
 	}
-	output, err := buildOutput(root, resolvedAppDir, deviceID)
+	stageStartedAt = metadataTraceStart(traceID, "build_output", "")
+	output, err := buildOutput(root, resolvedAppDir, deviceID, traceID)
 	if err != nil {
+		metadataTraceDone(traceID, "build_output", stageStartedAt, err, "")
 		return nil, err
 	}
+	metadataTraceDone(traceID, "build_output", stageStartedAt, nil, fmt.Sprintf("agent_count=%d", len(output.Agents)))
+	stageStartedAt = metadataTraceStart(traceID, "store_cache", "")
 	structCache.mu.Lock()
 	structCache.root = root
 	structCache.appDir = resolvedAppDir
@@ -1063,8 +1142,14 @@ func GetOutputForApp(root string, appDir string, deviceID string, ttl time.Durat
 	structCache.output = output
 	structCache.expires = time.Now().Add(ttl)
 	structCache.mu.Unlock()
+	metadataTraceDone(traceID, "store_cache", stageStartedAt, nil, "")
+	stageStartedAt = metadataTraceStart(traceID, "clone_output", "")
 	cloned := cloneOutput(output)
+	metadataTraceDone(traceID, "clone_output", stageStartedAt, nil, "")
+	stageStartedAt = metadataTraceStart(traceID, "refresh_dynamic_output_fields", "")
 	refreshDynamicOutputFields(cloned)
+	metadataTraceDone(traceID, "refresh_dynamic_output_fields", stageStartedAt, nil, "")
+	metadataTraceDone(traceID, "get_output_for_app", totalStartedAt, nil, "cache_hit=false")
 	return cloned, nil
 }
 

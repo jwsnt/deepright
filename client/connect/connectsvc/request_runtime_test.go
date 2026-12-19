@@ -1,12 +1,43 @@
 package connectsvc
 
 import (
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 )
+
+func TestMetaUnmarshalOmitsReasoningWhenThinkingDisabled(t *testing.T) {
+	var meta Meta
+	if err := json.Unmarshal([]byte(`{"thinking":false,"reasoning_effort":"medium"}`), &meta); err != nil {
+		t.Fatalf("unmarshal meta: %v", err)
+	}
+	if meta.ReasoningEffort != "" {
+		t.Fatalf("reasoning_effort = %q, want omitted when thinking is disabled", meta.ReasoningEffort)
+	}
+}
+
+func TestBuildImmediateCronTaskSeedOmitsReasoningWhenThinkingDisabled(t *testing.T) {
+	meta := &Meta{
+		Key:             "feishu",
+		Thinking:        false,
+		ReasoningEffort: "medium",
+	}
+	reqs := []Request{{ID: 1, Request: "hello"}}
+
+	seed, err := BuildImmediateCronTaskSeed(meta, reqs, 0, func([]Request) string { return "hello" })
+	if err != nil {
+		t.Fatalf("BuildImmediateCronTaskSeed: %v", err)
+	}
+	if seed == nil {
+		t.Fatal("seed is nil")
+	}
+	if seed.ReasoningEffort != "" {
+		t.Fatalf("reasoning_effort = %q, want omitted when thinking is disabled", seed.ReasoningEffort)
+	}
+}
 
 func newCompletedReplyTestService(t *testing.T) *Service {
 	t.Helper()

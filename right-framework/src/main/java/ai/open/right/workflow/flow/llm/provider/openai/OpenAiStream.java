@@ -40,7 +40,15 @@ public class OpenAiStream extends ProviderStream<OpenAiRequest> {
             }
             return false;
         }
-        Map<String, Object> body = JsonUtils.read(source.replaceFirst("data:", ""), Map.class);
+        String data = source.replaceFirst("data:", "");
+        // 空报文
+        if (StringUtils.isEmpty(data)) {
+            if (log.isInfoEnabled()) {
+                log.info("OpenAiStream received empty data={}", source);
+            }
+            return false;
+        }
+        Map<String, Object> body = JsonUtils.read(data, Map.class);
         Assert.notNull(body, "Body can not be empty");
         Assert.notNull(body.get("id"), "Body id can not be empty");
         List<Map<String, Object>> choices = List.class.cast(body.get("choices"));

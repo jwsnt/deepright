@@ -1066,10 +1066,10 @@ public class AnthropicStreamTest {
     }
 
     /**
-     * 覆盖 {@link AnthropicStream#stream(String)}：去掉空行后若 source 为空则早退返回 true。
+     * 覆盖 {@link AnthropicStream#stream(String)}：去掉空行后若 source 为空则早退返回 false。
      */
     @Test
-    public void testStream_emptyAfterBlankLineFilter_returnsTrue() throws Exception {
+    public void testStream_emptyAfterBlankLineFilter_returnsFalse() throws Exception {
         AnthropicRequest request = new AnthropicRequest();
         request.setMessage(new MessageDelegate(ObjectBuilder.buildLLMQuery()));
         AnthropicStream stream = new AnthropicStream(ProviderStreamConfig.<AnthropicRequest>builder()
@@ -1084,9 +1084,9 @@ public class AnthropicStreamTest {
                 .request(request)
                 .build());
 
-        Assert.assertTrue("empty string", stream.stream(""));
-        Assert.assertTrue("only spaces", stream.stream("   "));
-        Assert.assertTrue("only newlines", stream.stream("\n\n"));
-        Assert.assertTrue("blank lines only", stream.stream("  \n  \n  "));
+        Assert.assertFalse("empty string", stream.stream(""));
+        Assert.assertFalse("only spaces", stream.stream("   "));
+        Assert.assertFalse("only newlines", stream.stream("\n\n"));
+        Assert.assertFalse("blank lines only", stream.stream("  \n  \n  "));
     }
 }

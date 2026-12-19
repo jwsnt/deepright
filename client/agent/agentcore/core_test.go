@@ -25,7 +25,7 @@ func TestUpdateAutoUpdateDisablePreservesConfigAndScansDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	agents, err := scanAgents(root)
+	agents, err := scanAgents(root, "test-scan-agents")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestScanAgentsSortsByAgentID(t *testing.T) {
 		}
 	}
 
-	agents, err := scanAgents(root)
+	agents, err := scanAgents(root, "test-scan-agents-sort")
 	if err != nil {
 		t.Fatalf("scanAgents: %v", err)
 	}

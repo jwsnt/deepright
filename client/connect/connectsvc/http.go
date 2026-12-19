@@ -85,6 +85,7 @@ func (c *APIClient) CreateMeta(input MetaInput) (*Meta, error) {
 	values.Set("chatId", input.ChatID)
 	values.Set("model", input.Model)
 	values.Set("thinking", strconv.FormatBool(input.Thinking))
+	values.Set("reasoning_effort", input.ReasoningEffort)
 	values.Set("verify", strconv.FormatBool(input.Verify))
 	values.Set("router_disable", strconv.FormatBool(input.RouterDisable))
 	var item Meta
@@ -791,31 +792,33 @@ func ParsePluginConfigRequest(r *http.Request) (MetaInput, error) {
 		}
 	}
 	return MetaInput{
-		Key:           first("key"),
-		Meta:          first("meta"),
-		Stream:        boolValue("stream", false),
-		AgentID:       first("agentId", "agent"),
-		ChatID:        first("chatId", "chat"),
-		Model:         first("model"),
-		Thinking:      boolValue("thinking", false),
-		Verify:        boolValue("verify", false),
-		RouterDisable: ResolveRouterDisableFormValue(r.Form, true),
+		Key:             first("key"),
+		Meta:            first("meta"),
+		Stream:          boolValue("stream", false),
+		AgentID:         first("agentId", "agent"),
+		ChatID:          first("chatId", "chat"),
+		Model:           first("model"),
+		Thinking:        boolValue("thinking", false),
+		ReasoningEffort: strings.TrimSpace(r.FormValue("reasoning_effort")),
+		Verify:          boolValue("verify", false),
+		RouterDisable:   ResolveRouterDisableFormValue(r.Form, true),
 	}, nil
 }
 
 func parsePluginConfigJSONRequest(r *http.Request) (MetaInput, error) {
 	var payload struct {
-		Key           string          `json:"key"`
-		Meta          json.RawMessage `json:"meta"`
-		Stream        bool            `json:"stream"`
-		AgentID       string          `json:"agentId"`
-		Agent         string          `json:"agent"`
-		ChatID        string          `json:"chatId"`
-		Chat          string          `json:"chat"`
-		Model         string          `json:"model"`
-		Thinking      bool            `json:"thinking"`
-		Verify        bool            `json:"verify"`
-		RouterDisable *bool           `json:"router_disable"`
+		Key             string          `json:"key"`
+		Meta            json.RawMessage `json:"meta"`
+		Stream          bool            `json:"stream"`
+		AgentID         string          `json:"agentId"`
+		Agent           string          `json:"agent"`
+		ChatID          string          `json:"chatId"`
+		Chat            string          `json:"chat"`
+		Model           string          `json:"model"`
+		Thinking        bool            `json:"thinking"`
+		ReasoningEffort string          `json:"reasoning_effort"`
+		Verify          bool            `json:"verify"`
+		RouterDisable   *bool           `json:"router_disable"`
 	}
 	decoder := json.NewDecoder(r.Body)
 	if err := decoder.Decode(&payload); err != nil {
@@ -855,15 +858,16 @@ func parsePluginConfigJSONRequest(r *http.Request) (MetaInput, error) {
 		chatID = strings.TrimSpace(payload.Chat)
 	}
 	return MetaInput{
-		Key:           strings.TrimSpace(payload.Key),
-		Meta:          meta,
-		Stream:        payload.Stream,
-		AgentID:       agentID,
-		ChatID:        chatID,
-		Model:         strings.TrimSpace(payload.Model),
-		Thinking:      payload.Thinking,
-		Verify:        payload.Verify,
-		RouterDisable: routerDisable,
+		Key:             strings.TrimSpace(payload.Key),
+		Meta:            meta,
+		Stream:          payload.Stream,
+		AgentID:         agentID,
+		ChatID:          chatID,
+		Model:           strings.TrimSpace(payload.Model),
+		Thinking:        payload.Thinking,
+		ReasoningEffort: payload.ReasoningEffort,
+		Verify:          payload.Verify,
+		RouterDisable:   routerDisable,
 	}, nil
 }
 

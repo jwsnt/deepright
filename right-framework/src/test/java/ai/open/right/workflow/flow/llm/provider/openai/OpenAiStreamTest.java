@@ -33,6 +33,20 @@ import ai.open.right.workflow.flow.llm.provider.ProviderStreamConfig;
 public class OpenAiStreamTest {
 
     @Test
+    public void testStream_emptyData_returnsFalse() throws Exception {
+        OpenAiRequest request = new OpenAiRequest();
+        request.setMessage(new MessageDelegate(ObjectBuilder.buildLLMQuery()));
+        OpenAiStream stream = new OpenAiStream(ProviderStreamConfig.<OpenAiRequest>builder()
+                .tokenStatistic(ObjectBuilder.buildTokenStatistic())
+                .mediaInlineService(ObjectBuilder.buildMediaInlineService())
+                .namesService(ObjectBuilder.buildNamesService())
+                .request(request)
+                .build());
+
+        Assert.assertFalse(stream.stream("data:"));
+    }
+
+    @Test
     public void testTools() throws Exception {
         NotifierServiceImpl r = ObjectBuilder.buildNotifierManagerWithimplement();
         SignalStream s = EasyMock.createMock(SignalStream.class);

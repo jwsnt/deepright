@@ -206,7 +206,7 @@ public class RequestRewriter implements ProviderRequestRewriter {
         }
     }
 
-    // 删除信息熵不在范围的FunCall
+    // 删除信息熵不在范围的噪音FunCall
     protected LLMFunCallData removeChaosCalls(ProviderRequest providerRequest, LLMFunCallData funCallData, LLMConfig llmConfig) throws Exception {
         List<Integer> removed = new ArrayList<Integer>();
         // 倒序，防止索引错位，排除funCallSafePoint轮（最新轮）
@@ -332,6 +332,7 @@ public class RequestRewriter implements ProviderRequestRewriter {
 
         public SummaryHistories(List<History> histories) throws Exception {
             for (History history : histories) {
+                // 删除信息熵不在范围的噪音记录
                 if (!ComplexityUtils.score(history.getContent() + (!history.isEncrypt() ? history.getReason() : "")).is(ComplexityMode.FAST_REPLY)) {
                     if (history.isFunction(History.FUN_CHAT)) {
                         this.chat.add(history);

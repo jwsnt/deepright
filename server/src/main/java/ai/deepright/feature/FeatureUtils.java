@@ -15,6 +15,8 @@ public class FeatureUtils {
 
     public static final Pattern WINDOWS_URI_PATH = Pattern.compile("^/[A-Za-z]:[\\\\/].*");
 
+    public static final String KEY_REASONING_EFFECT = "reasoning_effort";
+
     // 可静态替换
     public static final String KEY_LOCALHOST = "http://localhost";
 
@@ -90,6 +92,10 @@ public class FeatureUtils {
 
     public static RouterAgent[] buildRouterAgents(WorkflowTask workTask) throws Exception {
         return JsonUtils.transfer(MapUtils.getObject(workTask.getMetadata(), FeatureUtils.KEY_AGENTS), RouterAgent[].class);
+    }
+
+    public static String buildReasoningEffect(WorkflowTask workTask) throws Exception {
+        return MapUtils.getString(workTask.getMetadata(), FeatureUtils.KEY_REASONING_EFFECT);
     }
 
     // 目标服务商

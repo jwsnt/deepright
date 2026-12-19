@@ -567,6 +567,7 @@ func (c localConfigCompatClient) ensureDefaultChatID(ctx context.Context, meta *
 		"--chatId", emailsvc.DefaultName,
 		"--model", strings.TrimSpace(meta.Model),
 		"--thinking", strconv.FormatBool(meta.Thinking),
+		"--reasoning_effort", meta.ReasoningEffort,
 		"--router_disable", strconv.FormatBool(meta.RouterDisable),
 	}
 

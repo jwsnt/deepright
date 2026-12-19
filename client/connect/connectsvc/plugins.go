@@ -40,21 +40,22 @@ type PluginBinary struct {
 }
 
 type PluginMetaInfo struct {
-	Key           string            `json:"key"`
-	Name          string            `json:"name"`
-	Param         PluginParamFields `json:"param"`
-	Scope         []string          `json:"scope,omitempty"`
-	Meta          map[string]any    `json:"meta"`
-	Stream        bool              `json:"stream"`
-	Callback      string            `json:"callback"`
-	AgentID       string            `json:"agentId"`
-	ChatID        string            `json:"chatId"`
-	Model         string            `json:"model"`
-	Thinking      bool              `json:"thinking"`
-	Verify        bool              `json:"verify"`
-	RouterDisable bool              `json:"router_disable"`
-	CreatedAt     string            `json:"createdAt"`
-	UpdatedAt     string            `json:"updatedAt"`
+	Key             string            `json:"key"`
+	Name            string            `json:"name"`
+	Param           PluginParamFields `json:"param"`
+	Scope           []string          `json:"scope,omitempty"`
+	Meta            map[string]any    `json:"meta"`
+	Stream          bool              `json:"stream"`
+	Callback        string            `json:"callback"`
+	AgentID         string            `json:"agentId"`
+	ChatID          string            `json:"chatId"`
+	Model           string            `json:"model"`
+	Thinking        bool              `json:"thinking"`
+	ReasoningEffort string            `json:"reasoning_effort"`
+	Verify          bool              `json:"verify"`
+	RouterDisable   bool              `json:"router_disable"`
+	CreatedAt       string            `json:"createdAt"`
+	UpdatedAt       string            `json:"updatedAt"`
 }
 
 type pluginInfoJSON struct {
@@ -66,21 +67,22 @@ type pluginInfoJSON struct {
 }
 
 type pluginMetaInfoJSON struct {
-	Key           string            `json:"key"`
-	Name          string            `json:"name"`
-	Param         PluginParamFields `json:"param"`
-	Scope         *[]string         `json:"scope,omitempty"`
-	Meta          map[string]any    `json:"meta"`
-	Stream        bool              `json:"stream"`
-	Callback      string            `json:"callback"`
-	AgentID       string            `json:"agentId"`
-	ChatID        string            `json:"chatId"`
-	Model         string            `json:"model"`
-	Thinking      bool              `json:"thinking"`
-	Verify        bool              `json:"verify"`
-	RouterDisable bool              `json:"router_disable"`
-	CreatedAt     string            `json:"createdAt"`
-	UpdatedAt     string            `json:"updatedAt"`
+	Key             string            `json:"key"`
+	Name            string            `json:"name"`
+	Param           PluginParamFields `json:"param"`
+	Scope           *[]string         `json:"scope,omitempty"`
+	Meta            map[string]any    `json:"meta"`
+	Stream          bool              `json:"stream"`
+	Callback        string            `json:"callback"`
+	AgentID         string            `json:"agentId"`
+	ChatID          string            `json:"chatId"`
+	Model           string            `json:"model"`
+	Thinking        bool              `json:"thinking"`
+	ReasoningEffort string            `json:"reasoning_effort"`
+	Verify          bool              `json:"verify"`
+	RouterDisable   bool              `json:"router_disable"`
+	CreatedAt       string            `json:"createdAt"`
+	UpdatedAt       string            `json:"updatedAt"`
 }
 
 type PluginParamField struct {
@@ -125,21 +127,22 @@ func (p PluginInfo) MarshalJSON() ([]byte, error) {
 
 func (p PluginMetaInfo) MarshalJSON() ([]byte, error) {
 	return json.Marshal(pluginMetaInfoJSON{
-		Key:           p.Key,
-		Name:          p.Name,
-		Param:         p.Param,
-		Scope:         scopeJSONField(p.Scope),
-		Meta:          p.Meta,
-		Stream:        p.Stream,
-		Callback:      p.Callback,
-		AgentID:       p.AgentID,
-		ChatID:        p.ChatID,
-		Model:         p.Model,
-		Thinking:      p.Thinking,
-		Verify:        p.Verify,
-		RouterDisable: p.RouterDisable,
-		CreatedAt:     p.CreatedAt,
-		UpdatedAt:     p.UpdatedAt,
+		Key:             p.Key,
+		Name:            p.Name,
+		Param:           p.Param,
+		Scope:           scopeJSONField(p.Scope),
+		Meta:            p.Meta,
+		Stream:          p.Stream,
+		Callback:        p.Callback,
+		AgentID:         p.AgentID,
+		ChatID:          p.ChatID,
+		Model:           p.Model,
+		Thinking:        p.Thinking,
+		ReasoningEffort: p.ReasoningEffort,
+		Verify:          p.Verify,
+		RouterDisable:   p.RouterDisable,
+		CreatedAt:       p.CreatedAt,
+		UpdatedAt:       p.UpdatedAt,
 	})
 }
 
@@ -375,21 +378,22 @@ func listPluginMetaItems(svc *Service, items []PluginInfo) ([]PluginMetaInfo, er
 			config.Meta = map[string]any{}
 		}
 		out = append(out, PluginMetaInfo{
-			Key:           item.Key,
-			Name:          item.Name,
-			Param:         item.Param,
-			Scope:         item.Scope,
-			Meta:          config.Meta,
-			Stream:        config.Stream,
-			Callback:      config.Callback,
-			AgentID:       config.AgentID,
-			ChatID:        config.ChatID,
-			Model:         config.Model,
-			Thinking:      config.Thinking,
-			Verify:        config.Verify,
-			RouterDisable: config.RouterDisable,
-			CreatedAt:     config.CreatedAt,
-			UpdatedAt:     config.UpdatedAt,
+			Key:             item.Key,
+			Name:            item.Name,
+			Param:           item.Param,
+			Scope:           item.Scope,
+			Meta:            config.Meta,
+			Stream:          config.Stream,
+			Callback:        config.Callback,
+			AgentID:         config.AgentID,
+			ChatID:          config.ChatID,
+			Model:           config.Model,
+			Thinking:        config.Thinking,
+			ReasoningEffort: config.ReasoningEffort,
+			Verify:          config.Verify,
+			RouterDisable:   config.RouterDisable,
+			CreatedAt:       config.CreatedAt,
+			UpdatedAt:       config.UpdatedAt,
 		})
 	}
 	return out, nil
@@ -690,19 +694,21 @@ func UpsertPluginConfigWithService(svc *Service, input MetaInput) (*Meta, error)
 	callbackValue := normalized.Callback
 	streamValue := normalized.Stream
 	thinkingValue := normalized.Thinking
+	reasoningEffortValue := normalized.ReasoningEffort
 	verifyValue := normalized.Verify
 	routerDisableValue := normalized.RouterDisable
 
 	item, err = svc.UpdateMeta(normalized.Key, MetaUpdate{
-		Meta:          &metaValue,
-		Stream:        &streamValue,
-		Callback:      &callbackValue,
-		AgentID:       &agentIDValue,
-		ChatID:        &chatIDValue,
-		Model:         &modelValue,
-		Thinking:      &thinkingValue,
-		Verify:        &verifyValue,
-		RouterDisable: &routerDisableValue,
+		Meta:            &metaValue,
+		Stream:          &streamValue,
+		Callback:        &callbackValue,
+		AgentID:         &agentIDValue,
+		ChatID:          &chatIDValue,
+		Model:           &modelValue,
+		Thinking:        &thinkingValue,
+		ReasoningEffort: &reasoningEffortValue,
+		Verify:          &verifyValue,
+		RouterDisable:   &routerDisableValue,
 	})
 	if err != nil {
 		return nil, err

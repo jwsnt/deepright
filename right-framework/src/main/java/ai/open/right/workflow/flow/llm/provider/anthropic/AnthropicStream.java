@@ -49,7 +49,11 @@ public class AnthropicStream extends ProviderStream<AnthropicRequest> {
                 .filter(line -> !line.isBlank())
                 .collect(Collectors.joining("\n"));
         if (StringUtils.isEmpty(source)) {
-            return true;
+            // 空报文
+            if (log.isInfoEnabled()) {
+                log.info("AnthropicStream received empty data={}", source);
+            }
+            return false;
         }
         // Anthropic由两行构成
         Matcher matcher = AnthropicStream.SSE_PATTERN.matcher(source);

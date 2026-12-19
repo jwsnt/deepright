@@ -52,15 +52,16 @@ func RunCLIWithService(command string, flags map[string]string, svc *Service, st
 		return 0
 	case "meta-create":
 		item, err := svc.CreateMeta(MetaInput{
-			Key:           FirstValue(flags, "key"),
-			Meta:          FirstValue(flags, "meta"),
-			Stream:        BoolValue(flags, "stream", false),
-			Callback:      FirstValue(flags, "callback"),
-			AgentID:       FirstValue(flags, "agent", "agentId"),
-			ChatID:        FirstValue(flags, "chat", "chatId"),
-			Model:         FirstValue(flags, "model"),
-			Thinking:      BoolValue(flags, "thinking", false),
-			RouterDisable: ResolveRouterDisableFlag(flags, true),
+			Key:             FirstValue(flags, "key"),
+			Meta:            FirstValue(flags, "meta"),
+			Stream:          BoolValue(flags, "stream", false),
+			Callback:        FirstValue(flags, "callback"),
+			AgentID:         FirstValue(flags, "agent", "agentId"),
+			ChatID:          FirstValue(flags, "chat", "chatId"),
+			Model:           FirstValue(flags, "model"),
+			Thinking:        BoolValue(flags, "thinking", false),
+			ReasoningEffort: FirstValue(flags, "reasoning_effort"),
+			RouterDisable:   ResolveRouterDisableFlag(flags, true),
 		})
 		if err != nil {
 			fmt.Fprintln(stderr, err.Error())

@@ -2,6 +2,9 @@ package ai.deepright.complex;
 
 import ai.deepright.complex.utils.*;
 import ai.deepright.feature.FeatureField;
+import ai.deepright.feature.FeatureFlag;
+import ai.deepright.feature.FeatureUtils;
+import ai.open.right.WorkflowException;
 import ai.open.right.workflow.flow.WorkflowTask;
 import ai.open.right.workflow.flow.llm.store.history.History;
 import lombok.extern.slf4j.Slf4j;
@@ -20,6 +23,12 @@ public class ComplexityUtils {
     public static final String KEY_COMPLEXITY_UPGRADE = "complexity_upgrade";
 
     public static final String KEY_COMPLEXITY = "complexity";
+
+    public static final String KEY_LEVEL_MEDIUM = "medium";
+
+    public static final String KEY_LEVEL_HIGH = "high";
+
+    public static final String KEY_LEVEL_LOW = "low";
 
     public static ComplexityMode score(String input) throws Exception {
         if (StringUtils.length(input) > ComplexityUtils.MAX_LENGTH) {
@@ -65,6 +74,7 @@ public class ComplexityUtils {
     public static ComplexityMode result(WorkflowTask workTask) throws Exception {
         ComplexityMode lastMode = workTask.getMetadata(ComplexityUtils.KEY_COMPLEXITY, ComplexityMode.class);
         if (lastMode != null) {
+            // 升级
             if (MapUtils.getBoolean(workTask.getMetadata(), ComplexityUtils.KEY_COMPLEXITY_UPGRADE, false)) {
                 if (ComplexityMode.TASK_PLANNING.is(lastMode)) {
                     return ComplexityMode.DEEP_THINKING;
@@ -75,9 +85,15 @@ public class ComplexityUtils {
             }
             return lastMode;
         }
-        lastMode = ComplexityUtils.score(ComplexityUtils.buildQuery(workTask));
-        // 如果开启了Thinking，那么最小级别为TASK_PLANNING
-        lastMode = lastMode.getScore() >= ComplexityMode.TASK_PLANNING.getScore() ? lastMode : (ComplexityUtils.isThinking(workTask) ? ComplexityMode.TASK_PLANNING : lastMode);
+        String effect = StringUtils.defaultIfEmpty(FeatureUtils.buildReasoningEffect(workTask), ComplexityUtils.KEY_LEVEL_MEDIUM);
+        lastMode = switch (effect) {
+            case ComplexityUtils.KEY_LEVEL_MEDIUM -> ComplexityMode.TASK_PLANNING;
+            case ComplexityUtils.KEY_LEVEL_HIGH -> ComplexityMode.DEEP_THINKING;
+            case ComplexityUtils.KEY_LEVEL_LOW -> ComplexityMode.FAST_REPLY;
+            default -> lastMode;
+        };
+        // 如果无法识别，开启了Thinking则为TASK_PLANNING否则为FAST_REPLY
+        lastMode = lastMode != null ? lastMode : ComplexityUtils.isThinking(workTask) ? ComplexityMode.TASK_PLANNING : ComplexityMode.FAST_REPLY;
         workTask.putMetadata(ComplexityUtils.KEY_COMPLEXITY, lastMode);
         return lastMode;
     }
@@ -90,21 +106,6 @@ public class ComplexityUtils {
             return ComplexityMode.TASK_PLANNING;
         }
         return ComplexityMode.FAST_REPLY;
-    }
-
-    public static String buildQuery(WorkflowTask workTask) throws Exception {
-        StringBuffer buffer = new StringBuffer();
-        // 获取所有上下文记录用户Query累加来判断复杂度
-        if (!CollectionUtils.isEmpty(workTask.getHistories())) {
-            for (History current : workTask.getHistories()) {
-                // 是用户提问则追加
-                if (current.isRole(History.ROLE_USER) && current.isType(History.TYPE_QUERY)) {
-                    buffer.append(current.getContent()).append(System.lineSeparator());
-                }
-            }
-        }
-        buffer.append(workTask.getOriginal());
-        return buffer.toString();
     }
 
     public static Boolean isThinking(WorkflowTask workTask) throws Exception {
