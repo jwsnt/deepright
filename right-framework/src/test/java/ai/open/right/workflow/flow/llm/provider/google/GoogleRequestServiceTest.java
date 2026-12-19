@@ -5,6 +5,7 @@ import ai.open.right.workflow.flow.llm.LLMQuery;
 import ai.open.right.workflow.flow.llm.config.LLMConfig;
 import ai.open.right.workflow.flow.llm.config.LLMPromptService;
 import ai.open.right.workflow.flow.llm.provider.ProviderRequest;
+import ai.open.right.workflow.flow.llm.provider.ProviderRequestService;
 import ai.open.right.workflow.flow.llm.provider.ProviderToken;
 import ai.open.right.workflow.flow.llm.provider.openai.OpenAiRequest;
 import org.apache.commons.lang3.reflect.MethodUtils;
@@ -164,6 +165,154 @@ public class GoogleRequestServiceTest {
         Method m = MethodUtils.getMatchingMethod(GoogleRequestService.class, "image", LLMConfig.class, LLMQuery.class, Map.class);
         m.setAccessible(true);
         return m;
+    }
+
+    private static void resetEffort(GoogleRequest request) throws Exception {
+        GoogleRequestService<GoogleRequest> service = createService();
+        Method method = MethodUtils.getMatchingMethod(GoogleRequestService.class, "resetEffort", GoogleRequest.class, LLMConfig.class, LLMQuery.class);
+        method.setAccessible(true);
+        method.invoke(service, request, new LLMConfig(), ObjectBuilder.buildLLMQuery());
+    }
+
+    private static void reasoning(GoogleRequest request, LLMConfig config, LLMQuery query) throws Exception {
+        GoogleRequestService<GoogleRequest> service = createService();
+        service.setReasoningEffort("low");
+        Method method = MethodUtils.getMatchingMethod(GoogleRequestService.class, "reasoning", GoogleRequest.class, LLMConfig.class, LLMQuery.class);
+        method.setAccessible(true);
+        method.invoke(service, request, config, query);
+    }
+
+    @Test
+    public void reasoning_openAiEnabled_usesRequestEffortFirstAndResetsImageLow() throws Exception {
+        GoogleRequest request = new GoogleRequest();
+        request.setModel("gemini-banana-3");
+        LLMConfig config = new LLMConfig();
+        config.setAdditional(new HashMap<>(Map.of(ProviderRequestService.KEY_REASONING_EFFORT, "high")));
+        LLMQuery query = ObjectBuilder.buildLLMQuery();
+        query.putMetadata(ProviderRequestService.KEY_INTERNAL + ProviderRequestService.KEY_THINKING, Map.of("type", "enabled"));
+        query.putMetadata(ProviderRequestService.KEY_INTERNAL + ProviderRequestService.KEY_REASONING_EFFORT, "low");
+
+        reasoning(request, config, query);
+
+        Assertions.assertEquals(Map.of(GoogleRequestService.KEY_THINKING_LEVEL, "minimal"), request.getThinkingConfig());
+    }
+
+    @Test
+    public void reasoning_openAiAdaptive_usesAdditionalEffort() throws Exception {
+        GoogleRequest request = new GoogleRequest();
+        request.setModel("gemini-3-pro");
+        LLMConfig config = new LLMConfig();
+        config.setAdditional(new HashMap<>(Map.of(ProviderRequestService.KEY_REASONING_EFFORT, "high")));
+        LLMQuery query = ObjectBuilder.buildLLMQuery();
+        query.putMetadata(ProviderRequestService.KEY_INTERNAL + ProviderRequestService.KEY_THINKING, Map.of("type", "adaptive"));
+
+        reasoning(request, config, query);
+
+        Assertions.assertEquals(Map.of(GoogleRequestService.KEY_THINKING_LEVEL, "high"), request.getThinkingConfig());
+    }
+
+    @Test
+    public void reasoning_googleConfig_usesNativeConfigAndResetsImageLow() throws Exception {
+        GoogleRequest request = new GoogleRequest();
+        request.setModel("gemini-image-model");
+        LLMConfig config = new LLMConfig();
+        Map<String, Object> nativeThinking = new HashMap<>(Map.of(GoogleRequestService.KEY_THINKING_LEVEL, "low", "include_thoughts", true));
+        config.setAdditional(new HashMap<>(Map.of(GoogleRequestService.KEY_THINKING_CONFIG, nativeThinking)));
+        LLMQuery query = ObjectBuilder.buildLLMQuery();
+
+        reasoning(request, config, query);
+
+        Assertions.assertEquals("minimal", request.getThinkingConfig().get(GoogleRequestService.KEY_THINKING_LEVEL));
+        Assertions.assertEquals(true, request.getThinkingConfig().get("include_thoughts"));
+    }
+
+    @Test
+    public void reasoning_googleConfigRequestMetadataOverridesAdditionalConfig() throws Exception {
+        GoogleRequest request = new GoogleRequest();
+        request.setModel("gemini-3-pro");
+        LLMConfig config = new LLMConfig();
+        config.setAdditional(new HashMap<>(Map.of(GoogleRequestService.KEY_THINKING_CONFIG, Map.of(GoogleRequestService.KEY_THINKING_LEVEL, "low"))));
+        LLMQuery query = ObjectBuilder.buildLLMQuery();
+        query.putMetadata(ProviderRequestService.KEY_INTERNAL + GoogleRequestService.KEY_THINKING_CONFIG, Map.of(GoogleRequestService.KEY_THINKING_LEVEL, "high"));
+
+        reasoning(request, config, query);
+
+        Assertions.assertEquals(Map.of(GoogleRequestService.KEY_THINKING_LEVEL, "high"), request.getThinkingConfig());
+    }
+
+    @Test
+    public void reasoning_openAiEnabledWithoutEffort_usesDefaultEffort() throws Exception {
+        GoogleRequest request = new GoogleRequest();
+        request.setModel("gemini-3-pro");
+        LLMConfig config = new LLMConfig();
+        config.setAdditional(new HashMap<>(Map.of(ProviderRequestService.KEY_THINKING, Map.of("type", "enabled"))));
+        LLMQuery query = ObjectBuilder.buildLLMQuery();
+
+        reasoning(request, config, query);
+
+        Assertions.assertEquals(Map.of(GoogleRequestService.KEY_THINKING_LEVEL, "low"), request.getThinkingConfig());
+    }
+
+    @Test
+    public void reasoning_withoutEnabledThinkingOrGoogleConfig_leavesConfigUnset() throws Exception {
+        GoogleRequest request = new GoogleRequest();
+        request.setModel("gemini-3-pro");
+        LLMConfig config = new LLMConfig();
+        config.setAdditional(new HashMap<>(Map.of(ProviderRequestService.KEY_REASONING_EFFORT, "high")));
+        LLMQuery query = ObjectBuilder.buildLLMQuery();
+
+        reasoning(request, config, query);
+
+        Assertions.assertNull(request.getThinkingConfig());
+    }
+
+    @Test
+    public void resetEffort_bananaModelLow_becomesMinimalAndKeepsOtherConfig() throws Exception {
+        GoogleRequest request = new GoogleRequest();
+        request.setModel("gemini-banana-3");
+        request.setThinkingConfig(new HashMap<>(Map.of(GoogleRequestService.KEY_THINKING_LEVEL, "low", "include_thoughts", true)));
+
+        resetEffort(request);
+
+        Assertions.assertEquals("minimal", request.getThinkingConfig().get(GoogleRequestService.KEY_THINKING_LEVEL));
+        Assertions.assertEquals(true, request.getThinkingConfig().get("include_thoughts"));
+    }
+
+    @Test
+    public void resetEffort_imageModelLow_becomesMinimal() throws Exception {
+        GoogleRequest request = new GoogleRequest();
+        request.setModel("gemini-image-model");
+        request.setThinkingConfig(new HashMap<>(Map.of(GoogleRequestService.KEY_THINKING_LEVEL, "low")));
+
+        resetEffort(request);
+
+        Assertions.assertEquals(Map.of(GoogleRequestService.KEY_THINKING_LEVEL, "minimal"), request.getThinkingConfig());
+    }
+
+    @Test
+    public void resetEffort_imageModelOtherLevel_keepsConfig() throws Exception {
+        GoogleRequest request = new GoogleRequest();
+        request.setModel("gemini-image-model");
+        Map<String, Object> thinkingConfig = new HashMap<>(Map.of(GoogleRequestService.KEY_THINKING_LEVEL, "high", "include_thoughts", true));
+        request.setThinkingConfig(thinkingConfig);
+
+        resetEffort(request);
+
+        Assertions.assertSame(thinkingConfig, request.getThinkingConfig());
+        Assertions.assertEquals(Map.of(GoogleRequestService.KEY_THINKING_LEVEL, "high", "include_thoughts", true), request.getThinkingConfig());
+    }
+
+    @Test
+    public void resetEffort_nonImageModelLow_keepsConfig() throws Exception {
+        GoogleRequest request = new GoogleRequest();
+        request.setModel("gemini-3-pro");
+        Map<String, Object> thinkingConfig = new HashMap<>(Map.of(GoogleRequestService.KEY_THINKING_LEVEL, "low", "include_thoughts", true));
+        request.setThinkingConfig(thinkingConfig);
+
+        resetEffort(request);
+
+        Assertions.assertSame(thinkingConfig, request.getThinkingConfig());
+        Assertions.assertEquals(Map.of(GoogleRequestService.KEY_THINKING_LEVEL, "low", "include_thoughts", true), request.getThinkingConfig());
     }
 
     /**

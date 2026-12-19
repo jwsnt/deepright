@@ -653,6 +653,59 @@ sign_binary_if_needed() {
   codesign_app_target "${path}" "${entitlements_path}"
 }
 
+# Java archives are opaque to the normal bundle walk, but macOS notarization
+# still inspects Mach-O files stored inside them (for example Netty jnilibs).
+# Sign those files in place and rebuild the archive before signing the app.
+sign_macho_files_in_java_archives() {
+  local root_path="$1"
+  local temp_dir="$2"
+  local jar_path archive_dir entry signature_entry nested_marker nested_jars
+  while IFS= read -r -d '' jar_path; do
+    archive_dir="$(mktemp -d "${TMPDIR:-/tmp}/deepright-jar.XXXXXX")"
+    if ! ditto -x -k "${jar_path}" "${archive_dir}"; then
+      rm -rf "${archive_dir}"
+      echo "Unable to extract Java archive: ${jar_path}" >&2
+      return 1
+    fi
+
+    # Spring Boot and similar application archives can contain dependency
+    # JARs, which in turn may contain native libraries. Track whether a child
+    # archive changed so that the enclosing archive is rebuilt too.
+    nested_marker="$(mktemp_file_path "deepright-jar-marker" ".tmp")"
+    touch "${nested_marker}"
+    sign_macho_files_in_java_archives "${archive_dir}" "${temp_dir}"
+    nested_jars="$(find "${archive_dir}" -type f -name '*.jar' -newer "${nested_marker}" -print -quit)"
+    rm -f "${nested_marker}"
+
+    local changed=0
+    if [[ -n "${nested_jars}" ]]; then
+      changed=1
+    fi
+    while IFS= read -r -d '' entry; do
+      if is_macho_file "${entry}"; then
+        sign_binary_if_needed "${entry}" "${temp_dir}"
+        changed=1
+      fi
+    done < <(find "${archive_dir}" -type f -print0)
+
+    if [[ "${changed}" -eq 1 ]]; then
+      # Rewriting a signed JAR invalidates its Java signature. Fail clearly
+      # instead of silently shipping a broken signed archive.
+      signature_entry="$(/usr/bin/unzip -Z1 "${jar_path}" 2>/dev/null | awk '{ name=toupper($0); n=split(name, parts, "/"); if (n == 2 && parts[1] == "META-INF" && parts[2] ~ /\.(SF|RSA|DSA|EC)$/) { print $0; exit } }')"
+      if [[ -n "${signature_entry}" ]]; then
+        rm -rf "${archive_dir}"
+        echo "Java archive has its own signature and embeds Mach-O files that need signing: ${jar_path} (${signature_entry})" >&2
+        return 1
+      fi
+      local rebuilt="${archive_dir}.jar"
+      (cd "${archive_dir}" && /usr/bin/zip -q -r "${rebuilt}" .)
+      mv "${rebuilt}" "${jar_path}"
+      echo "  signed embedded native libraries in Java archive: ${jar_path}"
+    fi
+    rm -rf "${archive_dir}"
+  done < <(find "${root_path}" -type f -name '*.jar' -print0)
+}
+
 clean_mutable_bundle_runtime_files() {
   local bundle_path="$1"
   local plugins_dir="${bundle_path}/Contents/Resources/plugins"
@@ -706,6 +759,8 @@ sign_bundle_tree() {
   if [[ "${bundle_path}" == *.app ]]; then
     clean_mutable_bundle_runtime_files "${bundle_path}"
   fi
+
+  sign_macho_files_in_java_archives "${bundle_path}" "${temp_dir}"
 
   while IFS= read -r -d '' file_path; do
     sign_binary_if_needed "${file_path}" "${temp_dir}"

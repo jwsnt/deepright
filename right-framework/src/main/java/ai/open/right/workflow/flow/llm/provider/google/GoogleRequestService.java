@@ -57,6 +57,8 @@ abstract public class GoogleRequestService<T extends GoogleRequest> extends Prov
     /// ////////////////////////////////////////////////////////
     public static final String KEY_THINKING_CONFIG = "thinkingConfig";
 
+    public static final String KEY_THINKING_LEVEL = "thinking_level";
+
     public static final String KEY_IMAGE_CONFIG = "imageConfig";
 
     public static final String KEY_TOOL_CONFIG = "tool_config";
@@ -198,7 +200,19 @@ abstract public class GoogleRequestService<T extends GoogleRequest> extends Prov
             String reasoningEffort = MapUtils.getString(llmQuery.getMetadata(), ProviderRequestService.KEY_INTERNAL + ProviderRequestService.KEY_REASONING_EFFORT);
             reasoningEffort = !StringUtils.isEmpty(reasoningEffort) ? reasoningEffort : MapUtils.getString(llmConfig.getAdditional(), ProviderRequestService.KEY_REASONING_EFFORT);
             // 优先使用OpenAi兼容配置，如果不存在则回退谷歌配置，如果谷歌配置不存在则回退到默认值
-            request.setThinkingConfig(!StringUtils.isEmpty(reasoningEffort) ? ImmutableMap.of("thinking_level", reasoningEffort) : !MapUtils.isEmpty(googleThinking) ? googleThinking : ImmutableMap.of("thinking_level", this.reasoningEffort));
+            request.setThinkingConfig(!StringUtils.isEmpty(reasoningEffort) ? ImmutableMap.of(GoogleRequestService.KEY_THINKING_LEVEL, reasoningEffort) : !MapUtils.isEmpty(googleThinking) ? googleThinking : ImmutableMap.of(GoogleRequestService.KEY_THINKING_LEVEL, this.reasoningEffort));
+            this.resetEffort(request, llmConfig, llmQuery);
+        }
+    }
+
+    protected void resetEffort(T request, LLMConfig llmConfig, LLMQuery llmQuery) throws Exception {
+        // https://aistudio.google.com/docs/models/gemini-nano-banana-3?_gl=1*137ca88*_up*MQ..*_gs*MQ..&gclid=CjwKCAiA8t7YBhB2EiwAzCSaBCuQI-11Ojwyy5JCpubI5rXLw93D-_nHCOShrrQWEUHtaLi9EbWK1RoCV0cQAvD_BwE&gbraid=0AAAAACn9t651n8JtL_A2I6Zyz2ecFZ3aG
+        // 图片模型重置thinking_level字符串：low -> minimal
+        String effort = MapUtils.getString(request.getThinkingConfig(), GoogleRequestService.KEY_THINKING_LEVEL);
+        if ((StringUtils.containsIgnoreCase(request.getModel(), "banana") || StringUtils.containsIgnoreCase(request.getModel(), "image")) && StringUtils.equalsIgnoreCase(effort, "low")) {
+            Map<String, Object> config = new HashMap<String, Object>(request.getThinkingConfig());
+            config.put(GoogleRequestService.KEY_THINKING_LEVEL, "minimal");
+            request.setThinkingConfig(config);
         }
     }
 
