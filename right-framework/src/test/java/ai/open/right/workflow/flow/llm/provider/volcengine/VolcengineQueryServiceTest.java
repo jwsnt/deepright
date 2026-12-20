@@ -6,7 +6,6 @@ import ai.open.right.workflow.flow.llm.Message;
 import ai.open.right.workflow.flow.llm.provider.ProviderStorePolicy;
 import ai.open.right.workflow.flow.llm.provider.openai.OpenAiRequest;
 import ai.open.right.workflow.flow.llm.provider.openai.OpenAiStream;
-import ai.open.right.workflow.flow.llm.provider.openai.OpenAiStreamFunCall;
 import ai.open.right.workflow.flow.llm.provider.reason.ProviderReason;
 import ai.open.right.workflow.flow.llm.signal.SignalStream;
 import ai.open.right.workflow.flow.llm.store.history.HistoryStore;
@@ -79,7 +78,7 @@ public class VolcengineQueryServiceTest {
 
         OpenAiStream stream = service.stream(signalStream, request);
 
-        Assert.assertTrue(stream instanceof OpenAiStreamFunCall);
+        Assert.assertEquals(VolcengineStream.class, stream.getClass());
         Assert.assertSame(providerStorePolicy, stream.getProviderStorePolicy());
         Assert.assertSame(trackFunCallService, stream.getTrackFunCallService());
         Assert.assertSame(mediaInlineService, stream.getMediaInlineService());
@@ -103,7 +102,7 @@ public class VolcengineQueryServiceTest {
 
         OpenAiStream stream = service.stream(null, request());
 
-        Assert.assertTrue(stream instanceof OpenAiStreamFunCall);
+        Assert.assertEquals(VolcengineStream.class, stream.getClass());
         Assert.assertNull(stream.getProviderStorePolicy());
         Assert.assertNull(stream.getTrackFunCallService());
         Assert.assertNull(stream.getMediaInlineService());

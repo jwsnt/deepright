@@ -87,6 +87,6 @@ public class OpenAiQueryServiceTest {
 
             }
         }, request);
-        Assert.assertNotNull(openAiStream);
+        Assert.assertEquals(OpenAiStream.class, openAiStream.getClass());
     }
 }

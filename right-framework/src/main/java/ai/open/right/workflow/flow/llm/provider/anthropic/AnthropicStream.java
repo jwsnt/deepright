@@ -210,12 +210,17 @@ public class AnthropicStream extends ProviderStream<AnthropicRequest> {
             // 追加Reasoning
             this.reasoning = this.reasoning != null ? this.reasoning : new StringBuffer();
             this.reasoning.append(reasoning);
-            if (this.request.getPrintReason()) {
-                // 输出Reason给终端会（默认）记录在多轮会话中，产生双倍容量（reasoning_content本身会记录属性）
-                // 可通过子类覆盖自定义实现
-                this.addContent(this.providerReason.reason(this.request, reasoning, finished, this.reasonIdx++), false);
+            if (this.shouldPrintReason()) {
+                // Anthropic thinking 可能带有协议保护信息，不应默认并入回答上下文；仅 provider 子类可选择展示。
+                // 展示文本不增加 received，因此不能单独通过正文完整性检查。
+                this.addContent(this.providerReason.reason(this.request, reasoning, finished, this.reasonIdx++), false, false);
             }
         }
+    }
+
+    // 标准 Anthropic 协议默认不把 thinking 渲染到回答中；需要展示的兼容协议由子类显式启用。
+    protected Boolean shouldPrintReason() throws Exception {
+        return false;
     }
 
     @Override

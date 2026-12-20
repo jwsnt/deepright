@@ -7,7 +7,6 @@ import ai.open.right.workflow.flow.llm.provider.ProviderStreamConfig;
 import ai.open.right.workflow.flow.llm.provider.openai.OpenAiQueryService;
 import ai.open.right.workflow.flow.llm.provider.openai.OpenAiRequest;
 import ai.open.right.workflow.flow.llm.provider.openai.OpenAiStream;
-import ai.open.right.workflow.flow.llm.provider.openai.OpenAiStreamFunCall;
 import ai.open.right.workflow.flow.llm.signal.SignalStream;
 import lombok.Getter;
 import lombok.Setter;
@@ -30,7 +29,8 @@ public class BigModelQueryService extends OpenAiQueryService {
 
     @Override
     public OpenAiStream stream(SignalStream signalStream, OpenAiRequest request) throws Exception {
-        return new OpenAiStreamFunCall(ProviderStreamConfig.<OpenAiRequest>builder()
+        // 使用 provider 专用 Stream，继承 FunCall 处理并按 BigModel 请求配置决定是否展示 reasoning。
+        return new BigModelStream(ProviderStreamConfig.<OpenAiRequest>builder()
                 .providerStorePolicy(this.providerStorePolicy)
                 .trackFunCallService(this.trackFunCallService)
                 .mediaInlineService(this.mediaInlineService)

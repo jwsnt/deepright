@@ -78,6 +78,8 @@ public class HistoryCloseAssistant extends PassageAssistant {
 
     protected Map<String, Object> metadata(WorkflowConfig workflowConfig, WorkflowTask workTask) throws Exception {
         Map<String, Object> metadata = new HashMap<>(workTask.getMetadata());
+        // 关闭历史总结允许模型无变更时返回空正文；该标记只作用于本次内部请求，不改变全局默认校验。
+        metadata.put(ProviderRequestService.KEY_INTERNAL + "allowedEmpty", true);
         metadata.put(ProviderRequestService.KEY_INTERNAL + "printReason", false);
         metadata.remove(FeatureFlag.KEY_SITE);
         return metadata;

@@ -28,6 +28,12 @@ public class DeepSeekStream extends OpenAiStreamFunCall {
         }
     }
 
+    @Override
+    // DeepSeek 的 reasoning 可按请求配置展示；由 OpenAiStream 负责格式化且不计入正文响应长度。
+    protected Boolean shouldPrintReason() throws Exception {
+        return this.request.getPrintReason();
+    }
+
     protected void addCitations(List<Map<String, Object>> annotations) throws Exception {
         List<Map<String, Object>> citations = new ArrayList<Map<String, Object>>();
         for (Map<String, Object> annotation : annotations) {

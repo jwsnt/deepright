@@ -34,6 +34,7 @@ public class QwenStreamTest {
         SignalStream s = EasyMock.createMock(SignalStream.class);
         HistoryStore h = ObjectBuilder.buildMockHistoryWithStore();
         OpenAiRequest c = EasyMock.createMock(OpenAiRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         EasyMock.expect(c.getModel()).andReturn("HELLO").anyTimes();
         EasyMock.expect(c.getApi()).andReturn("WORLD").anyTimes();
         EasyMock.expect(c.getScene()).andReturn("WORKFLOW").anyTimes();
@@ -126,6 +127,7 @@ public class QwenStreamTest {
         SignalStream s = EasyMock.createMock(SignalStream.class);
         HistoryStore h = ObjectBuilder.buildMockHistoryWithNothing();
         OpenAiRequest c = EasyMock.createMock(OpenAiRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         s.signal(EasyMock.anyObject(SignalExecutor.class), EasyMock.anyObject(Message.class));
         EasyMock.expectLastCall().anyTimes();
         EasyMock.expect(c.getNotifier(Notifier.LOCALHOST)).andReturn(Notifier.LOCALHOST).anyTimes();
@@ -169,6 +171,7 @@ public class QwenStreamTest {
         SignalStream s = EasyMock.createMock(SignalStream.class);
         HistoryStore h = ObjectBuilder.buildMockHistoryWithNothing();
         OpenAiRequest c = EasyMock.createMock(OpenAiRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         s.signal(EasyMock.anyObject(SignalExecutor.class), EasyMock.anyObject(Message.class));
         EasyMock.expectLastCall().anyTimes();
         EasyMock.expect(c.getNotifier(Notifier.LOCALHOST)).andReturn(Notifier.LOCALHOST).anyTimes();
@@ -212,6 +215,7 @@ public class QwenStreamTest {
         SignalStream s = EasyMock.createMock(SignalStream.class);
         HistoryStore h = ObjectBuilder.buildMockHistoryWithNothing();
         OpenAiRequest c = EasyMock.createMock(OpenAiRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         s.signal(EasyMock.anyObject(SignalExecutor.class), EasyMock.anyObject(Message.class));
         EasyMock.expectLastCall().anyTimes();
         EasyMock.expect(c.getNotifier(Notifier.LOCALHOST)).andReturn(Notifier.LOCALHOST).anyTimes();
@@ -255,6 +259,7 @@ public class QwenStreamTest {
         SignalStream s = EasyMock.createMock(SignalStream.class);
         HistoryStore h = ObjectBuilder.buildMockHistoryWithNothing();
         OpenAiRequest c = EasyMock.createMock(OpenAiRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         s.signal(EasyMock.anyObject(SignalExecutor.class), EasyMock.anyObject(Message.class));
         EasyMock.expectLastCall().anyTimes();
         EasyMock.expect(c.getNotifier(Notifier.LOCALHOST)).andReturn(Notifier.LOCALHOST).anyTimes();
@@ -294,6 +299,7 @@ public class QwenStreamTest {
         SignalStream s = EasyMock.createMock(SignalStream.class);
         HistoryStore h = ObjectBuilder.buildMockHistoryWithNothing();
         OpenAiRequest c = EasyMock.createMock(OpenAiRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         s.signal(EasyMock.anyObject(SignalExecutor.class), EasyMock.anyObject(Message.class));
         EasyMock.expectLastCall().anyTimes();
         EasyMock.expect(c.getNotifier(Notifier.LOCALHOST)).andReturn(Notifier.LOCALHOST).anyTimes();
@@ -337,6 +343,7 @@ public class QwenStreamTest {
         SignalStream s = EasyMock.createMock(SignalStream.class);
         HistoryStore h = ObjectBuilder.buildMockHistoryWithNothing();
         OpenAiRequest c = EasyMock.createMock(OpenAiRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         s.signal(EasyMock.anyObject(SignalExecutor.class), EasyMock.anyObject(Message.class));
         EasyMock.expectLastCall().anyTimes();
         EasyMock.expect(c.getNotifier(Notifier.LOCALHOST)).andReturn(Notifier.LOCALHOST).anyTimes();
@@ -376,6 +383,7 @@ public class QwenStreamTest {
         SignalStream s = EasyMock.createMock(SignalStream.class);
         HistoryStore h = ObjectBuilder.buildMockHistoryWithNothing();
         OpenAiRequest c = EasyMock.createMock(OpenAiRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         s.signal(EasyMock.anyObject(SignalExecutor.class), EasyMock.anyObject(Message.class));
         EasyMock.expectLastCall().anyTimes();
         EasyMock.expect(c.getNotifier(Notifier.LOCALHOST)).andReturn(Notifier.LOCALHOST).anyTimes();
@@ -420,6 +428,7 @@ public class QwenStreamTest {
         SignalStream s = EasyMock.createMock(SignalStream.class);
         HistoryStore h = EasyMock.createMock(HistoryStore.class);
         OpenAiRequest c = EasyMock.createMock(OpenAiRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         EasyMock.expect(c.getScene()).andReturn("WORKFLOW").anyTimes();
         s.signal(EasyMock.anyObject(SignalExecutor.class), EasyMock.anyObject(Message.class));
         EasyMock.expectLastCall().anyTimes();

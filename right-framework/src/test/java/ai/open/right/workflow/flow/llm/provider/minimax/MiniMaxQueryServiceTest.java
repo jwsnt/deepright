@@ -1,5 +1,15 @@
 package ai.open.right.workflow.flow.llm.provider.minimax;
 
+import ai.open.right.ObjectBuilder;
+import ai.open.right.workflow.config.impl.NamesServiceImpl;
+import ai.open.right.workflow.flow.llm.Message;
+import ai.open.right.workflow.flow.llm.provider.anthropic.AnthropicRequest;
+import ai.open.right.workflow.flow.llm.provider.anthropic.AnthropicStream;
+import ai.open.right.workflow.flow.llm.provider.minimax.MiniMaxStream;
+import ai.open.right.workflow.flow.llm.signal.SignalStream;
+import ai.open.right.workflow.flow.llm.store.history.impl.RedisHistoryStore;
+import ai.open.right.workflow.flow.media.impl.MediaInlineServiceImpl;
+import ai.open.right.workflow.notify.impl.NotifierServiceImpl;
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -46,6 +56,22 @@ public class MiniMaxQueryServiceTest {
         Assertions.assertNotNull(result);
         Assertions.assertEquals(requestService, result.getMiniMaxRequestService());
         Assertions.assertEquals(router, result.getMiniMaxRouter());
+    }
+
+    @Test
+    public void testStreamCreatesMiniMaxStream() throws Exception {
+        MiniMaxQueryService service = new MiniMaxQueryService();
+        service.setNotifierService(ObjectBuilder.buildNotifierManagerWithimplement());
+        service.setHistoryStore(new RedisHistoryStore());
+        service.setNamesService(new NamesServiceImpl());
+        service.setMediaInlineService(new MediaInlineServiceImpl());
+
+        AnthropicRequest request = new AnthropicRequest();
+        request.setMessage(Message.build(ObjectBuilder.buildLLMQuery()));
+        AnthropicStream stream = service.stream(EasyMock.createMock(SignalStream.class), request);
+
+        Assertions.assertEquals(MiniMaxStream.class, stream.getClass());
+        Assertions.assertSame(request, stream.getRequest());
     }
 }
 

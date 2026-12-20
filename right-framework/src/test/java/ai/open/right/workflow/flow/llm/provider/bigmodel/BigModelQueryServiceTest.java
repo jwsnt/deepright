@@ -52,6 +52,7 @@ public class BigModelQueryServiceTest {
         service.setBigModelRequestService(deepseek);
         service.setBigModelRouter(router);
         OpenAiStream stream = service.stream(signal, request);
+        Assert.assertEquals(BigModelStream.class, stream.getClass());
         Assert.assertEquals(stream.getHistoryStore(), history);
         Assert.assertEquals(stream.getRequest(), request);
         Assert.assertEquals(stream.getNotifierService(), notifier);

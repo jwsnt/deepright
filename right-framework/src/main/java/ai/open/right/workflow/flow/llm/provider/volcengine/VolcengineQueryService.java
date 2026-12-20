@@ -7,7 +7,6 @@ import ai.open.right.workflow.flow.llm.provider.ProviderStreamConfig;
 import ai.open.right.workflow.flow.llm.provider.openai.OpenAiQueryService;
 import ai.open.right.workflow.flow.llm.provider.openai.OpenAiRequest;
 import ai.open.right.workflow.flow.llm.provider.openai.OpenAiStream;
-import ai.open.right.workflow.flow.llm.provider.openai.OpenAiStreamFunCall;
 import ai.open.right.workflow.flow.llm.signal.SignalStream;
 import lombok.Getter;
 import lombok.Setter;
@@ -30,7 +29,8 @@ public class VolcengineQueryService extends OpenAiQueryService {
 
     @Override
     public OpenAiStream stream(SignalStream signalStream, OpenAiRequest request) throws Exception {
-        return new OpenAiStreamFunCall(ProviderStreamConfig.<OpenAiRequest>builder()
+        // 专用 Stream 保留 FunCall 解析，并让 Volcengine 根据本次请求选择 reasoning 展示行为。
+        return new VolcengineStream(ProviderStreamConfig.<OpenAiRequest>builder()
                 .providerStorePolicy(this.providerStorePolicy)
                 .trackFunCallService(this.trackFunCallService)
                 .mediaInlineService(this.mediaInlineService)

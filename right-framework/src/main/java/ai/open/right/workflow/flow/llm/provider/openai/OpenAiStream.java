@@ -141,12 +141,17 @@ public class OpenAiStream extends ProviderStream<OpenAiRequest> {
             // 追加Reasoning
             this.reasoning = this.reasoning != null ? this.reasoning : new StringBuffer();
             this.reasoning.append(reasoning);
-            if (this.request.getPrintReason()) {
-                // 对于DeepSeek, 输出Reason给终端会（默认）记录在多轮会话中，产生双倍容量（reasoning_content本身会记录属性）
-                // 可通过子类覆盖自定义实现
-                this.addContent(this.providerReason.reason(this.request, reasoning, finished, this.reasonIdx++), false);
+            if (this.shouldPrintReason()) {
+                // OpenAI 协议中的 reasoning 不能作为后续上下文正文；只在允许展示它的 provider 子类中格式化输出。
+                // 该展示文本不计入 received，避免只有 reasoning 时被误判为模型已经返回了回答正文。
+                this.addContent(this.providerReason.reason(this.request, reasoning, finished, this.reasonIdx++), false, false);
             }
         }
+    }
+
+    // 通用 OpenAI 协议默认不输出 reasoning；确实支持安全展示的兼容 provider 通过子类显式启用。
+    protected Boolean shouldPrintReason() throws Exception {
+        return false;
     }
 
     // 子类覆盖

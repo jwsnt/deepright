@@ -80,6 +80,53 @@ public class ProviderRequestServiceTest {
         EasyMock.verify(request, historyStore);
     }
 
+    @Test
+    public void buildAllowedEmpty_usesInternalMetadataAndConfigFallback() throws Exception {
+        class TestService extends ProviderRequestService<ProviderRequest> {
+            @Override
+            protected ProviderRequest build() {
+                return new ProviderRequest();
+            }
+
+            Boolean allowedEmpty(LLMConfig config, LLMQuery query) throws Exception {
+                return this.buildAllowedEmpty(new ProviderRequest(), config, query);
+            }
+        }
+        TestService service = new TestService();
+        LLMConfig config = new LLMConfig();
+        LLMQuery query = ObjectBuilder.buildLLMQuery();
+
+        Assert.assertFalse(service.allowedEmpty(config, query));
+        config.setAllowedEmpty(true);
+        Assert.assertTrue(service.allowedEmpty(config, query));
+
+        query.getMetadata().put(ProviderRequestService.KEY_INTERNAL + "allowedEmpty", false);
+        Assert.assertFalse(service.allowedEmpty(config, query));
+        query.getMetadata().put(ProviderRequestService.KEY_INTERNAL + "allowedEmpty", true);
+        config.setAllowedEmpty(false);
+        Assert.assertTrue(service.allowedEmpty(config, query));
+    }
+
+    @Test
+    public void requestCopiesResolvedAllowedEmptyFlag() throws Exception {
+        ProviderRequestService<ProviderRequest> service = new ProviderRequestService<ProviderRequest>() {
+            @Override
+            protected ProviderRequest build() {
+                return new ProviderRequest();
+            }
+        };
+        service.setProviderToken(new ProviderToken());
+        LLMConfig config = new LLMConfig();
+        config.setAllowedEmpty(false);
+        LLMQuery query = ObjectBuilder.buildLLMQuery();
+        query.getMetadata().put(ProviderRequestService.KEY_INTERNAL + "allowedEmpty", true);
+
+        ProviderRequest request = new ProviderRequest();
+        service.request(request, config, query);
+
+        Assert.assertTrue(request.getAllowedEmpty());
+    }
+
     /**
      * internalHistory：recallFunCall=false 时在「恢复结果」上剔除 FUN_FUNCALL；最终列表为 replaceHistories，不与原 message 端上记忆合并
      */

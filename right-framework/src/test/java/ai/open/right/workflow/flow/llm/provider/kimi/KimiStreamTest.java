@@ -36,6 +36,7 @@ public class KimiStreamTest {
         h.store(EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyString(), EasyMock.anyObject(), EasyMock.anyInt(), EasyMock.anyInt(), EasyMock.anyLong());
         EasyMock.expectLastCall().anyTimes();
         OpenAiRequest c = EasyMock.createMock(OpenAiRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         EasyMock.expect(c.getModel()).andReturn("HELLO").anyTimes();
         EasyMock.expect(c.getApi()).andReturn("WORLD").anyTimes();
         EasyMock.expect(c.getScene()).andReturn("WORKFLOW").anyTimes();
@@ -131,6 +132,7 @@ public class KimiStreamTest {
         h.store(EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyString(), EasyMock.anyObject(), EasyMock.anyInt(), EasyMock.anyInt(), EasyMock.anyLong());
         EasyMock.expectLastCall().anyTimes();
         OpenAiRequest c = EasyMock.createMock(OpenAiRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         EasyMock.expect(c.getScene()).andReturn("WORKFLOW").anyTimes();
         s.signal(EasyMock.anyObject(SignalExecutor.class), EasyMock.anyObject(Message.class));
         EasyMock.expectLastCall().anyTimes();
@@ -176,6 +178,7 @@ public class KimiStreamTest {
         h.store(EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyString(), EasyMock.anyObject(), EasyMock.anyInt(), EasyMock.anyInt(), EasyMock.anyLong());
         EasyMock.expectLastCall().anyTimes();
         OpenAiRequest c = EasyMock.createMock(OpenAiRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         s.signal(EasyMock.anyObject(SignalExecutor.class), EasyMock.anyObject(Message.class));
         EasyMock.expectLastCall().anyTimes();
         EasyMock.expect(c.getPrefix()).andReturn("").anyTimes();
@@ -220,6 +223,7 @@ public class KimiStreamTest {
         h.store(EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyString(), EasyMock.anyObject(), EasyMock.anyInt(), EasyMock.anyInt(), EasyMock.anyLong());
         EasyMock.expectLastCall().anyTimes();
         OpenAiRequest c = EasyMock.createMock(OpenAiRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         s.signal(EasyMock.anyObject(SignalExecutor.class), EasyMock.anyObject(Message.class));
         EasyMock.expectLastCall().anyTimes();
         EasyMock.expect(c.getPrefix()).andReturn("").anyTimes();
@@ -264,6 +268,7 @@ public class KimiStreamTest {
         h.store(EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyString(), EasyMock.anyObject(), EasyMock.anyInt(), EasyMock.anyInt(), EasyMock.anyLong());
         EasyMock.expectLastCall().anyTimes();
         OpenAiRequest c = EasyMock.createMock(OpenAiRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         s.signal(EasyMock.anyObject(SignalExecutor.class), EasyMock.anyObject(Message.class));
         EasyMock.expectLastCall().anyTimes();
         EasyMock.expect(c.getPrefix()).andReturn("").anyTimes();
@@ -310,6 +315,7 @@ public class KimiStreamTest {
         h.store(EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyString(), EasyMock.anyObject(), EasyMock.anyInt(), EasyMock.anyInt(), EasyMock.anyLong());
         EasyMock.expectLastCall().anyTimes();
         OpenAiRequest c = EasyMock.createMock(OpenAiRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         s.signal(EasyMock.anyObject(SignalExecutor.class), EasyMock.anyObject(Message.class));
         EasyMock.expectLastCall().anyTimes();
         EasyMock.expect(c.getPrefix()).andReturn("").anyTimes();
@@ -360,6 +366,7 @@ public class KimiStreamTest {
         h.store(EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyString(), EasyMock.anyObject(), EasyMock.anyInt(), EasyMock.anyInt(), EasyMock.anyLong());
         EasyMock.expectLastCall().anyTimes();
         OpenAiRequest c = EasyMock.createMock(OpenAiRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         s.signal(EasyMock.anyObject(SignalExecutor.class), EasyMock.anyObject(Message.class));
         EasyMock.expectLastCall().anyTimes();
         EasyMock.expect(c.getPrefix()).andReturn("").anyTimes();
@@ -406,6 +413,7 @@ public class KimiStreamTest {
         h.store(EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyString(), EasyMock.anyObject(), EasyMock.anyInt(), EasyMock.anyInt(), EasyMock.anyLong());
         EasyMock.expectLastCall().anyTimes();
         OpenAiRequest c = EasyMock.createMock(OpenAiRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         s.signal(EasyMock.anyObject(SignalExecutor.class), EasyMock.anyObject(Message.class));
         EasyMock.expectLastCall().anyTimes();
         EasyMock.expect(c.getPrefix()).andReturn("").anyTimes();
@@ -455,6 +463,7 @@ public class KimiStreamTest {
         SignalStream s = EasyMock.createMock(SignalStream.class);
         HistoryStore h = EasyMock.createMock(HistoryStore.class);
         OpenAiRequest c = EasyMock.createMock(OpenAiRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         EasyMock.expect(c.isWriteable()).andReturn(true).anyTimes();
         EasyMock.expect(c.getScene()).andReturn("WORKFLOW").anyTimes();
         s.signal(EasyMock.anyObject(SignalExecutor.class), EasyMock.anyObject(Message.class));

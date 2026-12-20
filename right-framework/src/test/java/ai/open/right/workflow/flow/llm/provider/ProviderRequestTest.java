@@ -29,6 +29,14 @@ public class ProviderRequestTest {
     }
 
     @Test
+    public void allowedEmptyDefaultsToFalseAndCanBeSet() {
+        ProviderRequest request = new ProviderRequest();
+        Assert.assertFalse(request.getAllowedEmpty());
+        request.setAllowedEmpty(true);
+        Assert.assertTrue(request.getAllowedEmpty());
+    }
+
+    @Test
     public void testToString() {
         ProviderRequest req = new ProviderRequest();
         Assert.assertFalse(req.hasAutoDump());

@@ -15,4 +15,10 @@ public class XiaomiStream extends OpenAiStreamFunCall {
     public Boolean stream(String source) throws Exception {
         return !StringUtils.startsWithIgnoreCase(source, ": PROCESSING") && super.stream(source);
     }
+
+    @Override
+    // Xiaomi 兼容接口允许调用方选择是否展示 reasoning，默认值由 ProviderRequest 保持关闭。
+    protected Boolean shouldPrintReason() throws Exception {
+        return this.request.getPrintReason();
+    }
 }

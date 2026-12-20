@@ -78,6 +78,9 @@ public class ProviderRequest {
 
     protected Boolean storeFunCall = false;
 
+    // 本次请求最终采用的空响应策略；请求元数据可覆盖 LLMConfig，默认仍为拒绝。
+    protected Boolean allowedEmpty = false;
+
     protected Boolean printReason = false;
 
     protected Integer upstreamTimeout;

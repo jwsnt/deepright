@@ -75,6 +75,9 @@ abstract public class ProviderStream<T extends ProviderRequest> implements Signa
 
     protected Integer reasonIdx = 0;
 
+    // 仅统计模型正文/媒体响应的字符数；配置前缀、推理展示文本和后缀不代表模型给出了正文。
+    protected Integer received = 0;
+
     protected Boolean notify = true;
 
     protected Integer offset = 0;
@@ -153,9 +156,17 @@ abstract public class ProviderStream<T extends ProviderRequest> implements Signa
     protected void addReason(Map<String, Object> message, Boolean finished) throws Exception {
     }
 
-    // 写入文本消息
-    protected String addContent(String text, Boolean finished) throws Exception {
+    // incr=false 用于把 reasoning 格式化后展示在输出缓冲区，但不让它满足正文完整性检查。
+    protected String addContent(String text, Boolean finished, Boolean incr) throws Exception {
+        if (incr) {
+            this.received += StringUtils.length(text);
+        }
         return this.contentBuffer.append(text).toString();
+    }
+
+    // 常规 provider 内容属于实际响应，沿用统一计数路径；reasoning 展示应显式调用三参数重载并传 false。
+    protected String addContent(String text, Boolean finished) throws Exception {
+        return this.addContent(text, finished, true);
     }
 
     // 记录用量
@@ -479,8 +490,9 @@ abstract public class ProviderStream<T extends ProviderRequest> implements Signa
 
     // 报文完整度检查
     protected void responseCheck() throws Exception {
-        // FunCall 或 响应内容 至少一个不能为空
-        if (CollectionUtils.isEmpty(this.providerFunRequests) && this.contentBuffer.isEmpty()) {
+        // 空响应仅在请求显式允许时放行；否则必须有 FunCall 或本次确实收到的响应内容。
+        // contentBuffer 还可能含配置前缀或仅用于展示的 reasoning，因此不能用缓冲区是否为空判断。
+        if (!this.request.getAllowedEmpty() && (CollectionUtils.isEmpty(this.providerFunRequests) && this.received <= 0)) {
             throw new WorkflowException("The response could not be parsed because it contains no content", ProtocolCode.C914);
         }
     }

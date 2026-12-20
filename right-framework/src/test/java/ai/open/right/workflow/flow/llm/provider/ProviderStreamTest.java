@@ -2720,4 +2720,114 @@ public class ProviderStreamTest {
         Assert.assertEquals(expected, msg);
         EasyMock.verify(trackService);
     }
+
+    @Test(expected = WorkflowException.class)
+    public void responseCheck_rejectsNoReceivedContentEvenWithPrefix() throws Exception {
+        TestableProviderStream stream = buildTestableStream(false, "configured-prefix");
+
+        stream.checkResponse();
+    }
+
+    @Test
+    public void responseCheck_acceptsWhitespaceOnlyReceivedContent() throws Exception {
+        TestableProviderStream stream = buildTestableStream(false, "configured-prefix");
+
+        stream.append(" \t\r\n\u2003");
+        stream.checkResponse();
+    }
+
+    @Test
+    public void responseCheck_acceptsNonWhitespaceContentSurroundedByWhitespace() throws Exception {
+        TestableProviderStream stream = buildTestableStream(false, "configured-prefix");
+
+        stream.append(" \tanswer\n ");
+        stream.checkResponse();
+        Assert.assertEquals("configured-prefix \tanswer\n ", stream.getContentBuffer().toString());
+    }
+
+    @Test
+    public void responseCheck_allowsWhitespaceOnlyContentWhenConfigured() throws Exception {
+        TestableProviderStream stream = buildTestableStream(true, "configured-prefix");
+
+        stream.append(" \t\r\n");
+        stream.checkResponse();
+    }
+
+    @Test
+    public void responseCheck_allowsTrulyEmptyResponseWhenConfigured() throws Exception {
+        TestableProviderStream stream = buildTestableStream(true, "configured-prefix");
+
+        stream.checkResponse();
+    }
+
+    @Test
+    public void responseCheck_acceptsFunctionCallWithoutText() throws Exception {
+        TestableProviderStream stream = buildTestableStream(false, "configured-prefix");
+        stream.setProviderFunRequests(Collections.singletonList(
+                ProviderFunCallRequest.builder().name("workflow").build()));
+
+        stream.checkResponse();
+    }
+
+    @Test
+    public void addContent_tracksOnlyContentWhenRequested() throws Exception {
+        TestableProviderStream stream = buildTestableStream(false, "configured-prefix");
+
+        stream.append("reasoning", false);
+        Assert.assertEquals(0, stream.getReceived().intValue());
+        Assert.assertEquals("configured-prefixreasoning", stream.getContentBuffer().toString());
+
+        stream.append("answer");
+        Assert.assertEquals(6, stream.getReceived().intValue());
+        stream.checkResponse();
+    }
+
+    private TestableProviderStream buildTestableStream(boolean allowedEmpty, String prefix) throws Exception {
+        GoogleRequest request = new GoogleRequest();
+        request.setPrefix(prefix);
+        request.setSuffix("");
+        request.setStream(true);
+        request.setAllowedEmpty(allowedEmpty);
+        request.setMessage(Message.build(ObjectBuilder.buildLLMQuery()));
+
+        return new TestableProviderStream(ProviderStreamConfig.<GoogleRequest>builder()
+                .trackFunCallService(EasyMock.createMock(TrackFunCallService.class))
+                .tokenStatistic(ObjectBuilder.buildTokenStatistic())
+                .mediaInlineService(ObjectBuilder.buildMediaInlineService())
+                .notifierService(ObjectBuilder.buildNotifierManagerWithimplement())
+                .providerReason(ObjectBuilder.getProviderReason())
+                .historyStore(EasyMock.createMock(HistoryStore.class))
+                .namesService(ObjectBuilder.buildNamesService())
+                .request(request)
+                .build());
+    }
+
+    private static class TestableProviderStream extends ProviderStream<GoogleRequest> {
+
+        private TestableProviderStream(ProviderStreamConfig<GoogleRequest> config) throws Exception {
+            super(config);
+        }
+
+        @Override
+        protected Boolean stream(String source) {
+            return true;
+        }
+
+        @Override
+        protected Boolean atonce(String source) {
+            return true;
+        }
+
+        private void append(String content) throws Exception {
+            this.addContent(content, false);
+        }
+
+        private void append(String content, boolean countAsResponse) throws Exception {
+            this.addContent(content, false, countAsResponse);
+        }
+
+        private void checkResponse() throws Exception {
+            this.responseCheck();
+        }
+    }
 }

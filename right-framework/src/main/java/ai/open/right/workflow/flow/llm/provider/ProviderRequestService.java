@@ -167,6 +167,8 @@ abstract public class ProviderRequestService<T extends ProviderRequest> {
         request.setFunCallTimeout(this.buildFunCallTimeout(request, llmConfig, llmQuery));
         request.setRecallOffset(this.buildRecallOffset(request, llmConfig, llmQuery));
         request.setTimeout(this.buildTimeout(request, llmConfig, llmQuery));
+        // 解析本次请求的空响应策略；内部 metadata 优先于合并后的 LLMConfig 默认值。
+        request.setAllowedEmpty(this.buildAllowedEmpty(request, llmConfig, llmQuery));
         // 多论会话记忆恢复配置
         request.setContainHistories(this.buildContainHistories(request, llmConfig, llmQuery));
         request.setClientHistories(this.buildClientHistories(request, llmConfig, llmQuery));
@@ -255,6 +257,11 @@ abstract public class ProviderRequestService<T extends ProviderRequest> {
 
     protected Integer buildRecallOffset(T request, LLMConfig llmConfig, LLMQuery llmQuery) throws Exception {
         return MapUtils.getInteger(llmQuery.getMetadata(), ProviderRequestService.KEY_INTERNAL + "recallOffset", llmConfig.getRecallOffset());
+    }
+
+    protected Boolean buildAllowedEmpty(T request, LLMConfig llmConfig, LLMQuery llmQuery) throws Exception {
+        // 只使用内部 metadata 键，避免普通业务 metadata 意外放宽空响应校验。
+        return MapUtils.getBoolean(llmQuery.getMetadata(), ProviderRequestService.KEY_INTERNAL + "allowedEmpty", llmConfig.getAllowedEmpty());
     }
 
     protected Boolean buildPrintReason(T request, LLMConfig llmConfig, LLMQuery llmQuery) throws Exception {

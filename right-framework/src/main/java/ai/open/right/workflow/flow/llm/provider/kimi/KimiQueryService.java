@@ -30,7 +30,8 @@ public class KimiQueryService extends OpenAiQueryService {
 
     @Override
     public OpenAiStream stream(SignalStream signalStream, OpenAiRequest request) throws Exception {
-        return new OpenAiStreamFunCall(ProviderStreamConfig.<OpenAiRequest>builder()
+        // 专用 Stream 保留 OpenAI 兼容 FunCall 行为，并提供 Kimi 自己的 reasoning 展示策略。
+        return new KimiStream(ProviderStreamConfig.<OpenAiRequest>builder()
                 .providerStorePolicy(this.providerStorePolicy)
                 .trackFunCallService(this.trackFunCallService)
                 .mediaInlineService(this.mediaInlineService)

@@ -89,6 +89,7 @@ public class OpenAiRouterTest {
         req.setMessage(msg);
         History h = new History();
         h.setRole(History.ROLE_USER);
+        h.setType(History.TYPE_QUERY);
         h.setContent("H");
         msg.addHistory(h);
         req.setMessage(msg);
@@ -104,7 +105,9 @@ public class OpenAiRouterTest {
         History h = new History();
         h.setFunction(History.FUN_CHAT);
         h.setRole(History.ROLE_ASSISTANT);
+        h.setType(History.TYPE_ANSWER);
         h.setContent("previous answer");
+        h.setCreated(msg.getCreated() - 1);
         msg.addHistory(h);
         req.setMessage(msg);
 

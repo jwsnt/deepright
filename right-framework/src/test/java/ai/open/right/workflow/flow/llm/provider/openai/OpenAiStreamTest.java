@@ -54,6 +54,7 @@ public class OpenAiStreamTest {
         h.store(EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyString(), EasyMock.anyObject(), EasyMock.anyInt(), EasyMock.anyInt(), EasyMock.anyLong());
         EasyMock.expectLastCall().anyTimes();
         OpenAiRequest c = EasyMock.createMock(OpenAiRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         EasyMock.expect(c.getModel()).andReturn("HELLO").anyTimes();
         EasyMock.expect(c.getApi()).andReturn("WORLD").anyTimes();
         EasyMock.expect(c.getScene()).andReturn("WORKFLOW").anyTimes();
@@ -102,6 +103,7 @@ public class OpenAiStreamTest {
         NotifierServiceImpl r = ObjectBuilder.buildNotifierManagerWithimplement();
         SignalStream s = EasyMock.createMock(SignalStream.class);
         OpenAiRequest c = EasyMock.createMock(OpenAiRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         EasyMock.expect(c.getModel()).andReturn("HELLO").anyTimes();
         EasyMock.expect(c.getApi()).andReturn("WORLD").anyTimes();
         EasyMock.expect(c.getStoreCompleted()).andReturn(true).anyTimes();
@@ -198,6 +200,7 @@ public class OpenAiStreamTest {
         h.store(EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyString(), EasyMock.anyObject(), EasyMock.anyInt(), EasyMock.anyInt(), EasyMock.anyLong());
         EasyMock.expectLastCall().anyTimes();
         OpenAiRequest c = EasyMock.createMock(OpenAiRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         EasyMock.expect(c.getScene()).andReturn("WORKFLOW").anyTimes();
         s.signal(EasyMock.anyObject(SignalExecutor.class), EasyMock.anyObject(Message.class));
         EasyMock.expectLastCall().anyTimes();
@@ -341,6 +344,7 @@ public class OpenAiStreamTest {
         SignalStream s = EasyMock.createMock(SignalStream.class);
         HistoryStore h = EasyMock.createMock(HistoryStore.class);
         OpenAiRequest c = EasyMock.createMock(OpenAiRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         EasyMock.expect(c.getModel()).andReturn("HELLO").anyTimes();
         EasyMock.expect(c.getApi()).andReturn("WORLD").anyTimes();
         EasyMock.expect(c.getScene()).andReturn("WORKFLOW").anyTimes();
@@ -396,6 +400,7 @@ public class OpenAiStreamTest {
         SignalStream s = EasyMock.createMock(SignalStream.class);
         HistoryStore h = EasyMock.createMock(HistoryStore.class);
         OpenAiRequest c = EasyMock.createMock(OpenAiRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         EasyMock.expect(c.getModel()).andReturn("HELLO").anyTimes();
         EasyMock.expect(c.getApi()).andReturn("WORLD").anyTimes();
         EasyMock.expect(c.getScene()).andReturn("WORKFLOW").anyTimes();
@@ -462,6 +467,7 @@ public class OpenAiStreamTest {
         SignalStream s = EasyMock.createMock(SignalStream.class);
         HistoryStore h = EasyMock.createMock(HistoryStore.class);
         OpenAiRequest c = EasyMock.createMock(OpenAiRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         EasyMock.expect(c.getFunCallHeritage()).andReturn(false).anyTimes();
         EasyMock.expect(c.getModel()).andReturn("HELLO").anyTimes();
         EasyMock.expect(c.getApi()).andReturn("WORLD").anyTimes();
@@ -519,6 +525,7 @@ public class OpenAiStreamTest {
         SignalStream s = EasyMock.createMock(SignalStream.class);
         HistoryStore h = EasyMock.createMock(HistoryStore.class);
         OpenAiRequest c = EasyMock.createMock(OpenAiRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         EasyMock.expect(c.getApi()).andReturn("API").anyTimes();
         EasyMock.expect(c.getModel()).andReturn("MODEL").anyTimes();
         EasyMock.expect(c.getScene()).andReturn("WORKFLOW").anyTimes();
@@ -577,6 +584,7 @@ public class OpenAiStreamTest {
         SignalStream s = EasyMock.createMock(SignalStream.class);
         HistoryStore h = EasyMock.createMock(HistoryStore.class);
         OpenAiRequest c = EasyMock.createMock(OpenAiRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         c.appendResponse(EasyMock.anyString());
         EasyMock.expectLastCall().anyTimes();
         EasyMock.expect(c.getScene()).andReturn("WORKFLOW").anyTimes();
@@ -636,6 +644,7 @@ public class OpenAiStreamTest {
         SignalStream s = EasyMock.createMock(SignalStream.class);
         HistoryStore h = EasyMock.createMock(HistoryStore.class);
         OpenAiRequest c = EasyMock.createMock(OpenAiRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         EasyMock.expect(c.getScene()).andReturn("WORKFLOW").anyTimes();
         s.signal(EasyMock.anyObject(SignalExecutor.class), EasyMock.anyObject(Message.class));
         EasyMock.expectLastCall().anyTimes();

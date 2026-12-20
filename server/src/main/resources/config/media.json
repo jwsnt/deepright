@@ -34,7 +34,7 @@
         },
         "metadata": {
           "type": "object",
-          "description": "The optional metadata, structured as a key-value map (Map)."
+          "description": "Optional metadata. Supported keys: `aspect_ratio` (string) sets the image output format. Provide either a resolution (`1K`, `2K`, `4K`, or `8K`) or an aspect ratio (`1:1`, `4:3`, `16:9`, etc.); provide one value. `upscale` (boolean) requests direct upscaling and requires at least one reference image. Upscaling preserves the image’s composition and aspect ratio."
         }
       },
       "required": [

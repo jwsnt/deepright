@@ -54,8 +54,31 @@ public class LLMConfigTest {
         Assert.assertTrue(config.getRecallFunCall());
         Assert.assertTrue(config.getRecallDesc());
         Assert.assertEquals(Integer.valueOf(1000), config.getRecallOffset());
-        String expected = "{\"additional\":{\"Additional_K\":\"Additional_B\"},\"dynamic\":{\"stopOnFailed\":true},\"containHistories\":false,\"clientHistories\":true,\"clientDowngrade\":true,\"regularProvider\":false,\"funCallHeritage\":false,\"storeCompleted\":true,\"networkBuffer\":10240,\"recallOffset\":1000,\"recallFunCall\":true,\"storeFunCall\":true,\"printReason\":true,\"tokenBuffer\":100,\"tokenFirst\":100,\"recallDesc\":true,\"storeQuery\":true,\"recallNums\":1000,\"histories\":100,\"pureQuery\":true,\"maxError\":1024,\"bridged\":true,\"discard\":true,\"notifier\":\"NOTIFIER\",\"provider\":\"Provider\",\"stream\":true,\"chain\":\"CHAIN\",\"rag\":[{\"stopOnFailed\":false,\"method\":\"POST\",\"mode\":\"xml\",\"sort\":10}]}";
+        String expected = "{\"additional\":{\"Additional_K\":\"Additional_B\"},\"dynamic\":{\"stopOnFailed\":true},\"containHistories\":false,\"clientHistories\":true,\"clientDowngrade\":true,\"regularProvider\":false,\"funCallHeritage\":false,\"storeCompleted\":true,\"networkBuffer\":10240,\"recallOffset\":1000,\"recallFunCall\":true,\"allowedEmpty\":false,\"storeFunCall\":true,\"printReason\":true,\"tokenBuffer\":100,\"tokenFirst\":100,\"recallDesc\":true,\"storeQuery\":true,\"recallNums\":1000,\"histories\":100,\"pureQuery\":true,\"maxError\":1024,\"bridged\":true,\"discard\":true,\"notifier\":\"NOTIFIER\",\"provider\":\"Provider\",\"stream\":true,\"chain\":\"CHAIN\",\"rag\":[{\"stopOnFailed\":false,\"method\":\"POST\",\"mode\":\"xml\",\"sort\":10}]}";
         Assert.assertEquals(expected, JsonUtils.write(config));
+    }
+
+    @Test
+    public void allowedEmpty_defaultsFalseAndMergesFromFallback() throws Exception {
+        LLMConfig target = new LLMConfig();
+        Assert.assertFalse(target.getAllowedEmpty());
+
+        LLMConfig source = new LLMConfig();
+        source.setAllowedEmpty(true);
+        target.merge(source);
+        Assert.assertTrue(target.getAllowedEmpty());
+    }
+
+    @Test
+    public void allowedEmpty_targetValueWinsDuringMerge() throws Exception {
+        LLMConfig target = new LLMConfig();
+        target.setAllowedEmpty(false);
+        LLMConfig source = new LLMConfig();
+        source.setAllowedEmpty(true);
+
+        target.merge(source);
+
+        Assert.assertFalse(target.getAllowedEmpty());
     }
 
     @Test

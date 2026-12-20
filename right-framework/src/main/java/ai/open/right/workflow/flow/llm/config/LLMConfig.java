@@ -90,6 +90,9 @@ public class LLMConfig extends GlobalConfig {
     // 是否召回FunCall（默认等于GetStoreFunCall）
     protected Boolean recallFunCall;
 
+    // 是否允许模型只结束生成而不返回正文或 FunCall；未配置时保持拒绝空响应。
+    protected Boolean allowedEmpty;
+
     // 是否存储FunCall
     protected Boolean storeFunCall;
 
@@ -172,6 +175,8 @@ public class LLMConfig extends GlobalConfig {
             this.mcpCall = this.mcpCall != null ? this.mcpCall.merge(llmConfig.mcpCall) : llmConfig.mcpCall;
             this.networkBuffer = this.networkBuffer != null ? this.networkBuffer : llmConfig.networkBuffer;
             this.recallFunCall = this.recallFunCall != null ? this.recallFunCall : llmConfig.recallFunCall;
+            // 保留当前层显式配置；只有当前层未设置时，才继承上层的空响应策略。
+            this.allowedEmpty = this.allowedEmpty != null ? this.allowedEmpty : llmConfig.allowedEmpty;
             this.storeFunCall = this.storeFunCall != null ? this.storeFunCall : llmConfig.storeFunCall;
             this.recallOffset = this.recallOffset != null ? this.recallOffset : llmConfig.recallOffset;
             this.printReason = this.printReason != null ? this.printReason : llmConfig.printReason;
@@ -316,6 +321,11 @@ public class LLMConfig extends GlobalConfig {
 
     public Boolean getStoreFunCall() {
         return this.storeFunCall != null ? this.storeFunCall : false;
+    }
+
+    public Boolean getAllowedEmpty() {
+        // 兼容未提供该字段的旧配置，并让调用方始终得到明确的布尔值。
+        return this.allowedEmpty != null ? this.allowedEmpty : false;
     }
 
     public Integer getRecallOffset() {

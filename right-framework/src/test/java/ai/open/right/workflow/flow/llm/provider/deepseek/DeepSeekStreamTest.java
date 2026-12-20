@@ -597,7 +597,7 @@ public class DeepSeekStreamTest {
         EasyMock.replay(s, h);
         TrackFunCallService t = EasyMock.createMock(TrackFunCallService.class);
         EasyMock.replay(t);
-        OpenAiStreamFunCall stream = new OpenAiStreamFunCall(ProviderStreamConfig.<OpenAiRequest>builder()
+        OpenAiStreamFunCall stream = new DeepSeekStream(ProviderStreamConfig.<OpenAiRequest>builder()
                 .trackFunCallService(t)
                 .tokenStatistic(ObjectBuilder.buildTokenStatistic())
                 .mediaInlineService(ObjectBuilder.buildMediaInlineService())

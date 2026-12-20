@@ -76,6 +76,7 @@ public class GoogleStreamTest {
 
     private void prepareMocks() {
         EasyMock.expect(googleRequest.getPrintReason()).andReturn(true).anyTimes();
+        EasyMock.expect(googleRequest.getAllowedEmpty()).andReturn(false).anyTimes();
         EasyMock.expect(googleRequest.getMessage()).andReturn(message).anyTimes();
         EasyMock.expect(message.isFromFunCall()).andReturn(false).anyTimes();
         EasyMock.expect(message.getWorkflow()).andReturn("WORKFLOW").anyTimes();
@@ -228,6 +229,7 @@ public class GoogleStreamTest {
         SignalStream s = EasyMock.createMock(SignalStream.class);
         HistoryStore h = ObjectBuilder.buildMockHistoryWithStore();
         GoogleRequest c = EasyMock.createMock(GoogleRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         EasyMock.expect(c.getModel()).andReturn("HELLO").anyTimes();
         EasyMock.expect(c.getApi()).andReturn("WORLD").anyTimes();
         EasyMock.expect(c.getScene()).andReturn("WORKFLOW").anyTimes();
@@ -378,6 +380,7 @@ public class GoogleStreamTest {
         SignalStream s = EasyMock.createMock(SignalStream.class);
         HistoryStore h = ObjectBuilder.buildMockHistoryWithStore();
         GoogleRequest c = EasyMock.createMock(GoogleRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         EasyMock.expect(c.getModel()).andReturn("HELLO").anyTimes();
         EasyMock.expect(c.getApi()).andReturn("WORLD").anyTimes();
         EasyMock.expect(c.isWriteable()).andReturn(true).anyTimes();
@@ -489,6 +492,7 @@ public class GoogleStreamTest {
         SignalStream s = EasyMock.createMock(SignalStream.class);
         HistoryStore h = ObjectBuilder.buildMockHistoryWithNothing();
         GoogleRequest c = EasyMock.createMock(GoogleRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         EasyMock.expect(c.isWriteable()).andReturn(true).anyTimes();
         s.signal(EasyMock.anyObject(SignalExecutor.class), EasyMock.anyObject(Message.class));
         EasyMock.expectLastCall().anyTimes();
@@ -595,6 +599,7 @@ public class GoogleStreamTest {
         SignalStream s = EasyMock.createMock(SignalStream.class);
         HistoryStore h = ObjectBuilder.buildMockHistoryWithNothing();
         GoogleRequest c = EasyMock.createMock(GoogleRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         s.signal(EasyMock.anyObject(SignalExecutor.class), EasyMock.anyObject(Message.class));
         EasyMock.expectLastCall().anyTimes();
         EasyMock.expect(c.getRepositories()).andReturn(Arrays.asList("UNKNOWN")).anyTimes();
@@ -688,6 +693,7 @@ public class GoogleStreamTest {
         SignalStream s = EasyMock.createMock(SignalStream.class);
         HistoryStore h = ObjectBuilder.buildMockHistoryWithNothing();
         GoogleRequest c = EasyMock.createMock(GoogleRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         s.signal(EasyMock.anyObject(SignalExecutor.class), EasyMock.anyObject(Message.class));
         EasyMock.expectLastCall().anyTimes();
         EasyMock.expect(c.getRepositories()).andReturn(Arrays.asList("UNKNOWN")).anyTimes();
@@ -781,6 +787,7 @@ public class GoogleStreamTest {
         SignalStream s = EasyMock.createMock(SignalStream.class);
         HistoryStore h = ObjectBuilder.buildMockHistoryWithNothing();
         GoogleRequest c = EasyMock.createMock(GoogleRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         s.signal(EasyMock.anyObject(SignalExecutor.class), EasyMock.anyObject(Message.class));
         EasyMock.expectLastCall().anyTimes();
         EasyMock.expect(c.getRepositories()).andReturn(Arrays.asList("UNKNOWN")).anyTimes();
@@ -1001,6 +1008,7 @@ public class GoogleStreamTest {
         NotifierServiceImpl r = ObjectBuilder.buildNotifierManagerWithimplement();
         SignalStream s = EasyMock.createMock(SignalStream.class);
         GoogleRequest c = EasyMock.createMock(GoogleRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         EasyMock.expect(c.getScene()).andReturn("WORKFLOW").anyTimes();
         s.signal(EasyMock.anyObject(SignalExecutor.class), EasyMock.anyObject(Message.class));
         EasyMock.expectLastCall().anyTimes();
@@ -1094,6 +1102,7 @@ public class GoogleStreamTest {
         SignalStream s = EasyMock.createMock(SignalStream.class);
         HistoryStore h = ObjectBuilder.buildMockHistoryWithStore();
         GoogleRequest c = EasyMock.createMock(GoogleRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         EasyMock.expect(c.getScene()).andReturn("WORKFLOW").anyTimes();
         s.signal(EasyMock.anyObject(SignalExecutor.class), EasyMock.anyObject(Message.class));
         EasyMock.expectLastCall().anyTimes();
@@ -1153,6 +1162,7 @@ public class GoogleStreamTest {
         NotifierServiceImpl r = ObjectBuilder.buildNotifierManagerWithimplement();
         SignalStream s = EasyMock.createMock(SignalStream.class);
         GoogleRequest c = EasyMock.createMock(GoogleRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         EasyMock.expect(c.getScene()).andReturn("WORKFLOW").anyTimes();
         s.signal(EasyMock.anyObject(SignalExecutor.class), EasyMock.anyObject(Message.class));
         EasyMock.expectLastCall().anyTimes();
@@ -1220,6 +1230,7 @@ public class GoogleStreamTest {
         NotifierServiceImpl r = ObjectBuilder.buildNotifierManagerWithimplement();
         SignalStream s = EasyMock.createMock(SignalStream.class);
         GoogleRequest c = EasyMock.createMock(GoogleRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         EasyMock.expect(c.getScene()).andReturn("WORKFLOW").anyTimes();
         s.signal(EasyMock.anyObject(SignalExecutor.class), EasyMock.anyObject(Message.class));
         EasyMock.expectLastCall().anyTimes();
@@ -1319,6 +1330,7 @@ public class GoogleStreamTest {
         NotifierServiceImpl r = ObjectBuilder.buildNotifierManagerWithimplement();
         SignalStream s = EasyMock.createMock(SignalStream.class);
         GoogleRequest c = EasyMock.createMock(GoogleRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         EasyMock.expect(c.getModel()).andReturn("HELLO").anyTimes();
         EasyMock.expect(c.getApi()).andReturn("WORLD").anyTimes();
         EasyMock.expect(c.getScene()).andReturn("WORKFLOW").anyTimes();
@@ -1548,6 +1560,7 @@ public class GoogleStreamTest {
         NotifierServiceImpl r = ObjectBuilder.buildNotifierManagerWithimplement();
         SignalStream s = EasyMock.createMock(SignalStream.class);
         GoogleRequest c = EasyMock.createMock(GoogleRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         EasyMock.expect(c.isWriteable()).andReturn(true).anyTimes();
         EasyMock.expect(c.getScene()).andReturn("WORKFLOW").anyTimes();
         s.signal(EasyMock.anyObject(SignalExecutor.class), EasyMock.anyObject(Message.class));
@@ -1596,6 +1609,7 @@ public class GoogleStreamTest {
         NotifierServiceImpl r = ObjectBuilder.buildNotifierManagerWithimplement();
         SignalStream s = EasyMock.createMock(SignalStream.class);
         GoogleRequest c = EasyMock.createMock(GoogleRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         EasyMock.expect(c.isWriteable()).andReturn(true).anyTimes();
         EasyMock.expect(c.getScene()).andReturn("WORKFLOW").anyTimes();
         s.signal(EasyMock.anyObject(SignalExecutor.class), EasyMock.anyObject(Message.class));
@@ -1658,6 +1672,7 @@ public class GoogleStreamTest {
         EasyMock.expectLastCall().anyTimes();
         HistoryStore store = EasyMock.createMock(HistoryStore.class);
         GoogleRequest request = EasyMock.createMock(GoogleRequest.class);
+        EasyMock.expect(request.getAllowedEmpty()).andReturn(false).anyTimes();
         request.appendRequest(EasyMock.anyString());
         EasyMock.expectLastCall().anyTimes();
         request.appendResponse(EasyMock.anyString());
@@ -1700,6 +1715,7 @@ public class GoogleStreamTest {
         EasyMock.expectLastCall().anyTimes();
         HistoryStore store = EasyMock.createMock(HistoryStore.class);
         GoogleRequest request = EasyMock.createMock(GoogleRequest.class);
+        EasyMock.expect(request.getAllowedEmpty()).andReturn(false).anyTimes();
         request.appendRequest(EasyMock.anyString());
         EasyMock.expectLastCall().anyTimes();
         request.appendResponse(EasyMock.anyString());
@@ -1813,6 +1829,7 @@ public class GoogleStreamTest {
         SignalStream s = EasyMock.createMock(SignalStream.class);
         HistoryStore h = ObjectBuilder.buildMockHistoryWithStore();
         GoogleRequest c = EasyMock.createMock(GoogleRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         EasyMock.expect(c.getModel()).andReturn("HELLO").anyTimes();
         EasyMock.expect(c.getApi()).andReturn("WORLD").anyTimes();
         EasyMock.expect(c.getStoreCompleted()).andReturn(true).anyTimes();
@@ -1880,7 +1897,7 @@ public class GoogleStreamTest {
             @Override
             protected String addContent(String text, Boolean finished) throws Exception {
                 Assert.assertNotNull(text);
-                return this.contentBuffer.append(text).toString();
+                return super.addContent(text, finished);
             }
 
             @Override
@@ -1905,6 +1922,7 @@ public class GoogleStreamTest {
         h.store(EasyMock.anyObject(Dimension.class), EasyMock.anyObject(List.class), EasyMock.anyObject(List.class), EasyMock.anyInt(), EasyMock.anyInt());
         EasyMock.expectLastCall().anyTimes();
         GoogleRequest c = EasyMock.createMock(GoogleRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         EasyMock.expect(c.getModel()).andReturn("HELLO").anyTimes();
         EasyMock.expect(c.getApi()).andReturn("WORLD").anyTimes();
         EasyMock.expect(c.getStoreCompleted()).andReturn(true).anyTimes();
@@ -1972,7 +1990,7 @@ public class GoogleStreamTest {
             @Override
             protected String addContent(String text, Boolean finished) throws Exception {
                 Assert.assertNotNull(text);
-                return this.contentBuffer.append(text).toString();
+                return super.addContent(text, finished);
             }
 
             @Override
@@ -2064,6 +2082,7 @@ public class GoogleStreamTest {
         h.store(EasyMock.anyObject(Dimension.class), EasyMock.anyObject(List.class), EasyMock.anyObject(List.class), EasyMock.anyInt(), EasyMock.anyInt());
         EasyMock.expectLastCall().anyTimes();
         GoogleRequest c = EasyMock.createMock(GoogleRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         EasyMock.expect(c.getModel()).andReturn("HELLO").anyTimes();
         EasyMock.expect(c.getApi()).andReturn("WORLD").anyTimes();
         EasyMock.expect(c.getStoreCompleted()).andReturn(false).anyTimes();
@@ -2131,7 +2150,7 @@ public class GoogleStreamTest {
             @Override
             protected String addContent(String text, Boolean finished) throws Exception {
                 Assert.assertNotNull(text);
-                return this.contentBuffer.append(text).toString();
+                return super.addContent(text, finished);
             }
 
             @Override
@@ -2153,6 +2172,7 @@ public class GoogleStreamTest {
         SignalStream s = EasyMock.createMock(SignalStream.class);
         HistoryStore h = ObjectBuilder.buildMockHistoryWithStore();
         GoogleRequest c = EasyMock.createMock(GoogleRequest.class);
+        EasyMock.expect(c.getAllowedEmpty()).andReturn(false).anyTimes();
         EasyMock.expect(c.getModel()).andReturn("HELLO").anyTimes();
         EasyMock.expect(c.getApi()).andReturn("WORLD").anyTimes();
         EasyMock.expect(c.getStoreCompleted()).andReturn(true).anyTimes();
@@ -2220,7 +2240,7 @@ public class GoogleStreamTest {
             @Override
             protected String addContent(String text, Boolean finished) throws Exception {
                 Assert.assertNotNull(text);
-                return this.contentBuffer.append(text).toString();
+                return super.addContent(text, finished);
             }
 
             @Override
