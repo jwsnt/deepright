@@ -1,15 +1,16 @@
 package ai.open.right.workflow.mcp.client.stdio;
 
-import com.google.common.cache.CacheLoader;
 import org.easymock.EasyMock;
 import ai.open.right.ObjectBuilder;
 import ai.open.right.WorkflowException;
 import ai.open.right.workflow.mcp.client.dimension.McpDimension;
+import ai.open.right.workflow.mcp.client.McpTestEnvironment;
 import ai.open.right.workflow.mcp.client.McpProtocol;
 import ai.open.right.workflow.mcp.client.McpRequest;
 import ai.open.right.workflow.mcp.client.McpResponse;
 import com.google.common.util.concurrent.UncheckedExecutionException;
 import org.junit.Assert;
+import org.junit.Assume;
 import org.junit.Test;
 import org.springframework.util.StringUtils;
 
@@ -26,9 +27,7 @@ public class McpStdioClientTest {
 
     @Test
     public void testPython() throws Exception {
-        if (!StringUtils.hasText(McpStdioClientTest.PYTHON)) {
-            return;
-        }
+        assumeFastMcpAvailable();
         String command = McpStdioClientTest.PYTHON + File.separator + "python3";
         try (McpStdioClient stdClient = new McpStdioClient("SQLite Explorer", command, "src/test/resources/mcp/sqllite_server.py")) {
             String expect = "[{name=query_data, description=Execute SQL queries safely, inputSchema={properties={sql={type=string}}, required=[sql], type=object}, outputSchema={properties={result={type=string}}, required=[result], type=object, x-fastmcp-wrap-result=true}, _meta={_fastmcp={tags=[]}}}]";
@@ -47,22 +46,18 @@ public class McpStdioClientTest {
         new File("sqlite3_database.db").deleteOnExit();
     }
 
-    @Test(expected = CacheLoader.InvalidCacheLoadException.class)
+    @Test(expected = UncheckedExecutionException.class)
     public void testPromptListAndNotFound() throws Exception {
-        if (!StringUtils.hasText(McpStdioClientTest.NPX)) {
-            return;
-        }
+        Assume.assumeTrue("NPX_HOME is unavailable", StringUtils.hasText(McpStdioClientTest.NPX));
         String command = McpStdioClientTest.NPX + File.separator + "npx";
-        try (McpStdioClient stdClient = new McpStdioClient("secure-filesystem-server", command, "-y", "@modelcontextprotocol/server-filesystem", "/", "/")) {
-            Assert.assertEquals("", stdClient.promptList(ObjectBuilder.buildMcpDimensionWithMcpConfig()).toString());
+        try (McpStdioClient stdClient = new McpStdioClient("secure-filesystem-server", command, "-y", "@modelcontextprotocol/server-filesystem@2.5.0", "/", "/")) {
+            stdClient.promptList(ObjectBuilder.buildMcpDimensionWithMcpConfig());
         }
     }
 
     @Test
     public void testPromptGet1() throws Exception {
-        if (!StringUtils.hasText(McpStdioClientTest.PYTHON)) {
-            return;
-        }
+        assumeFastMcpAvailable();
         String command = McpStdioClientTest.PYTHON + File.separator + "python3";
         try (McpStdioClient stdClient = new McpStdioClient("SQLite Explorer", command, "src/test/resources/mcp/sqllite_server.py")) {
             String expect = "[{name=summarize_request, description=Generate a prompt asking for a summary., arguments=[{name=text, required=true}], _meta={_fastmcp={tags=[]}}}]";
@@ -73,9 +68,7 @@ public class McpStdioClientTest {
 
     @Test
     public void testPromptGet2() throws Exception {
-        if (!StringUtils.hasText(McpStdioClientTest.PYTHON)) {
-            return;
-        }
+        assumeFastMcpAvailable();
         String command = McpStdioClientTest.PYTHON + File.separator + "python3";
         try (McpStdioClient stdClient = new McpStdioClient("SQLite Explorer", command, "src/test/resources/mcp/sqllite_server.py")) {
             String expect = "[{name=summarize_request, description=Generate a prompt asking for a summary., arguments=[{name=text, required=true}], _meta={_fastmcp={tags=[]}}}]";
@@ -86,11 +79,9 @@ public class McpStdioClientTest {
 
     @Test
     public void testNpx() throws Exception {
-        if (!StringUtils.hasText(McpStdioClientTest.NPX)) {
-            return;
-        }
+        Assume.assumeTrue("NPX_HOME is unavailable", StringUtils.hasText(McpStdioClientTest.NPX));
         String command = McpStdioClientTest.NPX + File.separator + "npx";
-        try (McpStdioClient stdClient = new McpStdioClient("secure-filesystem-server", command, "-y", "@modelcontextprotocol/server-filesystem@2025.1.14", "/", "/")) {
+        try (McpStdioClient stdClient = new McpStdioClient("secure-filesystem-server", command, "-y", "@modelcontextprotocol/server-filesystem@2.5.0", "/", "/")) {
             Assert.assertNotNull(stdClient.toolsList(ObjectBuilder.buildMcpDimensionWithMcpConfig()).toString());
             Assert.assertTrue(stdClient.toolsCall("list_directory", Collections.singletonMap("path", "/"), ObjectBuilder.buildMcpDimensionWithMcpConfig()).toString().contains("[FILE]"));
         }
@@ -98,9 +89,7 @@ public class McpStdioClientTest {
 
     @Test
     public void testEnv() throws Exception {
-        if (!StringUtils.hasText(McpStdioClientTest.PYTHON)) {
-            return;
-        }
+        assumeFastMcpAvailable();
         String command = McpStdioClientTest.PYTHON + File.separator + "python3";
         try (McpStdioClient stdClient = new McpStdioClient("SQLite Explorer", Collections.singletonMap("HELLO", "WORLD"), command, "src/test/resources/mcp/sqllite_server.py")) {
             String expect = "[{name=query_data, description=Execute SQL queries safely, inputSchema={properties={sql={type=string}}, required=[sql], type=object}, outputSchema={properties={result={type=string}}, required=[result], type=object, x-fastmcp-wrap-result=true}, _meta={_fastmcp={tags=[]}}}]";
@@ -121,9 +110,7 @@ public class McpStdioClientTest {
 
     @Test(expected = RuntimeException.class)
     public void testFail() throws Exception {
-        if (!StringUtils.hasText(McpStdioClientTest.PYTHON)) {
-            return;
-        }
+        Assume.assumeTrue("PYTHON_HOME is unavailable", StringUtils.hasText(McpStdioClientTest.PYTHON));
         AtomicBoolean runner = new AtomicBoolean();
         String command = McpStdioClientTest.PYTHON + File.separator + "python3";
         try (McpStdioClient stdClient = new McpStdioClient("SQLite Explorer", Collections.singletonMap("HELLO", "WORLD"), command, "src/test/resources/mcp/sqllite_server.py") {
@@ -143,9 +130,7 @@ public class McpStdioClientTest {
 
     @Test
     public void testToolsListAndNotFound() throws Exception {
-        if (!StringUtils.hasText(McpStdioClientTest.NPX)) {
-            return;
-        }
+        assumeFastMcpAvailable();
         String command = McpStdioClientTest.PYTHON + File.separator + "python3";
         try (McpStdioClient stdClient = new McpStdioClient("dynamic_resource", command, "src/test/resources/mcp/dynamic_resource.py")) {
             Assert.assertEquals("[]", stdClient.toolsList(ObjectBuilder.buildMcpDimensionWithMcpConfig()).toString());
@@ -154,9 +139,7 @@ public class McpStdioClientTest {
 
     @Test(expected = UncheckedExecutionException.class)
     public void testToolsListAndException() throws Exception {
-        if (!StringUtils.hasText(McpStdioClientTest.NPX)) {
-            return;
-        }
+        assumeFastMcpAvailable();
         String command = McpStdioClientTest.PYTHON + File.separator + "python3";
         try (McpStdioClient stdClient = new McpStdioClient("dynamic_resource", command, "src/test/resources/mcp/dynamic_resource.py") {
             @Override
@@ -174,9 +157,7 @@ public class McpStdioClientTest {
 
     @Test
     public void testResourceTemplateListAndNotFound() throws Exception {
-        if (!StringUtils.hasText(McpStdioClientTest.NPX)) {
-            return;
-        }
+        assumeFastMcpAvailable();
         String command = McpStdioClientTest.PYTHON + File.separator + "python3";
         try (McpStdioClient stdClient = new McpStdioClient("multi_roles_prompt", command, "src/test/resources/mcp/multi_roles_prompt_script.py")) {
             Assert.assertEquals("[]", stdClient.resourcesTemplatesList(ObjectBuilder.buildMcpDimensionWithMcpConfig()).toString());
@@ -185,9 +166,7 @@ public class McpStdioClientTest {
 
     @Test(expected = UncheckedExecutionException.class)
     public void testResourceTemplateListAndException() throws Exception {
-        if (!StringUtils.hasText(McpStdioClientTest.NPX)) {
-            return;
-        }
+        assumeFastMcpAvailable();
         String command = McpStdioClientTest.PYTHON + File.separator + "python3";
         try (McpStdioClient stdClient = new McpStdioClient("multi_roles_prompt", command, "src/test/resources/mcp/multi_roles_prompt_script.py") {
             @Override
@@ -204,9 +183,7 @@ public class McpStdioClientTest {
 
     @Test
     public void testResourceListAndNotFound() throws Exception {
-        if (!StringUtils.hasText(McpStdioClientTest.NPX)) {
-            return;
-        }
+        assumeFastMcpAvailable();
         String command = McpStdioClientTest.PYTHON + File.separator + "python3";
         try (McpStdioClient stdClient = new McpStdioClient("multi_roles_prompt", command, "src/test/resources/mcp/multi_roles_prompt_script.py")) {
             Assert.assertEquals("[]", stdClient.resourcesList(ObjectBuilder.buildMcpDimensionWithMcpConfig()).toString());
@@ -215,9 +192,7 @@ public class McpStdioClientTest {
 
     @Test(expected = UncheckedExecutionException.class)
     public void testResourceTemplateAndException() throws Exception {
-        if (!StringUtils.hasText(McpStdioClientTest.NPX)) {
-            return;
-        }
+        assumeFastMcpAvailable();
         String command = McpStdioClientTest.PYTHON + File.separator + "python3";
         try (McpStdioClient stdClient = new McpStdioClient("multi_roles_prompt", command, "src/test/resources/mcp/multi_roles_prompt_script.py") {
             @Override
@@ -234,10 +209,17 @@ public class McpStdioClientTest {
 
     @Test
     public void testSingleCommand() throws Exception {
-        // pip3 install
+        assumeFastMcpAvailable();
         String command = "wikipedia-mcp";
         try (McpStdioClient stdClient = new McpStdioClient("Wiki", command)) {
             Assert.assertFalse(stdClient.toolsList(ObjectBuilder.buildMcpDimensionWithMcpConfig()).isEmpty());
         }
+    }
+
+    private void assumeFastMcpAvailable() {
+        String pythonExecutable = StringUtils.hasText(McpStdioClientTest.PYTHON)
+                ? McpStdioClientTest.PYTHON + File.separator + "python3"
+                : null;
+        Assume.assumeTrue("Python FastMCP dependency is unavailable", McpTestEnvironment.hasFastMcp(pythonExecutable));
     }
 }

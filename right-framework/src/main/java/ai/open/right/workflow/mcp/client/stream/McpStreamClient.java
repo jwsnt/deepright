@@ -11,31 +11,38 @@ import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.http.impl.nio.client.CloseableHttpAsyncClient;
 
-import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 
 @Slf4j
-@Setter
-@Getter
 public class McpStreamClient extends McpClient {
 
+    @Getter
     protected final Cache<String, List<Map<String, Object>>> cache = CacheBuilder.newBuilder().maximumSize(Integer.MAX_VALUE).build();
 
+    @Setter
+    @Getter
     protected McpStreamHandler handler;
 
-    public McpStreamClient(CloseableHttpAsyncClient client, String name, String http, Map<String, String> headers) throws Exception {
+    @Getter
+    protected Boolean modern;
+
+    public McpStreamClient(CloseableHttpAsyncClient client, Boolean modern, String name, String http, Map<String, String> headers) throws Exception {
         try {
-            this.handler = new McpStreamHandler(client, headers, http);
-            super.stdOutput = handler;
-            super.stdInput = handler;
+            this.handler = this.buildHandler(client, this.modern = modern, http, headers);
+            super.stdOutput = this.handler;
+            super.stdInput = this.handler;
             this.init(name);
         } catch (Exception e) {
             WorkflowException.dolog(e);
             this.close();
             throw e;
         }
+    }
+
+    public McpStreamClient(CloseableHttpAsyncClient client, String name, String http, Map<String, String> headers) throws Exception {
+        this(client, Boolean.FALSE, name, http, headers);
     }
 
     public List<Map<String, Object>> resourcesTemplatesList(McpDimension dimension) throws Exception {
@@ -56,7 +63,16 @@ public class McpStreamClient extends McpClient {
         return this.cache.get(McpMethod.KEY_TOOLS_LIST, new McpStreamClient.ToolsListCallable());
     }
 
-    private class ResourceTemplateListCallable implements Callable<List<Map<String, Object>>> {
+    protected McpStreamHandler buildHandler(CloseableHttpAsyncClient client, Boolean modern, String http, Map<String, String> headers) {
+        return modern ? new McpModernHandler(client, headers, http) : new McpStreamHandler(client, headers, http);
+    }
+
+    @Override
+    protected Boolean isModern() throws Exception {
+        return this.modern;
+    }
+
+    protected class ResourceTemplateListCallable implements Callable<List<Map<String, Object>>> {
 
         @Override
         public List<Map<String, Object>> call() throws Exception {
@@ -65,7 +81,7 @@ public class McpStreamClient extends McpClient {
         }
     }
 
-    private class ResourceListCallable implements Callable<List<Map<String, Object>>> {
+    protected class ResourceListCallable implements Callable<List<Map<String, Object>>> {
 
         @Override
         public List<Map<String, Object>> call() throws Exception {
@@ -74,7 +90,7 @@ public class McpStreamClient extends McpClient {
         }
     }
 
-    private class PromptListCallable implements Callable<List<Map<String, Object>>> {
+    protected class PromptListCallable implements Callable<List<Map<String, Object>>> {
 
         @Override
         public List<Map<String, Object>> call() throws Exception {
@@ -83,20 +99,12 @@ public class McpStreamClient extends McpClient {
         }
     }
 
-    private class ToolsListCallable implements Callable<List<Map<String, Object>>> {
+    protected class ToolsListCallable implements Callable<List<Map<String, Object>>> {
 
         @Override
         public List<Map<String, Object>> call() throws Exception {
             // 缓存，不支持McpDimension
             return McpStreamClient.super.toolsList(null);
-        }
-    }
-
-    @Override
-    public void close() throws IOException {
-        super.close();
-        if (this.handler != null) {
-            this.handler.close();
         }
     }
 }

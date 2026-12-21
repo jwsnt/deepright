@@ -6,7 +6,9 @@ import ai.open.right.workflow.mcp.client.utils.McpContentUtils;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.collections.MapUtils;
 import org.apache.commons.lang3.BooleanUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.util.CollectionUtils;
 
 import java.util.List;
@@ -21,9 +23,18 @@ public class McpResponse {
 
     protected Object result;
 
+    protected Object error;
+
     protected String id;
 
-    public McpResponse check(Boolean interrupt) throws Exception {
+    public McpResponse check(String id, Boolean interrupt) throws Exception {
+        WorkflowException.checkCondition(!StringUtils.equalsIgnoreCase(this.id, id), "MCP response id is error: " + this.id + "/" + id);
+        this.checkResult(interrupt);
+        this.checkError();
+        return this;
+    }
+
+    protected void checkResult(Boolean interrupt) throws Exception {
         if (this.result != null && Map.class.isAssignableFrom(this.result.getClass())) {
             Map<String, Object> content = Map.class.cast(this.result);
             List<Map<String, Object>> contents = List.class.cast(content.get("content"));
@@ -37,10 +48,19 @@ public class McpResponse {
                 }
             }
         }
-        return this;
     }
 
-    public McpResponse check() throws Exception {
-        return this.check(false);
+    protected void checkError() throws Exception {
+        if (this.error != null && Map.class.isAssignableFrom(this.error.getClass())) {
+            Map<String, Object> error = Map.class.cast(this.error);
+            if (log.isInfoEnabled()) {
+                log.info("MCP response error data={}", MapUtils.getObject(error, "data"));
+            }
+            throw new WorkflowException("MCP response error={" + MapUtils.getString(error, "message") + "}, code={" + MapUtils.getInteger(error, "code") + "}", ProtocolCode.C500);
+        }
+    }
+
+    public McpResponse check(String id) throws Exception {
+        return this.check(id, false);
     }
 }

@@ -6,6 +6,8 @@ public enum McpProtocol {
 
     PROTOCOL_RESOURCES_TEMPLATES_LIST("resources/templates/list", McpProtocol.TYPE_REQUEST),
 
+    PROTOCOL_SERVER_DISCOVER("server/discover", McpProtocol.TYPE_REQUEST),
+
     PROTOCOL_RESOURCES_LIST("resources/list", McpProtocol.TYPE_REQUEST),
 
     PROTOCOL_RESOURCES_READ("resources/read", McpProtocol.TYPE_REQUEST),
@@ -22,14 +24,14 @@ public enum McpProtocol {
 
     PROTOCOL_INITIALIZE("initialize", McpProtocol.TYPE_REQUEST);
 
-    @Getter
-    protected final String name;
-
-    protected final String type;
-
     public static final String TYPE_REQUEST = "request";
 
     public static final String TYPE_NOTIFY = "notify";
+
+    @Getter
+    private final String name;
+
+    private final String type;
 
     private McpProtocol(String name, String type) {
         this.name = name;

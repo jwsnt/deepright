@@ -39,6 +39,33 @@ public class McpStreamClientTest {
         mcpStreamClient.close();
     }
 
+    @Test
+    public void testModernAndLegacyModesSelectMatchingHandler() throws Exception {
+        McpStreamClient modernClient = new McpStreamClient(null, true, "name", "http://localhost/mcp", new HashMap<>()) {
+            @Override
+            protected void init(String name) {
+            }
+        };
+        Assert.assertTrue(modernClient.isModern());
+        Assert.assertTrue(modernClient.getHandler() instanceof McpModernHandler);
+
+        McpStreamClient legacyClient = new McpStreamClient(null, false, "name", "http://localhost/mcp", new HashMap<>()) {
+            @Override
+            protected void init(String name) {
+            }
+        };
+        Assert.assertFalse(legacyClient.isModern());
+        Assert.assertTrue(legacyClient.getHandler().getClass().equals(McpStreamHandler.class));
+
+        McpStreamClient defaultClient = new McpStreamClient(null, "name", "http://localhost/mcp", new HashMap<>()) {
+            @Override
+            protected void init(String name) {
+            }
+        };
+        Assert.assertFalse(defaultClient.isModern());
+        Assert.assertTrue(defaultClient.getHandler().getClass().equals(McpStreamHandler.class));
+    }
+
     @Test(expected = Exception.class)
     public void testInitException() throws Exception {
         new McpStreamClient(null, "name", "http", new HashMap<>()) {

@@ -1,7 +1,8 @@
 package ai.open.right.workflow.mcp.client.stdio;
 
-import ai.open.right.workflow.mcp.client.dimension.McpDimension;
 import ai.open.right.workflow.mcp.client.McpIOWriter;
+import ai.open.right.workflow.mcp.client.McpRequest;
+import ai.open.right.workflow.mcp.client.dimension.McpDimension;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -15,7 +16,7 @@ public class McpBufferedWriter implements McpIOWriter {
     }
 
     @Override
-    public void flush(McpDimension dimension) throws Exception {
+    public void flush(McpDimension dimension, McpRequest request) throws Exception {
         this.writer.flush();
     }
 

@@ -673,6 +673,8 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
 
         protected final Map<String, String> env;
 
+        protected final Boolean modern;
+
         protected final String command;
 
         protected final String[] args;
@@ -684,13 +686,14 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
         protected final String url;
 
         public McpClientFactory(CloseableHttpAsyncClient other, String name, Map<String, Object> value) {
-            List<String> args = List.class.cast(value.get("args"));
+            List<String> args = List.class.cast(MapUtils.getObject(value, "args"));
             this.args = !CollectionUtils.isEmpty(args) ? args.toArray(new String[]{}) : null;
-            this.url = StringUtils.defaultString(String.class.cast(value.get("baseUrl")), String.class.cast(value.get("url")));
-            this.command = String.class.cast(value.get("command"));
-            this.headers = Map.class.cast(value.get("headers"));
-            this.type = String.class.cast(value.get("type"));
-            this.env = Map.class.cast(value.get("env"));
+            this.url = StringUtils.defaultString(MapUtils.getString(value, "baseUrl"), MapUtils.getString(value,"url"));
+            this.modern = MapUtils.getBoolean(value, "modern", true);
+            this.command = MapUtils.getString(value, "command");
+            this.headers = MapUtils.getMap(value, "headers");
+            this.type = MapUtils.getString(value, "type");
+            this.env = MapUtils.getMap(value, "env");
             this.other = other;
             this.name = name;
             if (log.isInfoEnabled()) {
@@ -712,7 +715,7 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
                 if (log.isDebugEnabled()) {
                     log.debug("Create mcp http client: name={},url={}", this.name, this.url);
                 }
-                return new McpStreamClient(this.other, this.name, this.url, this.headers);
+                return new McpStreamClient(this.other, this.modern, this.name, this.url, this.headers);
             }
             throw new WorkflowException("MCP client creation failed: " + this.type);
         }

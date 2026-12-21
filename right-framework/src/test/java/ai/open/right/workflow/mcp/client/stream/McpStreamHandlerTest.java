@@ -1,7 +1,10 @@
 package ai.open.right.workflow.mcp.client.stream;
 
 import ai.open.right.ObjectBuilder;
+import ai.open.right.workflow.mcp.client.McpClient;
 import ai.open.right.workflow.mcp.client.dimension.McpDimension;
+import ai.open.right.workflow.mcp.client.McpProtocol;
+import ai.open.right.workflow.mcp.client.McpRequest;
 import com.google.common.collect.ImmutableMap;
 import org.apache.http.Header;
 import org.apache.http.HttpEntity;
@@ -18,6 +21,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.Future;
 
 public class McpStreamHandlerTest {
@@ -115,11 +119,12 @@ public class McpStreamHandlerTest {
                 Assert.assertEquals(request.getFirstHeader("Content-Type").getValue(), McpStreamHandler.CONTENT_TYPE);
                 Assert.assertEquals(request.getFirstHeader("Accept").getValue(), McpStreamHandler.ACCEPT);
                 Assert.assertEquals(request.getFirstHeader("Mcp-Session-Id").getValue(), "xxxxxxx");
+                Assert.assertEquals(McpClient.VERSION, request.getFirstHeader("MCP-Protocol-Version").getValue());
             }
         };
         handler.write("ABC");
         handler.session = "xxxxxxx";
-        handler.flush(ObjectBuilder.buildMcpDimensionWithMcpConfig());
+        handler.flush(ObjectBuilder.buildMcpDimensionWithMcpConfig(), new McpRequest(McpProtocol.PROTOCOL_TOOLS_LIST));
         Assert.assertNull(handler.request);
         EasyMock.verify(client, entity, response, statusLine);
     }
@@ -146,7 +151,7 @@ public class McpStreamHandlerTest {
         };
         handler.write("ABC");
         handler.session = "xxxxxxx";
-        handler.flush(ObjectBuilder.buildMcpDimensionWithMcpConfig());
+        handler.flush(ObjectBuilder.buildMcpDimensionWithMcpConfig(), new McpRequest(McpProtocol.PROTOCOL_TOOLS_LIST));
         Assert.assertNull(handler.request);
         EasyMock.verify(client, entity, response, statusLine);
     }
@@ -177,7 +182,7 @@ public class McpStreamHandlerTest {
         McpDimension dimension = McpDimension.builder()
                 .headers(ImmutableMap.of("HELLO","WORLD"))
                 .build();
-        handler.flush(dimension);
+        handler.flush(dimension, new McpRequest(McpProtocol.PROTOCOL_TOOLS_LIST));
         Assert.assertNull(handler.request);
         EasyMock.verify(client, entity, response, statusLine);
     }
@@ -201,8 +206,10 @@ public class McpStreamHandlerTest {
     public void testClose() throws Exception {
         Map<String, String> headers = new HashMap<String, String>();
         CloseableHttpAsyncClient client = EasyMock.createMock(CloseableHttpAsyncClient.class);
+        AtomicInteger requestCount = new AtomicInteger();
         McpStreamHandler handler = new McpStreamHandler(client, headers, "http://x.y.z") {
             protected void response(HttpRequestBase request) throws Exception {
+                requestCount.incrementAndGet();
                 Assert.assertEquals(request.getFirstHeader("Content-Type").getValue(), McpStreamHandler.CONTENT_TYPE);
                 Assert.assertEquals(request.getFirstHeader("Accept").getValue(), McpStreamHandler.ACCEPT);
                 Assert.assertEquals(request.getFirstHeader("Mcp-Session-Id").getValue(), "xxxxxxx");
@@ -211,6 +218,9 @@ public class McpStreamHandlerTest {
         EasyMock.replay(client);
         handler.session = "xxxxxxx";
         handler.close();
+        Assert.assertNull(handler.session);
+        handler.close();
+        Assert.assertEquals(1, requestCount.get());
         EasyMock.verify(client);
     }
 

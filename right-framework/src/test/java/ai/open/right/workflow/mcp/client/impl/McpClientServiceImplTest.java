@@ -13,6 +13,7 @@ import ai.open.right.workflow.flow.llm.store.history.History;
 import ai.open.right.workflow.mcp.client.McpClient;
 import ai.open.right.workflow.mcp.client.McpResult;
 import ai.open.right.workflow.mcp.client.McpRuntime;
+import ai.open.right.workflow.mcp.client.McpTestEnvironment;
 import ai.open.right.workflow.mcp.client.dimension.McpDimension;
 import ai.open.right.workflow.notify.impl.NotifierServiceImpl;
 import org.apache.commons.pool2.BasePooledObjectFactory;
@@ -23,7 +24,11 @@ import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 import org.apache.http.impl.nio.client.CloseableHttpAsyncClient;
 import org.easymock.EasyMock;
 import org.junit.Assert;
+import org.junit.Assume;
+import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TestName;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.ResourceUtils;
 import org.springframework.util.StringUtils;
@@ -33,6 +38,24 @@ import java.util.*;
 import java.util.concurrent.*;
 
 public class McpClientServiceImplTest {
+
+    private static final Set<String> PYTHON_SERVER_TESTS = Set.of(
+            "testPromptGetWithHistory", "testResourcesTemplatesListWithException", "testResourceListWithException",
+            "testResourceList1", "testResourceList3", "testResourceRead1", "testResourceRead2", "testResourceRead3",
+            "testResourceRead4", "testPromptGetWithList", "testMultiRolesPrompt", "testResourceListWithEmpty",
+            "testPromptGet1", "testPromptGet2", "testPromptGet3", "testPromptGet4", "testResourcesTemplatesList",
+            "testPythonWithEmptyTools", "testWithPromptListEmpty", "testPython", "testPromptGetWithEmtpyHistory",
+            "testPromptListWithException", "testPromptGetWithListWithException");
+
+    @Rule
+    public final TestName testName = new TestName();
+
+    @Before
+    public void requireFastMcpForPythonServerTests() {
+        if (McpClientServiceImplTest.PYTHON_SERVER_TESTS.contains(this.testName.getMethodName())) {
+            Assume.assumeTrue("Python FastMCP dependency is unavailable", McpTestEnvironment.hasFastMcp("python3"));
+        }
+    }
 
     @Test
     public void testPython() throws Exception {
@@ -104,7 +127,7 @@ public class McpClientServiceImplTest {
         EasyMock.replay(eventListenerService);
         mcpClientService.setEventListener(eventListenerService);
         McpDimension mcpDimension = McpDimension.builder().build();
-        Assert.assertEquals(Integer.valueOf(10), Integer.valueOf(mcpClientService.toolsList("secure-filesystem-server", mcpDimension).size()));
+        Assert.assertEquals(Integer.valueOf(17), Integer.valueOf(mcpClientService.toolsList("secure-filesystem-server", mcpDimension).size()));
         mcpClientService.destroy();
         executorService.shutdown();
         EasyMock.verify(eventListenerService);
@@ -258,10 +281,15 @@ public class McpClientServiceImplTest {
         HashMap map = new HashMap<>();
         map.put("message", "hello");
         McpDimension mcpDimension = McpDimension.builder().build();
-        McpResult<List<History>> result = mcpClientService.promptGet("echo", "echo_prompt_", map, null, mcpDimension);
-        Assert.assertTrue(CollectionUtils.isEmpty(result.getResult()));
-        mcpClientService.destroy();
-        executorService.shutdown();
+        try {
+            mcpClientService.promptGet("echo", "echo_prompt_", map, null, mcpDimension);
+            Assert.fail("an unknown prompt should return a JSON-RPC error");
+        } catch (ExecutionException e) {
+            assertCauseMessage(e, "Unknown prompt: echo_prompt_");
+        } finally {
+            mcpClientService.destroy();
+            executorService.shutdownNow();
+        }
         EasyMock.verify(eventListenerService);
     }
 
@@ -414,10 +442,15 @@ public class McpClientServiceImplTest {
         histories.add(h1);
         mcpClientService.setNotifierService(ObjectBuilder.buildActualNotifierManagerWithWriteBackContent(JsonUtils.write(Arrays.asList(h1))));
         McpDimension mcpDimension = McpDimension.builder().build();
-        McpResult<List<History>> history = mcpClientService.promptGet("echo", "text", map, McpRuntime.builder().workTask(ObjectBuilder.buildWorkflowTask()).dynamic("DYNAMIC").timeout(1000).build(), mcpDimension);
-        Assert.assertTrue(history.getResult().isEmpty());
-        mcpClientService.destroy();
-        executorService.shutdown();
+        try {
+            mcpClientService.promptGet("echo", "text", map, McpRuntime.builder().workTask(ObjectBuilder.buildWorkflowTask()).dynamic("DYNAMIC").timeout(1000).build(), mcpDimension);
+            Assert.fail("an unknown prompt should return a JSON-RPC error");
+        } catch (ExecutionException e) {
+            assertCauseMessage(e, "Unknown prompt: text");
+        } finally {
+            mcpClientService.destroy();
+            executorService.shutdownNow();
+        }
         EasyMock.verify(eventListenerService);
     }
 
@@ -548,7 +581,7 @@ public class McpClientServiceImplTest {
         EasyMock.verify(eventListenerService);
     }
 
-    @Test(expected = ExecutionException.class)
+    @Test
     public void testResourceList2() throws Exception {
         ExecutorService executorService = Executors.newFixedThreadPool(1);
         McpClientServiceImpl mcpClientService = new McpClientServiceImpl();
@@ -569,7 +602,7 @@ public class McpClientServiceImplTest {
         mcpClientService.setEventListener(eventListenerService);
         try {
             McpDimension mcpDimension = McpDimension.builder().build();
-            mcpClientService.resourcesList("secure-filesystem-server", mcpDimension);
+            Assert.assertTrue(CollectionUtils.isEmpty(mcpClientService.resourcesList("secure-filesystem-server", mcpDimension)));
         } finally {
             mcpClientService.destroy();
             executorService.shutdown();
@@ -798,10 +831,15 @@ public class McpClientServiceImplTest {
         mcpClientService.setEventListener(eventListenerService);
         mcpClientService.setNotifierService(ObjectBuilder.buildActualNotifierManagerWithWriteBackContent("WORLD"));
         McpDimension mcpDimension = McpDimension.builder().build();
-        McpResult<String> resourcesRead = mcpClientService.resourcesRead("empty-server", "schema://master", McpRuntime.builder().workTask(ObjectBuilder.buildWorkflowTask()).dynamic("DYNAMIC").timeout(1000).build(), mcpDimension);
-        Assert.assertEquals("", resourcesRead.getResult());
-        mcpClientService.destroy();
-        executorService.shutdown();
+        try {
+            mcpClientService.resourcesRead("empty-server", "schema://master", McpRuntime.builder().workTask(ObjectBuilder.buildWorkflowTask()).dynamic("DYNAMIC").timeout(1000).build(), mcpDimension);
+            Assert.fail("an unknown resource should return a JSON-RPC error");
+        } catch (ExecutionException e) {
+            assertCauseMessage(e, "Unknown resource: 'schema://master'");
+        } finally {
+            mcpClientService.destroy();
+            executorService.shutdownNow();
+        }
         EasyMock.verify(eventListenerService);
     }
 
@@ -1096,6 +1134,17 @@ public class McpClientServiceImplTest {
         McpClientServiceImpl service = serviceWithTimeoutExecutor("timeout-client");
         McpDimension dim = McpDimension.builder().build();
         service.resourcesRead("timeout-client", "some-uri", null, dim);
+    }
+
+    private void assertCauseMessage(Throwable error, String expectedMessage) {
+        Throwable current = error;
+        while (current != null) {
+            if (current.getMessage() != null && current.getMessage().contains(expectedMessage)) {
+                return;
+            }
+            current = current.getCause();
+        }
+        Assert.fail("Expected cause message containing '" + expectedMessage + "' in " + error);
     }
 
 }

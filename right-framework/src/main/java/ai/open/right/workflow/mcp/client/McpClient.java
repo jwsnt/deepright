@@ -8,6 +8,7 @@ import com.google.common.collect.ImmutableMap;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.collections.MapUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.builder.ToStringBuilder;
@@ -30,13 +31,13 @@ abstract public class McpClient implements Closeable {
 
     protected static final Map<String, Object> EMPTY_PROMPT = Collections.emptyMap();
 
-    protected static final Map<String, Object> INITIAL = new HashMap<>();
+    protected static final Map<String, Object> INITIAL = new HashMap<String, Object>();
 
     public static final String VERSION = "2025-06-18";
 
     static {
-        McpClient.INITIAL.put("capabilities", ImmutableMap.<String, String>builder());
         McpClient.INITIAL.put("clientInfo", ImmutableMap.<String, String>builder().put("version", "1.0.0").put("name", "right").build());
+        McpClient.INITIAL.put("capabilities", ImmutableMap.<String, String>builder().build());
         McpClient.INITIAL.put("protocolVersion", McpClient.VERSION);
     }
 
@@ -125,14 +126,14 @@ abstract public class McpClient implements Closeable {
     }
 
     protected McpResponse request(McpDimension dimension, McpRequest request, Boolean interrupt) throws Exception {
-        String jsonRpc = JsonUtils.write(request);
+        String jsonRpc = JsonUtils.write(this.isModern() ? request.modern() : request);
         if (log.isDebugEnabled()) {
             log.debug("Mcp request={}", jsonRpc);
         }
         this.stdOutput.write(jsonRpc);
         this.stdOutput.write(System.lineSeparator());
         // 刷新
-        this.stdOutput.flush(dimension);
+        this.stdOutput.flush(dimension, request);
         if (request.fetchResponse()) {
             return this.response(request, interrupt);
         } else {
@@ -154,7 +155,7 @@ abstract public class McpClient implements Closeable {
             if (!JsonUtils.like(current)) {
                 (response = response != null ? response : new StringBuffer()).append(!StringUtils.isEmpty(current) ? current : "");
             } else {
-                return JsonUtils.read(current, McpResponse.class).check(interrupt);
+                return JsonUtils.read(current, McpResponse.class).check(request.getId(), interrupt);
             }
             if (current == null) {
                 throw new WorkflowException("Mcp server response cannot be parsed, " + request.getProtocol() + ": " + response, ProtocolCode.C500);
@@ -175,20 +176,48 @@ abstract public class McpClient implements Closeable {
         return this.request(null, request, false);
     }
 
-    protected void init(String name) throws Exception {
+    protected void legacy(String name) throws Exception {
         McpResponse response = this.request(new McpRequest(McpProtocol.PROTOCOL_INITIALIZE, McpClient.INITIAL), true);
         Map<String, Object> result = Map.class.cast(response.getResult());
         if (log.isInfoEnabled()) {
             log.info("Mcp server init={}", result);
         }
+        // 强制检查，不支持无body的202 Accepted
         Assert.notNull(result, "Result can not be empty");
-        String protocol = result.get("protocolVersion").toString();
-        Assert.hasText(protocol, "Protocol version is error");
+        String protocol = MapUtils.getString(result, "protocolVersion");
+        Assert.isTrue(StringUtils.equalsIgnoreCase(protocol, McpClient.VERSION), "Protocol version is error");
         if (log.isDebugEnabled()) {
             Map<String, Object> serverInfo = Map.class.cast(result.get("serverInfo"));
             log.debug("Mcp server is ready={}", serverInfo);
         }
         this.request(new McpRequest(McpProtocol.PROTOCOL_INITIALIZED));
+    }
+
+    protected void modern(String name) throws Exception {
+        McpResponse response = this.request(new McpRequest(McpProtocol.PROTOCOL_SERVER_DISCOVER, McpModern.INITIAL), true);
+        Map<String, Object> result = Map.class.cast(response.getResult());
+        if (log.isInfoEnabled()) {
+            log.info("Mcp server init={}", result);
+        }
+        List<String> versions = List.class.cast(MapUtils.getObject(result, "supportedVersions"));
+        Assert.isTrue(!CollectionUtils.isEmpty(versions) && versions.contains(McpModern.VERSION), "Protocol version is error: " + versions);
+        if (log.isDebugEnabled()) {
+            Map<String, Object> meta = MapUtils.getMap(MapUtils.getMap(result, "_meta"), "io.modelcontextprotocol/serverInfo");
+            log.debug("Mcp server is ready={}", meta);
+        }
+    }
+
+    protected void init(String name) throws Exception {
+        if (!this.isModern()) {
+            this.legacy(name);
+        } else {
+            this.modern(name);
+        }
+    }
+
+    // 子类覆盖
+    protected Boolean isModern() throws Exception {
+        return false;
     }
 
     @Override
