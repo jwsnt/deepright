@@ -5,11 +5,19 @@ import ai.open.right.workflow.mcp.config.McpConfigInit;
 import org.easymock.EasyMock;
 import org.junit.Assert;
 import org.junit.Test;
+import org.springframework.beans.factory.annotation.Value;
 
+import java.lang.reflect.Field;
 import java.util.Arrays;
 import java.util.List;
 
 public class McpConfigServiceInitConfigTest {
+
+    @Test
+    public void testDefaultConfigUri() throws Exception {
+        Field uri = McpConfigServiceImpl.InitConfig.class.getDeclaredField("uri");
+        Assert.assertEquals("${mcp.uri:classpath:mcp.json}", uri.getAnnotation(Value.class).value());
+    }
 
     @Test
     public void testInit() throws Exception {

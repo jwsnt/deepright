@@ -27,11 +27,19 @@ public class McpResponse {
 
     protected String id;
 
-    public McpResponse check(String id, Boolean interrupt) throws Exception {
-        WorkflowException.checkCondition(!StringUtils.equalsIgnoreCase(this.id, id), "MCP response id is error: " + this.id + "/" + id);
+    public McpResponse check(Boolean interrupt) throws Exception {
+        // 不检查
         this.checkResult(interrupt);
         this.checkError();
         return this;
+    }
+
+    public McpResponse check() throws Exception {
+        return this.check(false);
+    }
+
+    public Boolean id(String id) throws Exception {
+        return StringUtils.equalsIgnoreCase(this.id, id);
     }
 
     protected void checkResult(Boolean interrupt) throws Exception {
@@ -58,9 +66,5 @@ public class McpResponse {
             }
             throw new WorkflowException("MCP response error={" + MapUtils.getString(error, "message") + "}, code={" + MapUtils.getInteger(error, "code") + "}", ProtocolCode.C500);
         }
-    }
-
-    public McpResponse check(String id) throws Exception {
-        return this.check(id, false);
     }
 }

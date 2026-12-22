@@ -1,5 +1,6 @@
 package ai.open.right.workflow.mcp.config.impl;
 
+import ai.open.right.WorkflowException;
 import ai.open.right.resouce.PlaceholderResolver;
 import ai.open.right.resouce.ResourceService;
 import ai.open.right.utils.JsonUtils;
@@ -66,6 +67,8 @@ public class McpConfigServiceImpl implements McpConfigService {
                 log.info("Reading mcp config={}", config);
             }
             return JsonUtils.read(config, Map.class);
+        } catch (Exception e) {
+            throw WorkflowException.create(e);
         }
     }
 
@@ -84,7 +87,7 @@ public class McpConfigServiceImpl implements McpConfigService {
         @Autowired
         protected ResourceService resourceService;
 
-        @Value("${mcp.uri:}")
+        @Value("${mcp.uri:classpath:mcp.json}")
         // MCP配置文件路径（URI）
         protected String uri;
 

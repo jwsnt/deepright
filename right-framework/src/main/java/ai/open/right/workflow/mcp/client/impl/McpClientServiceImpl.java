@@ -61,7 +61,7 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
 
     public static final List<History> EMPTY_HISTORY = Collections.unmodifiableList(new ArrayList<History>());
 
-    public static final String TYPE_STREAM = "streamableHttp";
+    public static final Set<String> TYPE_HTTP = new HashSet<String>(List.of("streamablehttp".toLowerCase(), "http".toLowerCase()));
 
     public static final String TYPE_STDIO = "stdio";
 
@@ -92,8 +92,16 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
 
     @Override
     public void init(Map<String, Object> config) throws Exception {
-        // 获取MCP Servers配置
-        Map<String, Object> servers = Map.class.cast(config.get("mcpServers"));
+        // 合并MCP Servers配置；同名配置优先使用mcpServers
+        Map<String, Object> servers = new HashMap<String, Object>();
+        Map<String, Object> servers_1 = MapUtils.getMap(config, "mcpServers");
+        Map<String, Object> servers_2 = MapUtils.getMap(config, "servers");
+        if (!MapUtils.isEmpty(servers_2)) {
+            servers.putAll(servers_2);
+        }
+        if (!MapUtils.isEmpty(servers_1)) {
+            servers.putAll(servers_1);
+        }
         if (log.isInfoEnabled()) {
             log.info("Mcp servers={}", servers);
         }
@@ -673,6 +681,9 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
 
         protected final Map<String, String> env;
 
+        // 逻辑超时
+        protected final Integer timeout;
+
         protected final Boolean modern;
 
         protected final String command;
@@ -688,7 +699,9 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
         public McpClientFactory(CloseableHttpAsyncClient other, String name, Map<String, Object> value) {
             List<String> args = List.class.cast(MapUtils.getObject(value, "args"));
             this.args = !CollectionUtils.isEmpty(args) ? args.toArray(new String[]{}) : null;
-            this.url = StringUtils.defaultString(MapUtils.getString(value, "baseUrl"), MapUtils.getString(value,"url"));
+            this.url = StringUtils.defaultString(MapUtils.getString(value, "baseUrl"), MapUtils.getString(value, "url"));
+            // 默认无逻辑超时
+            this.timeout = MapUtils.getInteger(value, "timeout", Integer.MAX_VALUE);
             this.modern = MapUtils.getBoolean(value, "modern", true);
             this.command = MapUtils.getString(value, "command");
             this.headers = MapUtils.getMap(value, "headers");
@@ -708,14 +721,15 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
                 if (log.isDebugEnabled()) {
                     log.debug("Create mcp stdio client: name={},command={}", this.name, this.command);
                 }
-                return new McpStdioClient(this.name, this.env, this.command, this.args);
+                return new McpStdioClient(this.name, this.env, this.timeout, this.command, this.args);
             }
-            if (McpClientServiceImpl.TYPE_STREAM.equalsIgnoreCase(this.type)) {
+            // http或http streaming
+            if (McpClientServiceImpl.TYPE_HTTP.contains(this.type.toLowerCase(Locale.ROOT))) {
                 Assert.hasText(this.url, "HttpURL can not be empty");
                 if (log.isDebugEnabled()) {
                     log.debug("Create mcp http client: name={},url={}", this.name, this.url);
                 }
-                return new McpStreamClient(this.other, this.modern, this.name, this.url, this.headers);
+                return new McpStreamClient(this.other, this.modern, this.name, this.url, this.headers, this.timeout);
             }
             throw new WorkflowException("MCP client creation failed: " + this.type);
         }

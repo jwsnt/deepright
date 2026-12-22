@@ -156,6 +156,33 @@ public class LLMPromptServiceImplTest {
         EasyMock.verify(ragService);
     }
 
+    @Test
+    public void testRagLookupUsesRootLocale() throws Exception {
+        Locale originalLocale = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+            RagService ragService = EasyMock.createMock(RagService.class);
+            LLMConfig llmConfig = new LLMConfig();
+            RagConfig ragConfig = new RagConfig();
+            ragConfig.setKey("RAG_IMAGE");
+            llmConfig.setRagConfig(Collections.singletonList(ragConfig));
+            RagData ragData = RagData.builder().config(llmConfig).prompt("Hello").build();
+            RagFuture future = EasyMock.createMock(RagFuture.class);
+            EasyMock.expect(ragService.rag(ragConfig, ragData)).andReturn(future).once();
+            EasyMock.replay(ragService, future);
+
+            LLMPromptServiceImpl service = new LLMPromptServiceImpl();
+            service.setRagService(Collections.singletonMap("rag_image", ragService));
+            List<RagFuture> futures = new ArrayList<>();
+            service.ragGroup(llmConfig, futures, ragData);
+
+            Assert.assertEquals(Collections.singletonList(future), futures);
+            EasyMock.verify(ragService, future);
+        } finally {
+            Locale.setDefault(originalLocale);
+        }
+    }
+
     @Test(expected = IllegalArgumentException.class)
     public void testRagDoingWithRagGroupWithOutService1() throws Exception {
         RagService ragService = EasyMock.createMock(RagService.class);

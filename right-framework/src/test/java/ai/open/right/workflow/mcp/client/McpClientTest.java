@@ -22,6 +22,17 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 public class McpClientTest {
 
+    @Test
+    public void testClientTimeoutConstructors() {
+        McpClient defaultTimeoutClient = new McpClient() {
+        };
+        McpClient configuredTimeoutClient = new McpClient(1234) {
+        };
+
+        Assert.assertEquals(Integer.valueOf(Integer.MAX_VALUE), defaultTimeoutClient.getTimeout());
+        Assert.assertEquals(Integer.valueOf(1234), configuredTimeoutClient.getTimeout());
+    }
+
     @Test(expected = WorkflowException.class)
     public void testErrorStream() throws Exception {
         McpClient client = new TransportMcpClient(false);
@@ -55,7 +66,7 @@ public class McpClientTest {
             return;
         }
         String command = McpStdioClientTest.PYTHON + File.separator + "python3";
-        new McpStdioClient("SQLite Explorer", command, "src/test/resources/mcp/sqllite_server.py") {
+        new McpStdioClient("SQLite Explorer", Integer.MAX_VALUE, command, "src/test/resources/mcp/sqllite_server.py") {
 
             private int json = 0;
 
@@ -218,20 +229,64 @@ public class McpClientTest {
     }
 
     @Test
-    public void testResponseAcceptsMatchingIdAndRejectsDifferentId() throws Exception {
+    public void testResponseSkipsNonJsonAndUnmatchedIdUntilMatchingResponse() throws Exception {
         TransportMcpClient client = new TransportMcpClient(false);
-        client.setStdInput(new FixedReader("{\"jsonrpc\":\"2.0\",\"id\":\"same\",\"result\":{\"ok\":true}}"));
+        client.setTimeout(5000);
+        client.setStdInput(new SequenceReader(Arrays.asList(
+                "SSE ping",
+                "{\"jsonrpc\":\"2.0\",\"id\":\"other\",\"result\":{}}",
+                "{\"jsonrpc\":\"2.0\",\"id\":\"same\",\"result\":{\"ok\":true}}")));
         McpRequest request = new McpRequest(McpProtocol.PROTOCOL_TOOLS_LIST);
         request.id = "same";
 
         Assert.assertEquals(Boolean.TRUE, Map.class.cast(client.response(request, false).getResult()).get("ok"));
+    }
 
-        client.setStdInput(new FixedReader("{\"jsonrpc\":\"2.0\",\"id\":\"other\",\"result\":{}}"));
+    @Test
+    public void testResponseTimesOutWhileReadingNonJson() throws Exception {
+        TransportMcpClient client = new TransportMcpClient(false);
+        client.setTimeout(0);
+        client.setStdInput(new FixedReader("incomplete-json"));
+        McpRequest request = new McpRequest(McpProtocol.PROTOCOL_TOOLS_LIST);
+        request.id = "same";
+
         try {
             client.response(request, false);
-            Assert.fail("expected an id mismatch error");
+            Assert.fail("expected a response timeout");
         } catch (WorkflowException e) {
-            Assert.assertTrue(e.getMessage().contains("other/same"));
+            Assert.assertEquals("MCP response is timeout: 0", e.getMessage());
+        }
+    }
+
+    @Test
+    public void testResponseTimesOutWhileOnlyUnmatchedIdsArrive() throws Exception {
+        TransportMcpClient client = new TransportMcpClient(false);
+        client.setTimeout(0);
+        client.setStdInput(new FixedReader("{\"jsonrpc\":\"2.0\",\"id\":\"other\",\"result\":{}}"));
+        McpRequest request = new McpRequest(McpProtocol.PROTOCOL_TOOLS_LIST);
+        request.id = "same";
+
+        try {
+            client.response(request, false);
+            Assert.fail("expected a response timeout");
+        } catch (WorkflowException e) {
+            Assert.assertEquals("MCP response is timeout: 0", e.getMessage());
+        }
+    }
+
+    @Test
+    public void testResponseFailsFastOnJsonRpcErrorBeforeCheckingId() throws Exception {
+        TransportMcpClient client = new TransportMcpClient(false);
+        client.setTimeout(5000);
+        client.setStdInput(new FixedReader("{\"jsonrpc\":\"2.0\",\"id\":\"other\",\"error\":{\"code\":-32601,\"message\":\"failed\"}}"));
+        McpRequest request = new McpRequest(McpProtocol.PROTOCOL_TOOLS_LIST);
+        request.id = "same";
+
+        try {
+            client.response(request, false);
+            Assert.fail("expected the JSON-RPC error to fail fast");
+        } catch (WorkflowException e) {
+            Assert.assertEquals("MCP response error={failed}, code={-32601}", e.getMessage());
         }
     }
 
@@ -386,6 +441,24 @@ public class McpClientTest {
         @Override
         public String readLine() {
             return line;
+        }
+
+        @Override
+        public void close() {
+        }
+    }
+
+    private static class SequenceReader implements McpIOReader {
+        private final List<String> lines;
+        private int index;
+
+        private SequenceReader(List<String> lines) {
+            this.lines = lines;
+        }
+
+        @Override
+        public String readLine() {
+            return index < lines.size() ? lines.get(index++) : null;
         }
 
         @Override

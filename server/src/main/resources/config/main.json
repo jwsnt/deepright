@@ -47,6 +47,14 @@
         {
           "prefix": "[plan-delete]",
           "name": "plan@delete"
+        },
+        {
+          "refer": true,
+          "name": "string-length-modern"
+        },
+        {
+          "refer": true,
+          "name": "string-length-legacy"
         }
       ]
     },

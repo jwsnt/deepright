@@ -19,6 +19,7 @@ import org.springframework.util.CollectionUtils;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -37,7 +38,7 @@ public class PythonService extends AbstractScriptService {
     public static final String SUFFIX = "```";
 
     // 操作系统兼容
-    private Boolean transfer = System.getProperty("os.name").toLowerCase().contains("win");
+    private Boolean transfer = System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("win");
 
     // Output分段获取（用于处理大批量结果返回）
     protected Integer segment;
@@ -150,7 +151,7 @@ public class PythonService extends AbstractScriptService {
 
         @Value("${python.transfer:}")
         // 操作系统兼容
-        private Boolean transfer = System.getProperty("os.name").toLowerCase().contains("win");
+        private Boolean transfer = System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("win");
 
         @Value("${python.segment:10}")
         // Output分段获取（用于处理大批量结果返回）

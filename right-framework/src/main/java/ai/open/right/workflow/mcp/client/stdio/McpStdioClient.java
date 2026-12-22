@@ -23,7 +23,8 @@ public class McpStdioClient extends McpClient {
 
     protected final Process process;
 
-    public McpStdioClient(String name, Map<String, String> env, String cmd, String... args) throws Exception {
+    public McpStdioClient(String name, Map<String, String> env, Integer timeout, String cmd, String... args) throws Exception {
+        super(timeout);
         String[] command = ImmutableList.<String>builder().add(cmd).addAll(ImmutableList.copyOf(ArrayUtils.isEmpty(args) ? new String[]{} : args)).build().toArray(new String[0]);
         try {
             ProcessBuilder processBuilder = new ProcessBuilder(command);
@@ -44,8 +45,8 @@ public class McpStdioClient extends McpClient {
         }
     }
 
-    public McpStdioClient(String name, String cmd, String... args) throws Exception {
-        this(name, null, cmd, args);
+    public McpStdioClient(String name, Integer timeout, String cmd, String... args) throws Exception {
+        this(name, null, timeout, cmd, args);
     }
 
     public List<Map<String, Object>> resourcesTemplatesList(McpDimension dimension) throws Exception {

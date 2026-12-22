@@ -45,6 +45,17 @@ abstract public class McpClient implements Closeable {
 
     protected McpIOReader stdInput;
 
+    // 逻辑超时
+    protected Integer timeout;
+
+    public McpClient(Integer timeout) {
+        this.timeout = timeout;
+    }
+
+    public McpClient() {
+        this(Integer.MAX_VALUE);
+    }
+
     public List<Map<String, Object>> toolsCall(String name, Map<String, Object> arguments, McpDimension dimension) throws Exception {
         if (log.isDebugEnabled()) {
             log.debug("Start tools call={}-{}", name, arguments);
@@ -142,6 +153,7 @@ abstract public class McpClient implements Closeable {
     }
 
     protected McpResponse response(McpRequest request, Boolean interrupt) throws Exception {
+        Long limit = System.currentTimeMillis() + this.timeout;
         StringBuffer response = null;
         for (; ; ) {
             if (Thread.currentThread().isInterrupted()) {
@@ -154,8 +166,21 @@ abstract public class McpClient implements Closeable {
             // 如果解析为JSON则立即返回
             if (!JsonUtils.like(current)) {
                 (response = response != null ? response : new StringBuffer()).append(!StringUtils.isEmpty(current) ? current : "");
+                WorkflowException.checkCondition(System.currentTimeMillis() >= limit, "MCP response is timeout: " + this.timeout);
             } else {
-                return JsonUtils.read(current, McpResponse.class).check(request.getId(), interrupt);
+                // FailFast，任何帧中的JSON-RPC error都终止
+                McpResponse mcpResponse = JsonUtils.read(current, McpResponse.class).check(interrupt);
+                if (mcpResponse.id(request.getId())) {
+                    return mcpResponse;
+                } else {
+                    if (log.isInfoEnabled()) {
+                        log.info("Mcp server ping response={}", current);
+                    }
+                    WorkflowException.checkCondition(System.currentTimeMillis() >= limit, "MCP response is timeout: " + this.timeout);
+                    // 正确的json，但id不匹配，可能为SSE Ping响应
+                    response = new StringBuffer();
+                    continue;
+                }
             }
             if (current == null) {
                 throw new WorkflowException("Mcp server response cannot be parsed, " + request.getProtocol() + ": " + response, ProtocolCode.C500);

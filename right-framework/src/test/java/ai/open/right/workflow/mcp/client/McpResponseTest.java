@@ -17,7 +17,8 @@ public class McpResponseTest {
         response.setId("request-1");
         response.setResult(Collections.singletonMap("ok", true));
 
-        Assert.assertSame(response, response.check("request-1"));
+        Assert.assertSame(response, response.check(false));
+        Assert.assertTrue(response.id("request-1"));
         Assert.assertEquals(Collections.singletonMap("ok", true), response.getResult());
     }
 
@@ -25,12 +26,12 @@ public class McpResponseTest {
     public void acceptsNullOrNonMapResult() throws Exception {
         McpResponse withoutResult = new McpResponse();
         withoutResult.setId("request-1");
-        Assert.assertSame(withoutResult, withoutResult.check("request-1"));
+        Assert.assertSame(withoutResult, withoutResult.check(false));
 
         McpResponse scalarResult = new McpResponse();
         scalarResult.setId("request-2");
         scalarResult.setResult("scalar result");
-        Assert.assertSame(scalarResult, scalarResult.check("request-2"));
+        Assert.assertSame(scalarResult, scalarResult.check(false));
     }
 
     @Test
@@ -38,7 +39,8 @@ public class McpResponseTest {
         McpResponse response = new McpResponse();
         response.setId("REQUEST-1");
 
-        Assert.assertSame(response, response.check("request-1", false));
+        Assert.assertSame(response, response.check(false));
+        Assert.assertTrue(response.id("request-1"));
     }
 
     @Test
@@ -46,12 +48,8 @@ public class McpResponseTest {
         McpResponse response = new McpResponse();
         response.setId("response-1");
 
-        try {
-            response.check("request-1");
-            Assert.fail("expected an id mismatch error");
-        } catch (WorkflowException e) {
-            Assert.assertTrue(e.getMessage().contains("response-1/request-1"));
-        }
+        Assert.assertFalse(response.id("request-1"));
+        Assert.assertSame(response, response.check(false));
     }
 
     @Test
@@ -60,7 +58,7 @@ public class McpResponseTest {
         response.setId("request-1");
         response.setResult(toolError("tool failed"));
 
-        Assert.assertSame(response, response.check("request-1", false));
+        Assert.assertSame(response, response.check(false));
     }
 
     @Test
@@ -70,7 +68,7 @@ public class McpResponseTest {
         response.setResult(toolError("tool failed"));
 
         try {
-            response.check("request-1", true);
+            response.check(true);
             Assert.fail("expected the tool error");
         } catch (WorkflowException e) {
             Assert.assertEquals("tool failed", e.getMessage());
@@ -87,7 +85,7 @@ public class McpResponseTest {
         response.setResult(result);
 
         try {
-            response.check("request-1", true);
+            response.check(true);
             Assert.fail("expected the tool error");
         } catch (WorkflowException e) {
             Assert.assertEquals("", e.getMessage());
@@ -105,7 +103,7 @@ public class McpResponseTest {
         response.setError(error);
 
         try {
-            response.check("request-1");
+            response.check(false);
             Assert.fail("expected the JSON-RPC error");
         } catch (WorkflowException e) {
             Assert.assertEquals("MCP response error={Method not found}, code={-32601}", e.getMessage());
@@ -118,7 +116,7 @@ public class McpResponseTest {
         response.setId("request-1");
         response.setError("unexpected error representation");
 
-        Assert.assertSame(response, response.check("request-1"));
+        Assert.assertSame(response, response.check(false));
     }
 
     private Map<String, Object> toolError(String message) {

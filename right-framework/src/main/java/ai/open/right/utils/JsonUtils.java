@@ -17,6 +17,7 @@ import org.apache.commons.lang3.StringUtils;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -24,7 +25,7 @@ import java.util.regex.Pattern;
 public class JsonUtils {
 
     // 操作系统兼容
-    public static final Boolean TRANSFER = System.getProperty("os.name").toLowerCase().contains("win");
+    public static final Boolean TRANSFER = System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("win");
 
     public static final String PREFIX_JAVASCRIPT = "```javascript";
 

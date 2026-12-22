@@ -22,7 +22,7 @@ public class McpStreamClientTest {
     public void test() throws Exception {
         CloseableHttpAsyncClient client = EasyMock.createMock(CloseableHttpAsyncClient.class);
         EasyMock.replay(client);
-        new McpStreamClient(client, "name", "http", new HashMap<>()) {
+        new McpStreamClient(client, "name", "http", new HashMap<>(), Integer.MAX_VALUE) {
             protected void init(String name) throws Exception {
 
             }
@@ -31,7 +31,7 @@ public class McpStreamClientTest {
 
     @Test
     public void testClose() throws Exception {
-        McpStreamClient mcpStreamClient = new McpStreamClient(null, "name", "http", new HashMap<>()) {
+        McpStreamClient mcpStreamClient = new McpStreamClient(null, "name", "http", new HashMap<>(), Integer.MAX_VALUE) {
             protected void init(String name) throws Exception {
 
             }
@@ -41,15 +41,16 @@ public class McpStreamClientTest {
 
     @Test
     public void testModernAndLegacyModesSelectMatchingHandler() throws Exception {
-        McpStreamClient modernClient = new McpStreamClient(null, true, "name", "http://localhost/mcp", new HashMap<>()) {
+        McpStreamClient modernClient = new McpStreamClient(null, true, "name", "http://localhost/mcp", new HashMap<>(), 1234) {
             @Override
             protected void init(String name) {
             }
         };
         Assert.assertTrue(modernClient.isModern());
+        Assert.assertEquals(Integer.valueOf(1234), modernClient.getTimeout());
         Assert.assertTrue(modernClient.getHandler() instanceof McpModernHandler);
 
-        McpStreamClient legacyClient = new McpStreamClient(null, false, "name", "http://localhost/mcp", new HashMap<>()) {
+        McpStreamClient legacyClient = new McpStreamClient(null, false, "name", "http://localhost/mcp", new HashMap<>(), Integer.MAX_VALUE) {
             @Override
             protected void init(String name) {
             }
@@ -57,7 +58,7 @@ public class McpStreamClientTest {
         Assert.assertFalse(legacyClient.isModern());
         Assert.assertTrue(legacyClient.getHandler().getClass().equals(McpStreamHandler.class));
 
-        McpStreamClient defaultClient = new McpStreamClient(null, "name", "http://localhost/mcp", new HashMap<>()) {
+        McpStreamClient defaultClient = new McpStreamClient(null, "name", "http://localhost/mcp", new HashMap<>(), Integer.MAX_VALUE) {
             @Override
             protected void init(String name) {
             }
@@ -68,7 +69,7 @@ public class McpStreamClientTest {
 
     @Test(expected = Exception.class)
     public void testInitException() throws Exception {
-        new McpStreamClient(null, "name", "http", new HashMap<>()) {
+        new McpStreamClient(null, "name", "http", new HashMap<>(), Integer.MAX_VALUE) {
             public void close() throws IOException {
 
             }
@@ -77,7 +78,7 @@ public class McpStreamClientTest {
 
     @Test
     public void testCacheToolsList() throws Exception {
-        McpStreamClient streamClient = new McpStreamClient(null, "name", "http", new HashMap<>()) {
+        McpStreamClient streamClient = new McpStreamClient(null, "name", "http", new HashMap<>(), Integer.MAX_VALUE) {
 
             @Override
             protected McpResponse request(McpDimension dimension, McpRequest request, Boolean interrupt) throws Exception {
@@ -122,7 +123,7 @@ public class McpStreamClientTest {
 
     @Test
     public void testCachePromptList() throws Exception {
-        McpStreamClient streamClient = new McpStreamClient(null, "name", "http", new HashMap<>()) {
+        McpStreamClient streamClient = new McpStreamClient(null, "name", "http", new HashMap<>(), Integer.MAX_VALUE) {
 
             @Override
             protected McpResponse request(McpDimension dimension, McpRequest request, Boolean interrupt) throws Exception {
@@ -167,7 +168,7 @@ public class McpStreamClientTest {
 
     @Test
     public void testCacheResourcesList() throws Exception {
-        McpStreamClient streamClient = new McpStreamClient(null, "name", "http", new HashMap<>()) {
+        McpStreamClient streamClient = new McpStreamClient(null, "name", "http", new HashMap<>(), Integer.MAX_VALUE) {
 
             @Override
             protected McpResponse request(McpDimension dimension, McpRequest request, Boolean interrupt) throws Exception {
@@ -213,7 +214,7 @@ public class McpStreamClientTest {
 
     @Test
     public void testCacheResourcesTemplatesList() throws Exception {
-        McpStreamClient streamClient = new McpStreamClient(null, "name", "http", new HashMap<>()) {
+        McpStreamClient streamClient = new McpStreamClient(null, "name", "http", new HashMap<>(), Integer.MAX_VALUE) {
 
             @Override
             protected McpResponse request(McpDimension dimension, McpRequest request, Boolean interrupt) throws Exception {

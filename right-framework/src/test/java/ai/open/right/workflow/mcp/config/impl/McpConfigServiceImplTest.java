@@ -1,6 +1,7 @@
 package ai.open.right.workflow.mcp.config.impl;
 
 import ai.open.right.ObjectBuilder;
+import ai.open.right.WorkflowException;
 import ai.open.right.resouce.PlaceholderResolver;
 import ai.open.right.utils.JsonUtils;
 import ai.open.right.workflow.mcp.config.McpConfigInit;
@@ -16,6 +17,13 @@ import java.util.Arrays;
 import java.util.Map;
 
 public class McpConfigServiceImplTest {
+
+    @Test(expected = WorkflowException.class)
+    public void testConfigReadFailure() throws Exception {
+        McpConfigServiceImpl mcpConfigService = new McpConfigServiceImpl();
+        mcpConfigService.setResourceService(ObjectBuilder.buildResourceService());
+        mcpConfigService.config("classpath:mcp/not-found.json");
+    }
 
     @Test
     public void testConfig() throws Exception {

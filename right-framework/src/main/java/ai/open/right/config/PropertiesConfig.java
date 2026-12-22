@@ -11,6 +11,7 @@ import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.PropertySource;
 
 import java.io.File;
+import java.util.Locale;
 
 /**
  * 环境属性配置处理器
@@ -69,7 +70,7 @@ public class PropertiesConfig implements EnvironmentPostProcessor {
             String name_env = name.replace('.', '_');
             Object value = this.delegate.getProperty(name_env);
             // 2. 尝试转换为大写下划线格式
-            value = value != null ? value : this.delegate.getProperty(name_env = name_env.toUpperCase());
+            value = value != null ? value : this.delegate.getProperty(name_env = name_env.toUpperCase(Locale.ROOT));
             if (value != null) {
                 if (log.isDebugEnabled()) {
                     log.debug("Loading property from env={}", name_env);

@@ -1,6 +1,7 @@
 package ai.open.right.workflow.mcp.client.impl;
 
 import ai.open.right.ObjectBuilder;
+import ai.open.right.WorkflowException;
 import ai.open.right.listener.Event;
 import ai.open.right.listener.EventListenerService;
 import ai.open.right.listener.impl.EventListenerServiceImpl;
@@ -54,6 +55,144 @@ public class McpClientServiceImplTest {
     public void requireFastMcpForPythonServerTests() {
         if (McpClientServiceImplTest.PYTHON_SERVER_TESTS.contains(this.testName.getMethodName())) {
             Assume.assumeTrue("Python FastMCP dependency is unavailable", McpTestEnvironment.hasFastMcp("python3"));
+        }
+    }
+
+    @Test
+    public void testInitLoadsServersWhenOnlyLegacyKeyIsPresent() throws Exception {
+        McpClientServiceImpl service = newConfiguredMcpClientService();
+        Map<String, Object> config = new HashMap<>();
+        config.put("servers", Collections.singletonMap("legacy", Collections.singletonMap("command", "unused")));
+
+        service.init(config);
+
+        Assert.assertEquals(Collections.singleton("legacy"), service.getClients().keySet());
+        service.destroy();
+    }
+
+    @Test
+    public void testInitLoadsMcpServersWhenOnlyCurrentKeyIsPresent() throws Exception {
+        McpClientServiceImpl service = newConfiguredMcpClientService();
+        Map<String, Object> config = new HashMap<>();
+        config.put("mcpServers", Collections.singletonMap("current", Collections.singletonMap("command", "unused")));
+
+        service.init(config);
+
+        Assert.assertEquals(Collections.singleton("current"), service.getClients().keySet());
+        service.destroy();
+    }
+
+    @Test
+    public void testInitMergesLegacyServersWhenMcpServersIsEmpty() throws Exception {
+        McpClientServiceImpl service = newConfiguredMcpClientService();
+        Map<String, Object> config = new HashMap<>();
+        config.put("servers", Collections.singletonMap("legacy", Collections.singletonMap("command", "unused")));
+        config.put("mcpServers", Collections.emptyMap());
+
+        service.init(config);
+
+        Assert.assertEquals(Collections.singleton("legacy"), service.getClients().keySet());
+        service.destroy();
+    }
+
+    @Test
+    public void testInitMergesBothServerMaps() throws Exception {
+        McpClientServiceImpl service = newConfiguredMcpClientService();
+        Map<String, Object> config = new HashMap<>();
+        config.put("servers", Collections.singletonMap("legacy", Collections.singletonMap("command", "unused")));
+        config.put("mcpServers", Collections.singletonMap("current", Collections.singletonMap("command", "unused")));
+
+        service.init(config);
+
+        Assert.assertEquals(new HashSet<>(Arrays.asList("legacy", "current")), service.getClients().keySet());
+        service.destroy();
+    }
+
+    @Test
+    public void testInitPrefersMcpServersForDuplicateNames() throws Exception {
+        McpClientServiceImpl service = newConfiguredMcpClientService();
+        Map<String, Object> config = new HashMap<>();
+        config.put("servers", Collections.singletonMap("shared", "invalid legacy value"));
+        config.put("mcpServers", Collections.singletonMap("shared", Collections.singletonMap("command", "unused")));
+
+        service.init(config);
+
+        Assert.assertTrue(service.getClients().containsKey("shared"));
+        service.destroy();
+    }
+
+    @Test
+    public void testInitAcceptsMissingServerMaps() throws Exception {
+        McpClientServiceImpl service = newConfiguredMcpClientService();
+
+        service.init(Collections.emptyMap());
+
+        Assert.assertTrue(service.getClients().isEmpty());
+        service.destroy();
+    }
+
+    private McpClientServiceImpl newConfiguredMcpClientService() {
+        McpClientServiceImpl service = new McpClientServiceImpl();
+        service.setProcessor(1);
+        service.setTimeout(1000);
+        service.setTimeBetweenEvictionRunsMillis(30000);
+        return service;
+    }
+
+    @Test
+    public void testClientFactoryTimeoutDefaultsAndConfiguredValue() {
+        McpClientServiceImpl.McpClientFactory defaultFactory = new McpClientServiceImpl.McpClientFactory(
+                null, "default-timeout", Collections.emptyMap());
+        McpClientServiceImpl.McpClientFactory configuredFactory = new McpClientServiceImpl.McpClientFactory(
+                null, "configured-timeout", Collections.singletonMap("timeout", 4321));
+
+        Assert.assertEquals(Integer.valueOf(Integer.MAX_VALUE), defaultFactory.timeout);
+        Assert.assertEquals(Integer.valueOf(4321), configuredFactory.timeout);
+    }
+
+    @Test
+    public void testClientFactoryRoutesDefaultAndStdioTypes() throws Exception {
+        for (String type : Arrays.asList(null, "stdio", "STDIO")) {
+            Map<String, Object> config = new HashMap<>();
+            if (type != null) {
+                config.put("type", type);
+            }
+            try {
+                new McpClientServiceImpl.McpClientFactory(null, "test", config).create();
+                Assert.fail("Expected missing command to be rejected for type=" + type);
+            } catch (IllegalArgumentException e) {
+                Assert.assertEquals("Command can not be empty", e.getMessage());
+            }
+        }
+    }
+
+    @Test
+    public void testClientFactoryRoutesHttpTypesCaseInsensitivelyWithRootLocale() throws Exception {
+        Locale originalLocale = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+            for (String type : Arrays.asList("http", "HTTP", "streamableHttp", "STREAMABLEHTTP")) {
+                Map<String, Object> config = Collections.singletonMap("type", type);
+                try {
+                    new McpClientServiceImpl.McpClientFactory(null, "test", config).create();
+                    Assert.fail("Expected missing URL to be rejected for type=" + type);
+                } catch (IllegalArgumentException e) {
+                    Assert.assertEquals("HttpURL can not be empty", e.getMessage());
+                }
+            }
+        } finally {
+            Locale.setDefault(originalLocale);
+        }
+    }
+
+    @Test
+    public void testClientFactoryRejectsUnsupportedType() throws Exception {
+        Map<String, Object> config = Collections.singletonMap("type", "unsupported");
+        try {
+            new McpClientServiceImpl.McpClientFactory(null, "test", config).create();
+            Assert.fail("Expected unsupported type to be rejected");
+        } catch (WorkflowException e) {
+            Assert.assertEquals("MCP client creation failed: unsupported", e.getMessage());
         }
     }
 

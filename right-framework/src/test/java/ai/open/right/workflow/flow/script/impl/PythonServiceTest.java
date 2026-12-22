@@ -9,8 +9,29 @@ import org.junit.Test;
 import org.springframework.util.ResourceUtils;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 
 public class PythonServiceTest {
+
+    @Test
+    public void testWindowsDetectionUsesRootLocale() {
+        Locale originalLocale = Locale.getDefault();
+        String originalOsName = System.getProperty("os.name");
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+            System.setProperty("os.name", "Windows 11");
+
+            Assert.assertTrue(new PythonService().getTransfer());
+            Assert.assertTrue(new PythonService.InitConfig().getTransfer());
+        } finally {
+            Locale.setDefault(originalLocale);
+            if (originalOsName == null) {
+                System.clearProperty("os.name");
+            } else {
+                System.setProperty("os.name", originalOsName);
+            }
+        }
+    }
 
     @Test
     public void testHashCode1() throws Exception {

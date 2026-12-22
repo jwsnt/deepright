@@ -60,6 +60,7 @@ public class McpStreamHandler implements McpIOReader, McpIOWriter {
             if (log.isDebugEnabled()) {
                 log.debug("Mcp http response={}", this.response);
             }
+            // 有的MCP服务会有额外字符串
             this.response = this.response.substring(Math.max(this.response.indexOf('{'), 0));
         }
     }

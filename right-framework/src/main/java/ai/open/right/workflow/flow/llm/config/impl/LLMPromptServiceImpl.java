@@ -26,10 +26,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.util.Assert;
 import org.springframework.util.CollectionUtils;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -66,7 +63,7 @@ public class LLMPromptServiceImpl implements LLMPromptService {
         // sort值越大排越前面，越早执行
         for (RagConfig rConfig : this.sortConfig(config, data)) {
             try {
-                RagService ragService = this.ragService.get(rConfig.getKey().toLowerCase());
+                RagService ragService = this.ragService.get(rConfig.getKey().toLowerCase(Locale.ROOT));
                 Assert.notNull(ragService, "Can not find rag: " + rConfig.getKey());
                 future.add(ragService.rag(rConfig, data));
             } catch (Exception e) {

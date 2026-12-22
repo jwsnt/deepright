@@ -5,10 +5,54 @@ import org.junit.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 
 public class JsonUtilsTest {
+
+    @Test
+    public void testWindowsDetectionUsesRootLocale() throws Exception {
+        Locale originalLocale = Locale.getDefault();
+        String originalOsName = System.getProperty("os.name");
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+            System.setProperty("os.name", "Windows 11");
+            byte[] classBytes;
+            try (InputStream input = JsonUtils.class.getResourceAsStream("JsonUtils.class")) {
+                classBytes = input.readAllBytes();
+            }
+            ClassLoader isolatedLoader = new ClassLoader(JsonUtils.class.getClassLoader()) {
+                @Override
+                protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                    if (!JsonUtils.class.getName().equals(name)) {
+                        return super.loadClass(name, resolve);
+                    }
+                    synchronized (getClassLoadingLock(name)) {
+                        Class<?> loaded = findLoadedClass(name);
+                        if (loaded == null) {
+                            loaded = defineClass(name, classBytes, 0, classBytes.length);
+                        }
+                        if (resolve) {
+                            resolveClass(loaded);
+                        }
+                        return loaded;
+                    }
+                }
+            };
+
+            Class<?> isolatedJsonUtils = isolatedLoader.loadClass(JsonUtils.class.getName());
+            Assert.assertEquals(Boolean.TRUE, isolatedJsonUtils.getField("TRANSFER").get(null));
+        } finally {
+            Locale.setDefault(originalLocale);
+            if (originalOsName == null) {
+                System.clearProperty("os.name");
+            } else {
+                System.setProperty("os.name", originalOsName);
+            }
+        }
+    }
 
     @Test
     public void testWrite() throws Exception {

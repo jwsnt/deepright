@@ -28,7 +28,8 @@ public class McpStreamClient extends McpClient {
     @Getter
     protected Boolean modern;
 
-    public McpStreamClient(CloseableHttpAsyncClient client, Boolean modern, String name, String http, Map<String, String> headers) throws Exception {
+    public McpStreamClient(CloseableHttpAsyncClient client, Boolean modern, String name, String http, Map<String, String> headers, Integer timeout) throws Exception {
+        super(timeout);
         try {
             this.handler = this.buildHandler(client, this.modern = modern, http, headers);
             super.stdOutput = this.handler;
@@ -41,8 +42,8 @@ public class McpStreamClient extends McpClient {
         }
     }
 
-    public McpStreamClient(CloseableHttpAsyncClient client, String name, String http, Map<String, String> headers) throws Exception {
-        this(client, Boolean.FALSE, name, http, headers);
+    public McpStreamClient(CloseableHttpAsyncClient client, String name, String http, Map<String, String> headers, Integer timeout) throws Exception {
+        this(client, Boolean.FALSE, name, http, headers, timeout);
     }
 
     public List<Map<String, Object>> resourcesTemplatesList(McpDimension dimension) throws Exception {
