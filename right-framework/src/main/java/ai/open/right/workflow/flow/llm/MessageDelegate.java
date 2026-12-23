@@ -1,6 +1,7 @@
 package ai.open.right.workflow.flow.llm;
 
 import ai.open.right.context.UserContext;
+import ai.open.right.integration.impl.RightServiceImpl;
 import ai.open.right.workflow.flow.llm.store.history.History;
 import ai.open.right.workflow.flow.media.MediaContext;
 import lombok.Getter;
@@ -337,6 +338,11 @@ public class MessageDelegate implements Message {
     @Override
     public Boolean isFromFunMerge() {
         return this.llmQuery.isFromFunMerge();
+    }
+
+    @Override
+    public Boolean isFromInternal() {
+        return MapUtils.getBoolean(this.getMetadata(), RightServiceImpl.RightTask.KEY, false);
     }
 
     @Override

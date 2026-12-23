@@ -121,7 +121,12 @@ public class CliRag extends RagCondition implements RagService {
         String replace = MapUtils.getString(ragConfig.getGlobalConfig(), CliRag.KEY_FILE_SYSTEM);
         if (!StringUtils.isEmpty(replace)) {
             String fileSystem = (FeatureFlag.isSandbox(ragData.getQuery()) ? this.template4sandbox : this.template4workspace);
-            WorkflowException.checkCondition(StringUtils.isEmpty(fileSystem), "The cli file system can not be empty");
+            if (StringUtils.isEmpty(fileSystem)) {
+                if (log.isInfoEnabled()) {
+                    log.info("The cli file system can not be empty");
+                }
+                fileSystem = "";
+            }
             RagService.updatePrompt(ragConfig, ragData, replace, fileSystem);
         }
     }
@@ -130,7 +135,12 @@ public class CliRag extends RagCondition implements RagService {
         String replace = MapUtils.getString(ragConfig.getGlobalConfig(), FeatureField.KEY_WORKSPACE);
         if (!StringUtils.isEmpty(replace)) {
             String workspace = FeatureUtils.buildWorkspace(ragData.getQuery());
-            WorkflowException.checkCondition(StringUtils.isEmpty(workspace), "The cli workspace can not be empty");
+            if (StringUtils.isEmpty(workspace)) {
+                if (log.isInfoEnabled()) {
+                    log.info("The cli workspace can not be empty");
+                }
+                workspace = "";
+            }
             RagService.updatePrompt(ragConfig, ragData, replace, workspace);
         }
     }
@@ -139,7 +149,12 @@ public class CliRag extends RagCondition implements RagService {
         String replace = MapUtils.getString(ragConfig.getGlobalConfig(), FeatureField.KEY_SANDBOX_PATH);
         if (!StringUtils.isEmpty(replace) && FeatureFlag.isSandbox(ragData.getQuery())) {
             String sandboxPath = FeatureUtils.buildSandBoxPath(ragData.getQuery());
-            WorkflowException.checkCondition(StringUtils.isEmpty(sandboxPath), "The cli sandbox path can not be empty");
+            if (StringUtils.isEmpty(sandboxPath)) {
+                if (log.isInfoEnabled()) {
+                    log.info("The cli sandbox path can not be empty");
+                }
+                sandboxPath = "";
+            }
             RagService.updatePrompt(ragConfig, ragData, replace, sandboxPath);
         }
     }
@@ -148,7 +163,12 @@ public class CliRag extends RagCondition implements RagService {
         String replace = MapUtils.getString(ragConfig.getGlobalConfig(), FeatureField.KEY_TERMINAL);
         if (!StringUtils.isEmpty(replace)) {
             String terminal = FeatureUtils.buildTerminal(ragData.getQuery());
-            WorkflowException.checkCondition(StringUtils.isEmpty(terminal), "The cli terminal can not be empty");
+            if (StringUtils.isEmpty(terminal)) {
+                if (log.isInfoEnabled()) {
+                    log.info("The cli terminal can not be empty");
+                }
+                terminal = "";
+            }
             RagService.updatePrompt(ragConfig, ragData, replace, terminal);
         }
     }
@@ -157,7 +177,12 @@ public class CliRag extends RagCondition implements RagService {
         String replace = MapUtils.getString(ragConfig.getGlobalConfig(), ProviderRequestService.KEY_PROVIDER.replaceFirst(ProviderRequestService.KEY_INTERNAL, ""));
         if (!StringUtils.isEmpty(replace)) {
             String provider = FeatureUtils.buildTargetProvider(ragData.getQuery());
-            WorkflowException.checkCondition(StringUtils.isEmpty(provider), "The cli provider can not be empty");
+            if (StringUtils.isEmpty(provider)) {
+                if (log.isInfoEnabled()) {
+                    log.info("The cli provider can not be empty");
+                }
+                provider = "";
+            }
             RagService.updatePrompt(ragConfig, ragData, replace, provider);
         }
     }
@@ -195,7 +220,12 @@ public class CliRag extends RagCondition implements RagService {
         String replace = MapUtils.getString(ragConfig.getGlobalConfig(), FeatureField.KEY_AGENTID);
         if (!StringUtils.isEmpty(replace)) {
             String agent = FeatureUtils.buildAgentId(ragData.getQuery());
-            WorkflowException.checkCondition(StringUtils.isEmpty(agent), "The cli agent can not be empty");
+            if (StringUtils.isEmpty(agent)) {
+                if (log.isInfoEnabled()) {
+                    log.info("The cli agent can not be empty");
+                }
+                agent = "";
+            }
             RagService.updatePrompt(ragConfig, ragData, replace, agent);
         }
     }
@@ -232,7 +262,12 @@ public class CliRag extends RagCondition implements RagService {
         if (!StringUtils.isEmpty(replace)) {
             // 系统类型
             String sys = FeatureUtils.buildSys(ragData.getQuery());
-            WorkflowException.checkCondition(StringUtils.isEmpty(sys), "The cli sys can not be empty");
+            if (StringUtils.isEmpty(sys)) {
+                if (log.isInfoEnabled()) {
+                    log.info("The cli sys can not be empty");
+                }
+                sys = "";
+            }
             RagService.updatePrompt(ragConfig, ragData, replace, sys);
         }
     }
@@ -256,7 +291,12 @@ public class CliRag extends RagCondition implements RagService {
         String replace = MapUtils.getString(ragConfig.getGlobalConfig(), FeatureField.KEY_APP);
         if (!StringUtils.isEmpty(replace)) {
             String app = FeatureUtils.buildApp(ragData.getQuery());
-            WorkflowException.checkCondition(StringUtils.isEmpty(app), "The cli app can not be empty");
+            if (StringUtils.isEmpty(app)) {
+                if (log.isInfoEnabled()) {
+                    log.info("The cli app can not be empty");
+                }
+                app = "";
+            }
             RagService.updatePrompt(ragConfig, ragData, replace, app);
         }
     }

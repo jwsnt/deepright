@@ -3,12 +3,18 @@ package ai.open.right.netty.mcp.server;
 import ai.open.right.netty.NettyAlarm;
 import ai.open.right.netty.chat.server.NettyAttributes;
 import ai.open.right.workflow.mcp.server.McpResponse;
+import ai.open.right.workflow.mcp.server.cmd.McpCmdResponse;
 import ai.open.right.workflow.notify.Notifier;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufAllocator;
+import io.netty.channel.ChannelDuplexHandler;
 import io.netty.channel.ChannelFuture;
 import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.embedded.EmbeddedChannel;
+import io.netty.handler.codec.http.FullHttpResponse;
+import io.netty.handler.codec.http.HttpResponseStatus;
 import io.netty.util.Attribute;
+import io.netty.util.ReferenceCountUtil;
 import org.easymock.EasyMock;
 import org.junit.Assert;
 import org.junit.Before;
@@ -16,6 +22,7 @@ import org.junit.Test;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.nio.charset.StandardCharsets;
 
 import static org.junit.Assert.*;
 
@@ -131,6 +138,7 @@ public class NettyMcpRequestTest {
     @org.junit.jupiter.api.Test
     public void testWrite() throws Exception {
         McpResponse response = EasyMock.createMock(McpResponse.class);
+        EasyMock.expect(response.bindMeta(null)).andReturn(response).anyTimes();
         EasyMock.expect(response.getNotifier()).andReturn(false).anyTimes();
         EasyMock.expect(response.getWrap()).andReturn(false).anyTimes();
         EasyMock.expect(response.getResult()).andReturn(new HashMap<>()).anyTimes();
@@ -168,6 +176,55 @@ public class NettyMcpRequestTest {
         content.put("id", "123");
         NettyMcpRequest request = NettyMcpRequest.builder().context(ctx).content(content).build();
         request.error("error message");
+    }
+
+    @Test
+    public void writeModernResponseIncludesModernMetadataEnvelope() throws Exception {
+        EmbeddedChannel channel = new EmbeddedChannel(new ChannelDuplexHandler());
+        try {
+            NettyMcpRequest request = NettyMcpRequest.builder()
+                    .context(channel.pipeline().firstContext())
+                    .content(Map.of("id", 9, "params", Map.of("_meta", Map.of("progressToken", 9))))
+                    .build();
+            McpCmdResponse response = McpCmdResponse.builder().result(new HashMap<>(Map.of("value", "result"))).build();
+
+            request.write(response);
+
+            FullHttpResponse httpResponse = channel.readOutbound();
+            assertEquals(HttpResponseStatus.OK, httpResponse.status());
+            assertEquals("application/json;charset=utf-8", httpResponse.headers().get("Content-Type"));
+            String body = httpResponse.content().toString(StandardCharsets.UTF_8);
+            assertTrue(body.contains("\"id\":9"));
+            assertTrue(body.contains("\"resultType\":\"complete\""));
+            assertTrue(body.contains("\"cacheScope\":\"private\""));
+            assertTrue(body.contains("\"ttlMs\":0"));
+            assertTrue(body.contains("io.modelcontextprotocol/serverInfo"));
+            ReferenceCountUtil.release(httpResponse);
+        } finally {
+            channel.finishAndReleaseAll();
+        }
+    }
+
+    @Test
+    public void writeNotificationRespondsWithAcceptedAndEmptyBody() throws Exception {
+        EmbeddedChannel channel = new EmbeddedChannel(new ChannelDuplexHandler());
+        try {
+            NettyMcpRequest request = NettyMcpRequest.builder()
+                    .context(channel.pipeline().firstContext())
+                    .content(Map.of("params", Map.of("_meta", Map.of("progressToken", 2))))
+                    .build();
+            McpCmdResponse notification = McpCmdResponse.builder().result(new HashMap<>()).notifier(true).build();
+
+            request.write(notification);
+
+            FullHttpResponse httpResponse = channel.readOutbound();
+            assertEquals(HttpResponseStatus.ACCEPTED, httpResponse.status());
+            assertEquals("0", httpResponse.headers().get("Content-Length"));
+            assertEquals(0, httpResponse.content().readableBytes());
+            ReferenceCountUtil.release(httpResponse);
+        } finally {
+            channel.finishAndReleaseAll();
+        }
     }
 }
 

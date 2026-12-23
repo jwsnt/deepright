@@ -3,6 +3,7 @@ package ai.open.right.workflow.sync;
 import ai.open.right.ObjectBuilder;
 import ai.open.right.context.RedirectContext;
 import ai.open.right.context.UserContext;
+import ai.open.right.integration.impl.RightServiceImpl;
 import ai.open.right.workflow.flow.WorkflowTask;
 import ai.open.right.workflow.flow.llm.Segment;
 import ai.open.right.workflow.flow.llm.config.LLMConfig;
@@ -57,30 +58,26 @@ public class SyncWorkflowTaskTest {
 
     @Test
     public void isClosed_delegatesToWorkTask() throws Exception {
-        ai.open.right.workflow.notify.NothingWriteBack nwb = new ai.open.right.workflow.notify.NothingWriteBack();
-        ai.open.right.integration.RightTask rightTask = new ai.open.right.integration.RightTask(
+        RightServiceImpl.RightTask rightTask = new RightServiceImpl.RightTask(
                 ai.open.right.integration.RightConfig.builder().query("Q").biz("B").trace("T").chat("C").timeout(10000)
                         .conversation("CO").upstream("U").notifier("N").protocol("P").metadata(new HashMap<>()).workflow("W").build().init(),
-                nwb);
-        rightTask.init();
+                1000);
         SyncWorkflowTask task = new SyncWorkflowTask(rightTask, null, 1000);
         Assertions.assertFalse(task.isClosed());
-        nwb.close();
+        rightTask.close();
         Assertions.assertTrue(task.isClosed());
     }
 
     @Test
     public void close_delegatesToWorkTask() throws Exception {
-        ai.open.right.workflow.notify.NothingWriteBack nwb = new ai.open.right.workflow.notify.NothingWriteBack();
-        ai.open.right.integration.RightTask rightTask = new ai.open.right.integration.RightTask(
+        RightServiceImpl.RightTask rightTask = new RightServiceImpl.RightTask(
                 ai.open.right.integration.RightConfig.builder().query("Q").biz("B").trace("T").chat("C").timeout(10000)
                         .conversation("CO").upstream("U").notifier("N").protocol("P").metadata(new HashMap<>()).workflow("W").build().init(),
-                nwb);
-        rightTask.init();
+                1000);
         SyncWorkflowTask task = new SyncWorkflowTask(rightTask, null, 1000);
-        Assertions.assertFalse(nwb.isClosed());
+        Assertions.assertFalse(task.isClosed());
         task.close();
-        Assertions.assertTrue(nwb.isClosed());
+        Assertions.assertTrue(task.isClosed());
     }
 
     @Test

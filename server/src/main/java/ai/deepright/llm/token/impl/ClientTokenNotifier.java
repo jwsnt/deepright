@@ -120,7 +120,7 @@ public class ClientTokenNotifier implements TokenNotifier, TokenSource {
                 WorkflowException.checkCondition(thinking == null, "The thinking can not be empty");
                 WorkflowException.checkCondition(input == null, "The input can not be empty");
                 WorkflowException.checkCondition(total == null, "The total can not be empty");
-                StringBuffer buffer = new StringBuffer().append(app).append(" token ");
+                StringBuilder buffer = new StringBuilder().append(app).append(" token ");
                 buffer.append(" --function ").append(function);
                 buffer.append(" --thinking ").append(thinking);
                 buffer.append(" --agentId ").append(agentId);

@@ -3,7 +3,7 @@ package ai.open.right.workflow.flow;
 import ai.open.right.ObjectBuilder;
 import ai.open.right.WorkflowException;
 import ai.open.right.integration.RightConfig;
-import ai.open.right.integration.RightTask;
+import ai.open.right.integration.impl.RightServiceImpl;
 import ai.open.right.workflow.flow.llm.Segment;
 import ai.open.right.workflow.flow.llm.config.LLMConfig;
 import ai.open.right.workflow.flow.llm.provider.ProviderRequestService;
@@ -47,15 +47,13 @@ public class WorkflowTaskWrapTest {
      */
     @Test
     public void closeableFalse_close_doesNotCloseUnderlying() throws Exception {
-        NothingWriteBack nwb = new NothingWriteBack();
-        WorkflowTask task = new RightTask(
+        WorkflowTask task = new RightServiceImpl.RightTask(
                 RightConfig.builder().query("Q").biz("B").trace("T").chat("C").timeout(10000)
                         .conversation("C").upstream("U").notifier("N").protocol("P").metadata(new HashMap<String, Object>()).workflow("W").build().init(),
-                nwb);
-        ((RightTask) task).init();
+                1000);
         WorkflowTaskWrap wrap = new WorkflowTaskWrap(task, false);
         wrap.close();
-        Assert.assertFalse(nwb.isClosed());
+        Assert.assertFalse(task.isClosed());
         Assert.assertFalse(task.isClosed());
     }
 
@@ -64,12 +62,10 @@ public class WorkflowTaskWrapTest {
      */
     @Test
     public void closeableFalse_isClosed_alwaysFalseEvenWhenUnderlyingClosed() throws Exception {
-        NothingWriteBack nwb = new NothingWriteBack();
-        WorkflowTask task = new RightTask(
+        WorkflowTask task = new RightServiceImpl.RightTask(
                 RightConfig.builder().query("Q").biz("B").trace("T").chat("C").timeout(10000)
                         .conversation("C").upstream("U").notifier("N").protocol("P").metadata(new HashMap<String, Object>()).workflow("W").build().init(),
-                nwb);
-        ((RightTask) task).init();
+                1000);
         task.close();
         Assert.assertTrue(task.isClosed());
         WorkflowTaskWrap wrap = new WorkflowTaskWrap(task, false);
@@ -81,12 +77,10 @@ public class WorkflowTaskWrapTest {
      */
     @Test
     public void closeableFalse_checkClosed_skipsDelegateWhenUnderlyingClosed() throws Exception {
-        NothingWriteBack nwb = new NothingWriteBack();
-        WorkflowTask task = new RightTask(
+        WorkflowTask task = new RightServiceImpl.RightTask(
                 RightConfig.builder().query("Q").biz("B").trace("T").chat("C").timeout(10000)
                         .conversation("C").upstream("U").notifier("N").protocol("P").metadata(new HashMap<String, Object>()).workflow("W").build().init(),
-                nwb);
-        ((RightTask) task).init();
+                1000);
         task.close();
         WorkflowTaskWrap wrap = new WorkflowTaskWrap(task, false);
         wrap.checkClosed();
@@ -97,12 +91,10 @@ public class WorkflowTaskWrapTest {
      */
     @Test(expected = WorkflowException.class)
     public void closeableTrue_checkClosed_delegatesWhenUnderlyingClosed() throws Exception {
-        NothingWriteBack nwb = new NothingWriteBack();
-        WorkflowTask task = new RightTask(
+        WorkflowTask task = new RightServiceImpl.RightTask(
                 RightConfig.builder().query("Q").biz("B").trace("T").chat("C").timeout(10000)
                         .conversation("C").upstream("U").notifier("N").protocol("P").metadata(new HashMap<String, Object>()).workflow("W").build().init(),
-                nwb);
-        ((RightTask) task).init();
+                1000);
         task.close();
         WorkflowTaskWrap wrap = new WorkflowTaskWrap(task, true);
         wrap.checkClosed();
@@ -236,12 +228,10 @@ public class WorkflowTaskWrapTest {
 
     @Test
     public void notifierWriteBack_delegate() throws Exception {
-        NothingWriteBack nwb = new NothingWriteBack();
-        WorkflowTask task = new RightTask(
+        WorkflowTask task = new RightServiceImpl.RightTask(
                 RightConfig.builder().query("Q").biz("B").trace("T").chat("C").timeout(10000)
                         .conversation("C").upstream("U").notifier("N").protocol("P").metadata(new HashMap<String, Object>()).workflow("W").build().init(),
-                nwb);
-        ((RightTask) task).init();
+                1000);
         WorkflowTaskWrap wrap = new WorkflowTaskWrap(task);
         Assert.assertEquals(task.getTakeover(), wrap.getTakeover());
         wrap.setTakeover("TK");
@@ -254,28 +244,25 @@ public class WorkflowTaskWrapTest {
 
     @Test
     public void notifierWriteBack_isClosed_and_close_delegate() throws Exception {
-        NothingWriteBack nwb = new NothingWriteBack();
-        WorkflowTask task = new RightTask(
+        WorkflowTask task = new RightServiceImpl.RightTask(
                 RightConfig.builder().query("Q").biz("B").trace("T").chat("C").timeout(10000)
                         .conversation("C").upstream("U").notifier("N").protocol("P").metadata(new HashMap<String, Object>()).workflow("W").build().init(),
-                nwb);
-        ((RightTask) task).init();
+                1000);
         WorkflowTaskWrap wrap = new WorkflowTaskWrap(task);
         Assert.assertFalse(wrap.isClosed());
         Assert.assertEquals(task.isClosed(), wrap.isClosed());
         wrap.close();
-        Assert.assertTrue(nwb.isClosed());
+        Assert.assertTrue(task.isClosed());
         Assert.assertTrue(wrap.isClosed());
     }
 
     @Test
     public void notifierWriteBack_ignoreClosed_delegatesToInnerTask() throws Exception {
         NothingWriteBack nwb = new NothingWriteBack();
-        WorkflowTask task = new RightTask(
+        WorkflowTask task = new RightServiceImpl.RightTask(
                 RightConfig.builder().query("Q").biz("B").trace("T").chat("C").timeout(10000)
-                        .conversation("C").upstream("U").notifier("N").protocol("P").metadata(new HashMap<String, Object>()).workflow("W").build().init(),
-                nwb);
-        ((RightTask) task).init();
+                        .conversation("C").upstream("U").notifier("N").protocol("P").metadata(new HashMap<String, Object>()).notifierWriteBack(nwb).workflow("W").build().init(),
+                1000);
         WorkflowTaskWrap wrap = new WorkflowTaskWrap(task);
         Assert.assertFalse(nwb.getIgnoreClosed());
         wrap.ignoreClosed();
@@ -321,12 +308,11 @@ public class WorkflowTaskWrapTest {
     }
 
     @Test
-    public void incrDeepness_delegatesToWorkTask() {
-        RightTask task = new RightTask(
+    public void incrDeepness_delegatesToWorkTask() throws Exception {
+        RightServiceImpl.RightTask task = new RightServiceImpl.RightTask(
                 RightConfig.builder().query("Q").biz("B").trace("T").chat("C").timeout(10000)
                         .conversation("C").upstream("U").notifier("N").protocol("P").metadata(new HashMap<String, Object>()).workflow("W").build().init(),
-                new NothingWriteBack());
-        task.init();
+                1000);
         WorkflowTaskWrap wrap = new WorkflowTaskWrap(task);
         Assert.assertEquals(null, wrap.getDeepness());
         wrap.incrDeepness();

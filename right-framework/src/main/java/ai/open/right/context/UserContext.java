@@ -7,6 +7,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.util.Assert;
 
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Setter
@@ -74,11 +75,11 @@ public class UserContext {
         if (StringUtils.isEmpty(context.getLanguage())) {
             context.setLanguage(UserContext.UNKNOWN);
         }
-        if (StringUtils.isEmpty(context.getSystem())) {
-            context.setSystem(UserContext.UNKNOWN);
-        }
         if (StringUtils.isEmpty(context.getDevice())) {
             context.setDevice(UserContext.UNKNOWN);
+        }
+        if (StringUtils.isEmpty(context.getSystem())) {
+            context.setSystem(UserContext.UNKNOWN);
         }
         if (StringUtils.isEmpty(context.getRegion())) {
             context.setRegion(UserContext.UNKNOWN);

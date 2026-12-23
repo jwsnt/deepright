@@ -6,6 +6,7 @@ import ai.open.right.integration.RightService;
 import ai.open.right.workflow.flow.config.McpExportConfig;
 import ai.open.right.workflow.mcp.server.McpCmdConfigService;
 import ai.open.right.workflow.mcp.server.McpRequest;
+import ai.open.right.workflow.sync.SyncWriteBack;
 import com.google.common.collect.ImmutableMap;
 import org.easymock.EasyMock;
 import org.junit.Assert;
@@ -52,7 +53,7 @@ public class McpCmdExecutorTest {
             }
         };
         RightService rightService = EasyMock.createMock(RightService.class);
-        Future<String> future = EasyMock.createMock(Future.class);
+        SyncWriteBack future = EasyMock.createMock(SyncWriteBack.class);
         EasyMock.expect(future.get()).andReturn("HELLO WORLD").anyTimes();
         EasyMock.expect(rightService.get(rightConfig)).andReturn(future).anyTimes();
         EasyMock.replay(rightService, future);

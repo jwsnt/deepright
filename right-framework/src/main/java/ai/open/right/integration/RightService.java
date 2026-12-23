@@ -1,8 +1,8 @@
 package ai.open.right.integration;
 
-import java.util.concurrent.Future;
+import ai.open.right.workflow.sync.SyncWriteBack;
 
 public interface RightService {
 
-    public Future<String> get(RightConfig rightConfig) throws Exception;
+    public SyncWriteBack get(RightConfig rightConfig) throws Exception;
 }

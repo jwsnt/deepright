@@ -82,4 +82,3 @@ public class NothingWriteBack implements NotifierWriteBack {
         this.closed = true;
     }
 }
-

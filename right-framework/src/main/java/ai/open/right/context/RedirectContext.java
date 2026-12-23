@@ -32,6 +32,10 @@ public interface RedirectContext {
     @JsonIgnore
     public Boolean isFromFunMerge();
 
+    // 请求是否来自于内部调用（如RightTask）
+    @JsonIgnore
+    public Boolean isFromInternal();
+
     // 请求是否来自于FunCall
     @JsonIgnore
     public Boolean isFromFunCall();
@@ -80,6 +84,12 @@ public interface RedirectContext {
 
         @Override
         public Boolean isFromFunMerge() {
+            this.warn();
+            return false;
+        }
+
+        @Override
+        public Boolean isFromInternal() {
             this.warn();
             return false;
         }

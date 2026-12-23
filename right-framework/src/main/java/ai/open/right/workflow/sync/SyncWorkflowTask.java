@@ -1,6 +1,7 @@
 package ai.open.right.workflow.sync;
 
 import ai.open.right.context.UserContext;
+import ai.open.right.integration.impl.RightServiceImpl;
 import ai.open.right.utils.JsonUtils;
 import ai.open.right.utils.SplitUtils;
 import ai.open.right.workflow.flow.WorkflowTask;
@@ -290,6 +291,11 @@ public class SyncWorkflowTask extends SyncWriteBack implements WorkflowTask {
     @Override
     public Boolean isFromFunMerge() {
         return ProviderRequestService.isFromFunMerge(this.getMetadata());
+    }
+
+    @Override
+    public Boolean isFromInternal() {
+        return MapUtils.getBoolean(this.getMetadata(), RightServiceImpl.RightTask.KEY, false);
     }
 
     @Override

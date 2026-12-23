@@ -1,36 +1,32 @@
 package ai.open.right.integration;
 
-import ai.open.right.ObjectBuilder;
 import ai.open.right.integration.impl.RightServiceImpl;
-import org.junit.Assert;
+import ai.open.right.WorkflowException;
+import ai.open.right.integration.RightConfig;
+import ai.open.right.context.UserContext;
+import ai.open.right.protocol.ProtocolCode;
 import org.junit.Test;
-
-import java.util.concurrent.ExecutionException;
 
 public class RightFutureTest {
 
-    @Test(expected = ExecutionException.class)
+    @Test(expected = WorkflowException.class)
     public void test() throws Exception {
-        RightServiceImpl.RightFuture rightFuture = new RightServiceImpl.RightFuture(ObjectBuilder.buildNotifyWriteBack(), null, 1, 1);
+        RightConfig config = RightConfig.builder()
+                .query("query")
+                .biz("biz")
+                .trace("trace")
+                .chat("chat")
+                .workflow("workflow")
+                .userContext(UserContext.builder().build())
+                .timeout(1)
+                .build();
+        RightServiceImpl.RightTask rightFuture = new RightServiceImpl.RightTask(config, 1);
         Thread.sleep(10);
-        rightFuture.get();
-    }
-
-    @Test
-    public void setDone_coversSetter_true() {
-        RightServiceImpl.RightFuture rightFuture = new RightServiceImpl.RightFuture(ObjectBuilder.buildNotifyWriteBack(), null, 1, 1);
-        Assert.assertFalse(rightFuture.isDone());
-        rightFuture.setDone(true);
-        Assert.assertTrue(rightFuture.getDone());
-        Assert.assertTrue(rightFuture.isDone());
-    }
-
-    @Test
-    public void setDone_coversSetter_false() {
-        RightServiceImpl.RightFuture rightFuture = new RightServiceImpl.RightFuture(ObjectBuilder.buildNotifyWriteBack(), null, 1, 1);
-        rightFuture.setDone(true);
-        rightFuture.setDone(false);
-        Assert.assertFalse(rightFuture.getDone());
-        Assert.assertFalse(rightFuture.isDone());
+        try {
+            rightFuture.get();
+        } catch (WorkflowException exception) {
+            org.junit.Assert.assertEquals(ProtocolCode.C502, exception.getCode());
+            throw exception;
+        }
     }
 }

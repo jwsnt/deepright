@@ -3,11 +3,13 @@ package ai.open.right.workflow.mcp.server.cmd;
 import ai.open.right.integration.RightConfig;
 import ai.open.right.integration.RightService;
 import ai.open.right.netty.mcp.server.NettyMcpRequest;
+import ai.open.right.ObjectBuilder;
 import ai.open.right.utils.JsonUtils;
 import ai.open.right.workflow.flow.config.McpExportConfig;
 import ai.open.right.workflow.mcp.server.McpCmdConfigService;
 import ai.open.right.workflow.mcp.server.McpRequest;
 import ai.open.right.workflow.mcp.server.McpResponse;
+import ai.open.right.workflow.sync.SyncWriteBack;
 import org.apache.commons.io.IOUtils;
 import org.easymock.EasyMock;
 import org.junit.Assert;
@@ -16,7 +18,8 @@ import org.springframework.util.ResourceUtils;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
-import java.util.concurrent.Future;
+import ai.open.right.workflow.flow.llm.Segment;
+import ai.open.right.workflow.notify.NotifierWriteBack;
 
 public class McpCmdToolsCallTest {
 
@@ -32,14 +35,13 @@ public class McpCmdToolsCallTest {
         EasyMock.replay(mcpRequest);
         RightConfig rightConfig = RightConfig.builder().build();
         RightService rightService = EasyMock.createMock(RightService.class);
-        Future<String> future = EasyMock.createMock(Future.class);
-        EasyMock.expect(future.get()).andReturn("HELLO WORLD").anyTimes();
+        SyncWriteBack future = completedWriteBack("HELLO WORLD", 200);
         EasyMock.expect(rightService.get(rightConfig)).andReturn(future).anyTimes();
         McpCmdConfigService mcpCmdConfigService = EasyMock.createMock(McpCmdConfigService.class);
         McpExportConfig mcpExportConfig = new McpExportConfig();
         mcpExportConfig.setQuery("Query");
         EasyMock.expect(mcpCmdConfigService.fetch("mcp_server_tools_call:cr")).andReturn(mcpExportConfig).anyTimes();
-        EasyMock.replay(mcpCmdConfigService, rightService, future);
+        EasyMock.replay(mcpCmdConfigService, rightService);
         McpCmdToolsCall mcpCmdToolsCall = new McpCmdToolsCall() {
             protected RightConfig buildRightConfig(McpRequest mcpRequest) throws Exception {
                 return rightConfig;
@@ -48,7 +50,7 @@ public class McpCmdToolsCallTest {
         mcpCmdToolsCall.setMcpCmdConfigService(mcpCmdConfigService);
         mcpCmdToolsCall.setRightService(rightService);
         mcpCmdToolsCall.cmd(mcpRequest);
-        EasyMock.verify(mcpCmdConfigService, rightService, future, mcpRequest);
+        EasyMock.verify(mcpCmdConfigService, rightService, mcpRequest);
     }
 
     @Test
@@ -63,14 +65,13 @@ public class McpCmdToolsCallTest {
         EasyMock.replay(mcpRequest);
         RightConfig rightConfig = RightConfig.builder().build();
         RightService rightService = EasyMock.createMock(RightService.class);
-        Future<String> future = EasyMock.createMock(Future.class);
-        EasyMock.expect(future.get()).andThrow(new RuntimeException("EXP")).anyTimes();
+        SyncWriteBack future = completedWriteBack("EXP", 500);
         EasyMock.expect(rightService.get(rightConfig)).andReturn(future).anyTimes();
         McpCmdConfigService mcpCmdConfigService = EasyMock.createMock(McpCmdConfigService.class);
         McpExportConfig mcpExportConfig = new McpExportConfig();
         mcpExportConfig.setQuery("Query");
         EasyMock.expect(mcpCmdConfigService.fetch("mcp_server_tools_call:cr")).andReturn(mcpExportConfig).anyTimes();
-        EasyMock.replay(mcpCmdConfigService, rightService, future);
+        EasyMock.replay(mcpCmdConfigService, rightService);
         McpCmdToolsCall mcpCmdToolsCall = new McpCmdToolsCall() {
             protected RightConfig buildRightConfig(McpRequest mcpRequest) throws Exception {
                 return rightConfig;
@@ -79,7 +80,16 @@ public class McpCmdToolsCallTest {
         mcpCmdToolsCall.setMcpCmdConfigService(mcpCmdConfigService);
         mcpCmdToolsCall.setRightService(rightService);
         mcpCmdToolsCall.cmd(mcpRequest);
-        EasyMock.verify(mcpCmdConfigService, rightService, mcpRequest, future);
+        EasyMock.verify(mcpCmdConfigService, rightService, mcpRequest);
+    }
+
+    private SyncWriteBack completedWriteBack(String content, int code) throws Exception {
+        SyncWriteBack writeBack = new SyncWriteBack(new NotifierWriteBack.NothingWriteBack(), null, null, 1, 1000, System.currentTimeMillis());
+        Segment segment = ObjectBuilder.buildSegment(code);
+        segment.setContent(content);
+        segment.reset(true, 1);
+        writeBack.writeBack(segment);
+        return writeBack;
     }
 
     @Test

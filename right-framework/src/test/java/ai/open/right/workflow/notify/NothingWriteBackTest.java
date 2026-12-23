@@ -38,4 +38,26 @@ public class NothingWriteBackTest {
         Assert.assertEquals(ProtocolCode.CN1, exception.getCode());
         Assert.assertTrue(exception.getSilent());
     }
+
+    @Test
+    public void nestedWriteBackIsNoOpAndTracksClosedState() throws Exception {
+        ai.open.right.workflow.notify.NotifierWriteBack.NothingWriteBack nwb =
+                new ai.open.right.workflow.notify.NotifierWriteBack.NothingWriteBack();
+        nwb.writeSource(null);
+        nwb.writeBack(null);
+        nwb.beginFunCallTrack("ignored");
+        nwb.beginFunCallTrack();
+        nwb.beginChatTrack();
+        nwb.closeFunCallTrack();
+        Assert.assertNull(nwb.getFunCallTrack());
+        Assert.assertFalse(nwb.containFunCallTrack());
+        Assert.assertFalse(nwb.containChatTrack());
+        Assert.assertFalse(nwb.isClosed());
+        nwb.close();
+        Assert.assertTrue(nwb.isClosed());
+        assertThrows(WorkflowException.class, nwb::checkClosed);
+        nwb.ignoreClosed();
+        nwb.checkClosed();
+        Assert.assertTrue(nwb.getIgnoreClosed());
+    }
 }

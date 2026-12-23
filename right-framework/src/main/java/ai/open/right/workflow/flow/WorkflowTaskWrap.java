@@ -1,12 +1,14 @@
 package ai.open.right.workflow.flow;
 
 import ai.open.right.context.UserContext;
+import ai.open.right.integration.impl.RightServiceImpl;
 import ai.open.right.workflow.flow.llm.Segment;
 import ai.open.right.workflow.flow.llm.store.history.History;
 import ai.open.right.workflow.flow.media.MediaContext;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.collections.MapUtils;
 
 import java.util.List;
 import java.util.Map;
@@ -234,6 +236,11 @@ public class WorkflowTaskWrap implements WorkflowTask {
     @Override
     public Boolean isFromFunMerge() {
         return this.workTask.isFromFunMerge();
+    }
+
+    @Override
+    public Boolean isFromInternal() {
+        return MapUtils.getBoolean(this.getMetadata(), RightServiceImpl.RightTask.KEY, false);
     }
 
     @Override

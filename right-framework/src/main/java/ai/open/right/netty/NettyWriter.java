@@ -193,15 +193,23 @@ public class NettyWriter {
     }
 
     // 写入HTTP报文（Once），并不关闭通道（由调用函数关闭）
-    public static void writeOnce(ChannelHandlerContext ctx, NettyStream object, ByteBuf byteBuf) throws Exception {
-        DefaultFullHttpResponse defaultFullHttpResponse = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.valueOf(object.getCode()), byteBuf);
+    public static void writeOnce(ChannelHandlerContext ctx, NettyStream object, ByteBuf byteBuf, Integer code) throws Exception {
+        DefaultFullHttpResponse defaultFullHttpResponse = byteBuf != null ? new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.valueOf(code), byteBuf) : new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.valueOf(code));
+        defaultFullHttpResponse.headers().set(HttpHeaderNames.CONTENT_LENGTH, byteBuf != null ? byteBuf.readableBytes() : 0);
         defaultFullHttpResponse.headers().set(HttpHeaderNames.CONTENT_TYPE, "application/json;charset=utf-8");
         defaultFullHttpResponse.headers().set(HttpHeaderNames.CONNECTION, HttpHeaderValues.KEEP_ALIVE);
-        defaultFullHttpResponse.headers().set(HttpHeaderNames.CONTENT_LENGTH, byteBuf.readableBytes());
         defaultFullHttpResponse.headers().set(HttpHeaderNames.CACHE_CONTROL, "no-cache");
         // 写入跨域Header
         NettyWriter.addCorsHeaders(ctx, defaultFullHttpResponse.headers());
         ctx.writeAndFlush(defaultFullHttpResponse).addListener(NettyCloser.INSTANCE);
+    }
+
+    public static void writeOnce(ChannelHandlerContext ctx, NettyStream object, ByteBuf byteBuf) throws Exception {
+        NettyWriter.writeOnce(ctx, object, byteBuf, object.getCode());
+    }
+
+    public static void writeOnce(ChannelHandlerContext ctx, NettyStream object, Integer code) throws Exception {
+        NettyWriter.writeOnce(ctx, object, null, code);
     }
 
     // 写入HTTP报文（MCP/A2A Once），并关闭通道
@@ -220,6 +228,11 @@ public class NettyWriter {
             }
             throw e;
         }
+    }
+
+    // 写入HTTP报文（MCP/A2A Once），并关闭通道
+    public static void writeOnce(ChannelHandlerContext ctx, Integer code) throws Exception {
+        NettyWriter.writeOnce(ctx, NettyStream.SUCCESS, code);
     }
 
     // 写入WS报文，并不关闭通道（由调用函数关闭）

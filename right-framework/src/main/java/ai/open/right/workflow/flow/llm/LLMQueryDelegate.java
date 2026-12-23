@@ -1,6 +1,7 @@
 package ai.open.right.workflow.flow.llm;
 
 import ai.open.right.context.UserContext;
+import ai.open.right.integration.impl.RightServiceImpl;
 import ai.open.right.utils.JsonUtils;
 import ai.open.right.workflow.flow.WorkflowTask;
 import ai.open.right.workflow.flow.llm.store.history.History;
@@ -284,6 +285,11 @@ public class LLMQueryDelegate implements LLMQuery {
     @Override
     public Boolean isFromFunMerge() {
         return this.workTask.isFromFunMerge();
+    }
+
+    @Override
+    public Boolean isFromInternal() {
+        return MapUtils.getBoolean(this.getMetadata(), RightServiceImpl.RightTask.KEY, false);
     }
 
     @Override

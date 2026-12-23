@@ -189,6 +189,11 @@ abstract public class A2ACmdExportMessage implements A2ACmdExportService {
 
         @Override
         public void writeSource(Segment segment) throws Exception {
+            this.writeBack(segment);
+        }
+
+        @Override
+        public void writeBack(Segment segment) throws Exception {
             // 如果不为JSON则转为Simple Data Part
             if (!JsonUtils.like(segment.getContent())) {
                 Task task = this.buildTask(segment, this.buildArtifact(segment, this.buildPart(segment)));
@@ -197,11 +202,6 @@ abstract public class A2ACmdExportMessage implements A2ACmdExportService {
                 // 直接使用A2ACmdResponse
                 this.request.writeStream(JsonUtils.transfer(segment.getContent(), A2ACmdResponse.class));
             }
-        }
-
-        @Override
-        public void writeBack(Segment segment) throws Exception {
-            this.writeSource(segment);
         }
 
         protected A2AResponse buildA2Response(Segment segment, Task task) throws Exception {

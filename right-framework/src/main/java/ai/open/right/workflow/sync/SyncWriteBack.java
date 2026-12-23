@@ -216,7 +216,11 @@ public class SyncWriteBack implements NotifierWriteBack {
             log.debug("The sync segment {}", this.segment);
         }
         // 不能Trim，防止破坏Markdown
-        return StringUtils.defaultIfEmpty(this.segment.getContent(), "");
+        String content = StringUtils.defaultIfEmpty(this.segment.getContent(), "");
+        if (log.isDebugEnabled()) {
+            log.debug("The sync content {}", content);
+        }
+        return content;
     }
 
     public <T> T get(Class<T> clazz) throws Exception {

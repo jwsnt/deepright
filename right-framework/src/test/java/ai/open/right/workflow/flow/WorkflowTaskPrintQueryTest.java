@@ -2,7 +2,7 @@ package ai.open.right.workflow.flow;
 
 import ai.open.right.ObjectBuilder;
 import ai.open.right.integration.RightConfig;
-import ai.open.right.integration.RightTask;
+import ai.open.right.integration.impl.RightServiceImpl;
 import ai.open.right.netty.chat.distribute.NettyRequest;
 import ai.open.right.workflow.flow.llm.LLMQuery;
 import ai.open.right.workflow.flow.llm.LLMQueryDelegate;
@@ -48,9 +48,8 @@ public class WorkflowTaskPrintQueryTest {
     }
 
     @Test
-    public void syncWorkflowTask_printQuery_returnsThis() {
-        NothingWriteBack nwb = new NothingWriteBack();
-        RightTask rightTask = new RightTask(
+    public void syncWorkflowTask_printQuery_returnsThis() throws Exception {
+        RightServiceImpl.RightTask rightTask = new RightServiceImpl.RightTask(
                 RightConfig.builder()
                         .query("q-sync")
                         .biz("B")
@@ -65,17 +64,16 @@ public class WorkflowTaskPrintQueryTest {
                         .workflow("W")
                         .build()
                         .init(),
-                nwb);
-        rightTask.init();
+                1000);
         SyncWorkflowTask task = new SyncWorkflowTask(rightTask, null, 1000);
         Assert.assertSame(task, task.printQuery());
         Assert.assertEquals("q-sync", task.getQuery());
     }
 
     @Test
-    public void rightTask_printQuery_returnsThis() {
+    public void rightTask_printQuery_returnsThis() throws Exception {
         NothingWriteBack nwb = new NothingWriteBack();
-        RightTask task = new RightTask(
+        RightServiceImpl.RightTask task = new RightServiceImpl.RightTask(
                 RightConfig.builder()
                         .query("q-right")
                         .biz("B")
@@ -90,8 +88,7 @@ public class WorkflowTaskPrintQueryTest {
                         .workflow("W")
                         .build()
                         .init(),
-                nwb);
-        task.init();
+                1000);
         Assert.assertSame(task, task.printQuery());
         Assert.assertEquals("q-right", task.getQuery());
     }

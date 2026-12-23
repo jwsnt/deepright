@@ -3,6 +3,7 @@ package ai.open.right.netty.chat.distribute;
 import ai.open.right.WorkflowException;
 import ai.open.right.context.RedirectContext;
 import ai.open.right.context.UserContext;
+import ai.open.right.integration.impl.RightServiceImpl;
 import ai.open.right.netty.NettyAlarm;
 import ai.open.right.netty.NettyWriter;
 import ai.open.right.protocol.Protocol;
@@ -306,6 +307,11 @@ public class NettyRequest implements WorkflowTask {
     @Override
     public Boolean isFromFunMerge() {
         return ProviderRequestService.isFromFunMerge(this.getMetadata());
+    }
+
+    @Override
+    public Boolean isFromInternal() {
+        return MapUtils.getBoolean(this.getMetadata(), RightServiceImpl.RightTask.KEY, false);
     }
 
     @Override

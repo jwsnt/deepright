@@ -91,11 +91,11 @@ public class FeatureFlag {
 
     public static Boolean isDisabledSoul(WorkflowTask workTask) throws Exception {
         // 默认允许更新
-        return MapUtils.getBoolean(workTask.getMetadata(), "soul_update_disable", false);
+        return MapUtils.getBoolean(workTask.getMetadata(), FeatureFlag.KEY_SOUL_UPDATE, false);
     }
 
     public static Boolean isDisableUser(WorkflowTask workTask) throws Exception {
-        return MapUtils.getBoolean(workTask.getMetadata(), "user_update_disable", false);
+        return MapUtils.getBoolean(workTask.getMetadata(), FeatureFlag.KEY_USER_UPDATE, false);
     }
 
     public static Boolean isSandbox(WorkflowTask workTask) throws Exception {

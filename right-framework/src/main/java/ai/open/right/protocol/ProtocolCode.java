@@ -11,6 +11,8 @@ public class ProtocolCode {
 
     public static final Integer C200 = 200;
 
+    public static final Integer C202 = 202;
+
     // 解析错误
     public static final Integer C400 = 400;
 

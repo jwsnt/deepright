@@ -32,14 +32,14 @@ public class FeedbackNotifier implements Notifier {
 
     @Override
     public void notify(Segment segment, RedirectContext redirectContext, NotifierWriteBack notifierWriteBack, List<MediaContext> mediaContext) throws Exception {
-        if (!segment.isFromFunMerge()) {
+        if (this.notifySource(segment)) {
             // FunCall Merge会在父线程推送
             this.getSourceNotifier().notify(segment, redirectContext, notifierWriteBack, mediaContext);
         }
         if (segment.isFinished()) {
-            if (!segment.isFromFunCall()) {
+            if (this.notifyLocalhost(segment)) {
                 this.getLocalhostNotifier().notify(segment.copyWithStart(0), redirectContext, notifierWriteBack, mediaContext);
-            } else {
+            } else if (this.notifyEndpoint(segment)) {
                 // FunCall请求强制回流
                 this.getEndpointNotifier().notify(segment.copyWithStart(0), redirectContext, notifierWriteBack, mediaContext);
             }
@@ -62,6 +62,21 @@ public class FeedbackNotifier implements Notifier {
     // 特殊用途，不传递Deepness
     public void notify(Segment segment, NotifierWriteBack notifierWriteBack) throws Exception {
         this.notify(segment, RedirectContext.EMPTY, notifierWriteBack, null);
+    }
+
+    // 是否推送Localhost
+    protected Boolean notifyLocalhost(Segment segment) throws Exception {
+        return !segment.isFromFunCall();
+    }
+
+    // 是否推送Endpoint
+    protected Boolean notifyEndpoint(Segment segment) throws Exception {
+        return true;
+    }
+
+    // 是否推送Source
+    protected Boolean notifySource(Segment segment) throws Exception {
+        return !segment.isFromFunMerge();
     }
 
     protected Notifier getLocalhostNotifier() {

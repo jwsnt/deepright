@@ -25,7 +25,8 @@ public class MultiSourceNotifier extends SourceNotifier {
     @Override
     public void notify(Segment segment, RedirectContext redirectContext, NotifierWriteBack notifierWriteBack, List<MediaContext> mediaContext) throws Exception {
         // Goal等价于Main处理
-        super.notify(this.buildSegment(segment, redirectContext, notifierWriteBack, mediaContext), redirectContext, notifierWriteBack, mediaContext);
+        // 内部请求（如RightTask）不处理，外部请求需要过滤
+        super.notify(segment.isFromInternal() ? segment : this.buildSegment(segment, redirectContext, notifierWriteBack, mediaContext), redirectContext, notifierWriteBack, mediaContext);
     }
 
     // 去掉Metadata

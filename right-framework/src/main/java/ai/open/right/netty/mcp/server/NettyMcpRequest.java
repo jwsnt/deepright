@@ -9,6 +9,7 @@ import com.google.common.collect.ImmutableMap;
 import io.netty.channel.ChannelHandlerContext;
 import lombok.*;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.collections.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.util.Assert;
 import org.springframework.util.CollectionUtils;
@@ -71,14 +72,16 @@ public class NettyMcpRequest implements McpRequest {
 
     // 回写报文
     public void write(McpResponse response) throws Exception {
-        // 仅响应非Notifier
-        if (!response.getNotifier()) {
+        // 兼容Modern模式，仅响应非Notifier
+        if (!response.bindMeta(MapUtils.getMap(MapUtils.getMap(this.getContent(), "params"), "_meta")).getNotifier()) {
             // 是否需要包装Result
             Map<String, Object> result = response.getWrap() ? ImmutableMap.of("jsonrpc", "2.0", "id", this.getId(), "result", response.getResult()) : response.getResult();
             if (log.isDebugEnabled()) {
                 log.debug("Mcp will write response={}", result);
             }
             NettyWriter.writeOnce(this.context, result);
+        } else {
+            NettyWriter.writeOnce(this.context, ProtocolCode.C202);
         }
     }
 

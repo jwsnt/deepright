@@ -8,6 +8,7 @@ import ai.open.right.workflow.flow.config.McpExportConfig;
 import ai.open.right.workflow.mcp.server.McpCmdConfigService;
 import ai.open.right.workflow.mcp.server.McpCmdExportService;
 import ai.open.right.workflow.mcp.server.McpRequest;
+import ai.open.right.workflow.sync.SyncWriteBack;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
@@ -46,8 +47,8 @@ abstract public class McpCmdExportExecutor implements McpCmdExportService {
         // 检查报文
         this.checkRequest(mcpRequest);
         Assert.notNull(this.rightService, "The right service can not be empty, please config `integration.enable`");
-        Future<String> future = this.rightService.get(this.buildRightConfig(mcpRequest));
-        mcpRequest.write(this.buildResponse(mcpRequest, future.get()));
+        SyncWriteBack writeBack = this.rightService.get(this.buildRightConfig(mcpRequest));
+        mcpRequest.write(this.buildResponse(mcpRequest, writeBack.get()));
     }
 
     protected RightConfig buildRightConfig(McpRequest mcpRequest) throws Exception {

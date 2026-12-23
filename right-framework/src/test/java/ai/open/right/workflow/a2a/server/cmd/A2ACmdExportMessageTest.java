@@ -197,7 +197,7 @@ public class A2ACmdExportMessageTest {
         A2ARequest request = EasyMock.createMock(A2ARequest.class);
         EasyMock.expect(request.getId()).andReturn(1L).anyTimes();
         request.writeStream(EasyMock.anyObject());
-        EasyMock.expectLastCall().anyTimes();
+        EasyMock.expectLastCall().times(2);
         EasyMock.replay(request);
         A2ACmdExportMessage.A2ANotifierWriteBack wb = new A2ACmdExportMessage.A2ANotifierWriteBack(request);
         Assert.assertSame(request, wb.getRequest());
@@ -212,12 +212,13 @@ public class A2ACmdExportMessageTest {
     public void testA2ANotifierWriteBackJson() throws Exception {
         A2ARequest request = EasyMock.createMock(A2ARequest.class);
         request.writeStream(EasyMock.anyObject());
-        EasyMock.expectLastCall().anyTimes();
+        EasyMock.expectLastCall().times(2);
         EasyMock.replay(request);
         A2ACmdExportMessage.A2ANotifierWriteBack wb = new A2ACmdExportMessage.A2ANotifierWriteBack(request);
         ai.open.right.workflow.flow.llm.Segment segment = ai.open.right.ObjectBuilder.buildSegment();
         segment.setContent("{\"id\":1,\"finished\":true,\"result\":{}}");
         wb.writeSource(segment);
+        wb.writeBack(segment);
         EasyMock.verify(request);
     }
 }

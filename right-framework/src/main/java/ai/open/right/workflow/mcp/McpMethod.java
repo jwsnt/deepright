@@ -20,4 +20,7 @@ public interface McpMethod {
     public static final String KEY_TOOLS_LIST = "TOOLS/LIST";
 
     public static final String KEY_INITIALIZE = "INITIALIZE";
+
+    // Modern: server/discover
+    public static final String KEY_SERVER_DISCOVER = "SERVER/DISCOVER";
 }

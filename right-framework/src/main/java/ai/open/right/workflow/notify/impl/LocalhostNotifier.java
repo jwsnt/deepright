@@ -2,6 +2,7 @@ package ai.open.right.workflow.notify.impl;
 
 import ai.open.right.context.RedirectContext;
 import ai.open.right.context.UserContext;
+import ai.open.right.integration.impl.RightServiceImpl;
 import ai.open.right.listener.EventListenerService;
 import ai.open.right.utils.JsonUtils;
 import ai.open.right.utils.SplitUtils;
@@ -74,7 +75,6 @@ public class LocalhostNotifier implements Notifier {
 
         protected final WorkflowWatcher watcher = WorkflowWatcher.builder().build();
 
-        @Getter
         protected final Long created = System.currentTimeMillis();
 
         protected final NotifierWriteBack notifierWriteBack;
@@ -361,6 +361,11 @@ public class LocalhostNotifier implements Notifier {
         @Override
         public Boolean isFromFunMerge() {
             return ProviderRequestService.isFromFunMerge(this.getMetadata());
+        }
+
+        @Override
+        public Boolean isFromInternal() {
+            return MapUtils.getBoolean(this.getMetadata(), RightServiceImpl.RightTask.KEY, false);
         }
 
         @Override

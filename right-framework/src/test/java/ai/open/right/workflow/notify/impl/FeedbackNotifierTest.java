@@ -16,6 +16,7 @@ import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -224,5 +225,32 @@ public class FeedbackNotifierTest {
         verify(endpoint).notify(copy, RedirectContext.EMPTY, writeBack, media);
         verify(localhost, never()).notify(any(), any(), any(), any());
         verify(segment).copyWithStart(0);
+    }
+
+    @Test
+    public void notify_fourArgs_whenEndpointSuppressed_doesNotCallEitherFinishedSink() throws Exception {
+        FeedbackNotifier feedbackNotifier = new FeedbackNotifier() {
+            @Override
+            protected Boolean notifyEndpoint(Segment segment) {
+                return false;
+            }
+        };
+        Segment segment = mock(Segment.class);
+        when(segment.isFromFunMerge()).thenReturn(false);
+        when(segment.isFinished()).thenReturn(true);
+        when(segment.isFromFunCall()).thenReturn(true);
+        Notifier source = mock(Notifier.class);
+        Notifier localhost = mock(Notifier.class);
+        Notifier endpoint = mock(Notifier.class);
+        feedbackNotifier.setSourceNotifier(source);
+        feedbackNotifier.setLocalhostNotifier(localhost);
+        feedbackNotifier.setEndpointNotifier(endpoint);
+
+        feedbackNotifier.notify(segment, RedirectContext.EMPTY, ObjectBuilder.buildWorkflowTask(), Collections.emptyList());
+
+        verify(source).notify(eq(segment), eq(RedirectContext.EMPTY), any(), any());
+        verify(localhost, never()).notify(any(), any(), any(), any());
+        verify(endpoint, never()).notify(any(), any(), any(), any());
+        verify(segment, never()).copyWithStart(anyInt());
     }
 }

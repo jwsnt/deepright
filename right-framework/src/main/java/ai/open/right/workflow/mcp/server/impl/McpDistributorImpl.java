@@ -7,6 +7,7 @@ import ai.open.right.workflow.mcp.server.McpRequest;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -28,7 +29,7 @@ public class McpDistributorImpl implements McpDistributor {
     public void distribute(McpRequest mcpRequest) throws Exception {
         try {
             McpCmdExportService cmdService = this.cmdServices.get(mcpRequest.getMethod());
-            Assert.notNull(cmdService, "Can not support method: " + mcpRequest.getMethod() + "/" + mcpRequest.getId());
+            Assert.notNull(cmdService, "Can not support method: " + mcpRequest.getMethod() + (mcpRequest.getId() != null ? ("/" + mcpRequest.getId()) : ""));
             cmdService.cmd(mcpRequest);
         } catch (Exception e) {
             WorkflowException.dolog(e);

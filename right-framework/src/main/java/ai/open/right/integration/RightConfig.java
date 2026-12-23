@@ -8,6 +8,7 @@ import ai.open.right.workflow.flow.WorkflowObject;
 import ai.open.right.workflow.flow.llm.provider.ProviderRequestService;
 import ai.open.right.workflow.flow.llm.store.history.History;
 import ai.open.right.workflow.flow.media.MediaContext;
+import ai.open.right.workflow.notify.Notifier;
 import ai.open.right.workflow.notify.NotifierWriteBack;
 import ai.open.right.workflow.sync.SyncCallable;
 import ai.open.right.workflow.sync.SyncConfig;
@@ -60,7 +61,8 @@ public class RightConfig implements WorkflowObject {
 
     protected Integer timeout;
 
-    protected String notifier;
+    @Builder.Default
+    protected String notifier = Notifier.ENDPOINT;
 
     @Builder.Default
     protected String protocol = Protocol.CHAT;

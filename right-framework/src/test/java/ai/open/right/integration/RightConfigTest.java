@@ -5,6 +5,7 @@ import ai.open.right.context.UserContext;
 import ai.open.right.workflow.flow.llm.provider.ProviderRequestService;
 import ai.open.right.workflow.flow.llm.store.history.History;
 import ai.open.right.workflow.flow.media.MediaContext;
+import ai.open.right.workflow.notify.Notifier;
 import ai.open.right.workflow.sync.SyncConfig;
 import org.junit.Assert;
 import org.junit.Test;
@@ -47,7 +48,7 @@ public class RightConfigTest {
     @Test
     public void testNotifier() {
         RightConfig rightConfig = RightConfig.builder().build();
-        Assert.assertNull(rightConfig.getNotifier());
+        Assert.assertEquals(Notifier.ENDPOINT, rightConfig.getNotifier());
     }
 
     @Test

@@ -1,5 +1,19 @@
 {
   "main": {
+    "mcp": {
+      "export": {
+        "description": "万能API",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "什么都能做"
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    },
     "extended": "base@config,base@llm",
     "llm": {
       "containHistories": true,
@@ -47,14 +61,6 @@
         {
           "prefix": "[plan-delete]",
           "name": "plan@delete"
-        },
-        {
-          "refer": true,
-          "name": "string-length-modern"
-        },
-        {
-          "refer": true,
-          "name": "string-length-legacy"
         }
       ]
     },

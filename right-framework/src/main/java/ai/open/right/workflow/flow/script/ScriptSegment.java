@@ -1,6 +1,7 @@
 package ai.open.right.workflow.flow.script;
 
 import ai.open.right.context.UserContext;
+import ai.open.right.integration.impl.RightServiceImpl;
 import ai.open.right.utils.JsonUtils;
 import ai.open.right.workflow.flow.WorkflowTask;
 import ai.open.right.workflow.flow.llm.Segment;
@@ -9,6 +10,7 @@ import ai.open.right.workflow.flow.llm.store.history.History;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Getter;
 import lombok.Setter;
+import org.apache.commons.collections.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
@@ -283,6 +285,11 @@ public class ScriptSegment implements Segment {
     @Override
     public Boolean isFromFunMerge() {
         return this.segment.isFromFunMerge();
+    }
+
+    @Override
+    public Boolean isFromInternal() {
+        return MapUtils.getBoolean(this.getMetadata(), RightServiceImpl.RightTask.KEY, false);
     }
 
     @Override
