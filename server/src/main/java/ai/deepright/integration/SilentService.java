@@ -14,7 +14,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Slf4j
-public class SilentRightService extends RightServiceImpl {
+public class SilentService extends RightServiceImpl {
 
     @Override
     protected RightTask buildMetadata(RightTask rightTask) throws Exception {
@@ -33,9 +33,9 @@ public class SilentRightService extends RightServiceImpl {
         @Bean
         @ConditionalOnMissingBean(value = RightService.class)
         public RightService rightService() throws Exception {
-            SilentRightService rightService = new SilentRightService();
+            SilentService rightService = new SilentService();
             BeanUtils.copyProperties(this, rightService);
-            log.info("SilentRightService inited: timeout={}", rightService.getTimeout());
+            log.info("SilentService inited: timeout={}", rightService.getTimeout());
             return rightService;
         }
     }

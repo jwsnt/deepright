@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "string-length-modern": {
+      "type": "streamable-http",
+      "url": "http://127.0.0.1:8000/mcp",
+      "protocolEra": "modern"
+    },
+    "service-9997": {
+      "type": "streamable-http",
+      "url": "http://127.0.0.1:9997",
+      "protocolEra": "modern"
+    }
+  }
+}

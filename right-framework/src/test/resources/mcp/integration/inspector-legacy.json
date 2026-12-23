@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "string-length-legacy": {
+      "type": "streamable-http",
+      "url": "http://127.0.0.1:7999/mcp",
+      "protocolEra": "legacy"
+    },
+    "service-9997": {
+      "type": "streamable-http",
+      "url": "http://127.0.0.1:9997",
+      "protocolEra": "legacy"
+    }
+  }
+}
