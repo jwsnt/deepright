@@ -737,6 +737,34 @@ func injectMCPMetadataForAgent(cfg *Config, metadata *AgentOutput, metaMap map[s
 	}
 }
 
+func forwardedMCPAgentID(metaMap map[string]interface{}, metadata *AgentOutput) string {
+	if metaMap != nil {
+		if agentID, _ := metaMap["agentId"].(string); strings.TrimSpace(agentID) != "" {
+			return strings.TrimSpace(agentID)
+		}
+	}
+	if metadata != nil && len(metadata.Agents) == 1 {
+		return strings.TrimSpace(metadata.Agents[0].AgentID)
+	}
+	return ""
+}
+
+func injectMCPListMetadata(ctx context.Context, cfg *Config, metaMap map[string]interface{}, agentID string) {
+	if metaMap == nil {
+		return
+	}
+	delete(metaMap, "mcp_list")
+	if cfg == nil {
+		return
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if encoded := integrationMCPListJSONForAgent(ctx, agentID, cfg.AgentDir); encoded != "" {
+		metaMap["mcp_list"] = encoded
+	}
+}
+
 func integrationMCPConfiguredAgents(cfg *Config) ([]Agent, error) {
 	if cfg == nil {
 		return nil, nil
@@ -18440,6 +18468,7 @@ func handleChatCompletions(cfg *Config, proxyClient *http.Client) http.HandlerFu
 		injectAgentAutoUpdateDisableMetadata(metaMap, metadata)
 		injectApplicationDataDirMetadata(metaMap, cfg.AgentDir)
 		injectMCPMetadata(cfg, metadata, metaMap)
+		injectMCPListMetadata(r.Context(), cfg, metaMap, forwardedMCPAgentID(metaMap, metadata))
 		metaMap["port"] = integrationMetadataPort(cfg)
 		// plugins is runtime-owned metadata. A client request can contain a stale
 		// plugin list, but it must not replace the built-in remote capability.
@@ -25352,6 +25381,7 @@ func cronExecuteOnce(cfg *Config, proxyClient *http.Client, connectSvc *connects
 			continue
 		}
 		injectMCPMetadata(cfg, metadata, metaMap)
+		injectMCPListMetadata(context.Background(), cfg, metaMap, t.AgentID)
 		injectLiveAgentMediaIntoAgentList(metaMap)
 		injectLiveAgentKnowledgeIntoAgentList(metaMap)
 		injectLastResponseMetadata(metaMap, chatID)

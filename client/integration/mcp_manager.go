@@ -420,6 +420,22 @@ func listIntegrationMCPDirect(ctx context.Context, agentName, agentDir string) (
 	return proxy.DescribeServers(ctx)
 }
 
+func integrationMCPListJSONForAgent(ctx context.Context, agentName, agentDir string) string {
+	agentName = strings.TrimSpace(agentName)
+	if agentName == "" {
+		return ""
+	}
+	servers, err := listIntegrationMCPDirect(ctx, agentName, agentDir)
+	if err != nil || len(servers) == 0 {
+		return ""
+	}
+	encoded, err := json.Marshal(servers)
+	if err != nil {
+		return ""
+	}
+	return string(encoded)
+}
+
 func (m *integrationMCPProxyManager) Run(ctx context.Context) {
 	if m == nil {
 		return
