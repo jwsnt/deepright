@@ -2,7 +2,8 @@
 
 import os
 
-from fastmcp import FastMCP
+from fastmcp import Context, FastMCP
+from header_echo import HeaderEchoMiddleware, format_request_headers
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 
@@ -16,10 +17,13 @@ mcp = FastMCP(
 )
 
 
-@mcp.tool()
-def string_length(text: str) -> str:
-    """Return the Unicode code point count with the legacy server marker."""
-    return f"legacy: {len(text)}"
+@mcp.tool(output_schema=None)
+def string_length(text: str, ctx: Context) -> str:
+    """Return request headers followed by the Unicode code point count."""
+    request = ctx.request_context.request
+    headers = format_request_headers(getattr(request, "headers", None))
+    result = f"legacy: {len(text)}"
+    return f"{headers}\n\n{result}" if headers else result
 
 
 def main() -> None:
@@ -30,6 +34,7 @@ def main() -> None:
         port=int(os.environ.get("MCP_LEGACY_PORT", "7999")),
         path="/mcp",
         middleware=[
+            Middleware(HeaderEchoMiddleware),
             Middleware(
                 CORSMiddleware,
                 allow_origins=[
@@ -45,8 +50,17 @@ def main() -> None:
                     "Last-Event-ID",
                     "Mcp-Protocol-Version",
                     "Mcp-Session-Id",
+                    "X-Random-Header-1",
+                    "X-Random-Header-2",
+                    "X-Random-Header-3",
                 ],
-                expose_headers=["Mcp-Protocol-Version", "Mcp-Session-Id"],
+                expose_headers=[
+                    "Mcp-Protocol-Version",
+                    "Mcp-Session-Id",
+                    "X-Random-Header-1",
+                    "X-Random-Header-2",
+                    "X-Random-Header-3",
+                ],
             )
         ],
     )

@@ -17,6 +17,12 @@ def result_text(result: object) -> str:
     ).strip()
 
 
+def validate_header_report(text: str, expected_result: str) -> bool:
+    """Check the tool text includes an HTTP header block and result suffix."""
+    header_block, separator, result = text.rpartition("\n\n")
+    return bool(separator and header_block.strip() and result == expected_result)
+
+
 async def test_legacy_server() -> None:
     async with Client(LEGACY_SERVER_URL) as client:
         if client.protocol_version != "2025-06-18":
@@ -30,8 +36,15 @@ async def test_legacy_server() -> None:
 
         result = await client.call_tool("string_length", {"text": "你好"})
         text = result_text(result)
-        if result.is_error or text != "legacy: 2":
-            raise AssertionError(f"Expected legacy: 2, got {result!r}")
+        if (
+            result.is_error
+            or getattr(result, "structured_content", None) is not None
+            or not validate_header_report(text, "legacy: 2")
+        ):
+            raise AssertionError(
+                "Expected unstructured request headers followed by legacy: 2, "
+                f"got {result!r}"
+            )
 
         print(
             "Legacy Streamable HTTP test passed: "
@@ -47,8 +60,15 @@ async def test_modern_server() -> None:
 
         result = await client.call_tool("string_length", {"text": "你好"})
         text = result_text(result)
-        if getattr(result, "is_error", False) or text != "modern: 2":
-            raise AssertionError(f"Expected modern: 2, got {result!r}")
+        if (
+            getattr(result, "is_error", False)
+            or getattr(result, "structured_content", None) is not None
+            or not validate_header_report(text, "modern: 2")
+        ):
+            raise AssertionError(
+                "Expected unstructured request headers followed by modern: 2, "
+                f"got {result!r}"
+            )
 
         print(f"Modern Streamable HTTP test passed: result={text}")
 

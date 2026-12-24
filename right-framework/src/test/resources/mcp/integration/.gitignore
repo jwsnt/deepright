@@ -1,0 +1,5 @@
+.venv/
+.venv-legacy/
+.run/
+__pycache__/
+*.py[cod]

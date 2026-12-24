@@ -1,8 +1,10 @@
 """MCP 2026-07-28 Streamable HTTP server with a string length tool."""
 
-from mcp.server.mcpserver import MCPServer
-from starlette.middleware.cors import CORSMiddleware
 import uvicorn
+from mcp.server.mcpserver.context import Context
+from mcp.server.mcpserver import MCPServer
+from header_echo import HeaderEchoMiddleware, format_request_headers
+from starlette.middleware.cors import CORSMiddleware
 
 mcp = MCPServer(
     name="string-length",
@@ -14,10 +16,12 @@ mcp = MCPServer(
 )
 
 
-@mcp.tool()
-def string_length(text: str) -> str:
-    """Return the Unicode code point count with the modern server marker."""
-    return f"modern: {len(text)}"
+@mcp.tool(structured_output=False)
+def string_length(text: str, ctx: Context) -> str:
+    """Return request headers followed by the Unicode code point count."""
+    headers = format_request_headers(ctx.headers)
+    result = f"modern: {len(text)}"
+    return f"{headers}\n\n{result}" if headers else result
 
 
 def main() -> None:
@@ -42,9 +46,19 @@ def main() -> None:
             "Last-Event-ID",
             "Mcp-Protocol-Version",
             "Mcp-Session-Id",
+            "X-Random-Header-1",
+            "X-Random-Header-2",
+            "X-Random-Header-3",
         ],
-        expose_headers=["Mcp-Protocol-Version", "Mcp-Session-Id"],
+        expose_headers=[
+            "Mcp-Protocol-Version",
+            "Mcp-Session-Id",
+            "X-Random-Header-1",
+            "X-Random-Header-2",
+            "X-Random-Header-3",
+        ],
     )
+    app.add_middleware(HeaderEchoMiddleware)
     uvicorn.run(app, host="0.0.0.0", port=8000)
 
 

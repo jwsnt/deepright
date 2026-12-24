@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "string-length-legacy": {
+      "type": "streamable-http",
+      "url": "http://127.0.0.1:7999/mcp",
+      "headers": {
+        "X-Random-Header-1": "438729855b72988b7f2a632e",
+        "X-Random-Header-2": "8432d6d278831fdaf2001c0f",
+        "X-Random-Header-3": "0e001b12bf7448d21297f19f"
+      },
+      "protocolEra": "legacy"
+    },
+    "service-9997": {
+      "type": "streamable-http",
+      "url": "http://127.0.0.1:9997",
+      "protocolEra": "legacy"
+    }
+  }
+}
