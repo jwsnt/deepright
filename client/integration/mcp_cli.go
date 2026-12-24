@@ -1,0 +1,280 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+)
+
+func runIntegrationMCPCLI(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		printIntegrationMCPHelp(stdout)
+		return 0
+	}
+	if len(args) > 0 {
+		switch args[0] {
+		case "list":
+			return runIntegrationMCPListCLI(args[1:], stdout, stderr)
+		case "help":
+			if len(args) == 2 && args[1] == "list" {
+				printIntegrationMCPListHelp(stdout)
+			} else {
+				printIntegrationMCPHelp(stdout)
+			}
+			return 0
+		}
+	}
+	if hasHelpFlag(args) {
+		printIntegrationMCPHelp(stdout)
+		return 0
+	}
+	fs := flag.NewFlagSet("integration mcp", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	method := fs.String("method", "", "MCP method: tools/list, prompts/list, resources/list, or tools/call")
+	param := fs.String("param", "", "JSON object containing MCP method params")
+	server := fs.String("server", "", "remote MCP server name from mcp.json")
+	agent := fs.String("agent", "", "Agent directory name under the Agent root")
+	agentDir := fs.String("agent-dir", "", "Agent root directory; defaults to Integration configuration")
+	fs.Usage = func() { printIntegrationMCPHelp(stderr) }
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	agentSpecified := false
+	fs.Visit(func(parsed *flag.Flag) {
+		if parsed.Name == "agent" {
+			agentSpecified = true
+		}
+	})
+	if agentSpecified && strings.TrimSpace(*agent) == "" {
+		fmt.Fprintln(stderr, "mcp: --agent must not be empty")
+		return 2
+	}
+	if fs.NArg() != 0 {
+		fmt.Fprintln(stderr, "mcp: unexpected positional arguments")
+		return 2
+	}
+	if strings.TrimSpace(*method) == "" {
+		fmt.Fprintln(stderr, "mcp: --method is required")
+		return 2
+	}
+	if strings.TrimSpace(*server) == "" {
+		fmt.Fprintln(stderr, "mcp: --server is required")
+		return 2
+	}
+	params := json.RawMessage(*param)
+	if len(params) > 0 && !json.Valid(params) {
+		fmt.Fprintln(stderr, "mcp: --param must be valid JSON")
+		return 2
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	result, err := callIntegrationMCPDirect(ctx, *agent, *agentDir, strings.TrimSpace(*server), strings.TrimSpace(*method), params)
+	if err != nil {
+		fmt.Fprintf(stderr, "mcp: %v\n", err)
+		return 1
+	}
+	if _, err := stdout.Write(result); err != nil {
+		fmt.Fprintf(stderr, "mcp: write result: %v\n", err)
+		return 1
+	}
+	if _, err := io.WriteString(stdout, "\n"); err != nil {
+		fmt.Fprintf(stderr, "mcp: write result: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func runIntegrationMCPListCLI(args []string, stdout, stderr io.Writer) int {
+	if hasHelpFlag(args) {
+		printIntegrationMCPListHelp(stdout)
+		return 0
+	}
+	fs := flag.NewFlagSet("integration mcp list", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	agent := fs.String("agent", "", "Agent directory name under the Agent root")
+	agentDir := fs.String("agent-dir", "", "Agent root directory; defaults to Integration configuration")
+	fs.Usage = func() { printIntegrationMCPListHelp(stderr) }
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	agentSpecified := false
+	fs.Visit(func(parsed *flag.Flag) {
+		if parsed.Name == "agent" {
+			agentSpecified = true
+		}
+	})
+	if agentSpecified && strings.TrimSpace(*agent) == "" {
+		fmt.Fprintln(stderr, "mcp list: --agent must not be empty")
+		return 2
+	}
+	if fs.NArg() != 0 {
+		fmt.Fprintln(stderr, "mcp list: unexpected positional arguments")
+		return 2
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	servers, listErr := listIntegrationMCPDirect(ctx, *agent, *agentDir)
+	if servers != nil || listErr == nil {
+		result, err := json.MarshalIndent(servers, "", "  ")
+		if err != nil {
+			fmt.Fprintf(stderr, "mcp list: encode result: %v\n", err)
+			return 1
+		}
+		if _, err := stdout.Write(result); err != nil {
+			fmt.Fprintf(stderr, "mcp list: write result: %v\n", err)
+			return 1
+		}
+		if _, err := io.WriteString(stdout, "\n"); err != nil {
+			fmt.Fprintf(stderr, "mcp list: write result: %v\n", err)
+			return 1
+		}
+	}
+	if listErr != nil {
+		fmt.Fprintf(stderr, "mcp list: %v\n", listErr)
+		return 1
+	}
+	return 0
+}
+
+func printIntegrationMCPListHelp(out io.Writer) {
+	fmt.Fprintln(out, "用法：")
+	fmt.Fprintln(out, "  integration mcp list [--agent NAME] [--agent-dir DIR]")
+	fmt.Fprintln(out)
+	fmt.Fprintln(out, "列出选定配置中的 MCP 服务名称和握手 instructions，输出 JSON 数组。")
+	fmt.Fprintln(out, "指定 --agent 时，Agent 目录必须存在于选定的 Agent 根目录下。")
+	fmt.Fprintln(out, "Agent 存在但没有 mcp.json 时使用全局配置；Agent 不存在时报错。")
+	fmt.Fprintln(out, "--agent-dir 指定 Agent 根目录；省略时使用 Integration 启动配置、AGENT_DIR 或平台默认目录。")
+	fmt.Fprintln(out, "任一远程服务不可用时，条目会包含 error，命令返回非零状态。")
+}
+
+func printIntegrationMCPHelp(out io.Writer) {
+	lines := []string{
+		"Integration MCP 协议代理工具：通过命令行与 mcp.json 中配置的 MCP 服务交互。",
+		"它将支持的 MCP 方法请求代理到远程 Streamable HTTP 服务，并返回服务结果。",
+		"该命令直接连接远端服务，无需启动 Integration 常驻服务。",
+		"",
+		"用法",
+		"  integration mcp",
+		"  integration mcp help",
+		"  integration mcp help list",
+		"  integration mcp list [--agent NAME] [--agent-dir DIR]",
+		"  integration mcp --method METHOD --server NAME [--param JSON] [--agent NAME] [--agent-dir DIR]",
+		"",
+		"命令",
+		"  help                 显示本帮助；help list 显示服务列表命令帮助。",
+		"  list                 获取服务名称和握手说明。",
+		"",
+		"支持的方法",
+		"  tools/list           获取服务提供的工具，成功结果会缓存。",
+		"  prompts/list         获取服务提供的 prompts，成功结果会缓存。",
+		"  resources/list       获取服务提供的 resources，成功结果会缓存。",
+		"  tools/call           调用一个工具，不缓存调用结果。",
+		"",
+		"参数",
+		"  --method METHOD      tools/list、prompts/list、resources/list 或 tools/call。",
+		"  --server NAME        选中 mcp.json 的 mcpServers 中的服务名称。",
+		"  --param JSON         MCP 方法的 params 对象。tools/call 需要 name，可选 arguments。",
+		"  --agent NAME         Agent 根目录中的 Agent 子目录名；该目录必须存在。",
+		"  --agent-dir DIR      Agent 根目录。省略时依次使用启动配置 agent-dir、AGENT_DIR、平台默认目录。",
+		"",
+		"全局 mcp.json 路径",
+		"  macOS:       ~/Library/Containers/cn.deepright.integration/Data/Library/Application Support/deepright/mcp.json",
+		"  WSL:         ~/deepright/mcp.json",
+		"  Linux:       $XDG_DATA_HOME/deepright/mcp.json；未设置时 ~/.local/share/deepright/mcp.json",
+		"  Windows:     %LOCALAPPDATA%\\DeepRight\\mcp.json",
+		"",
+		"Agent 根目录默认值",
+		"  macOS:       ~/Library/Containers/cn.deepright.integration/Data/Library/Application Support/deepright/agent",
+		"  WSL:         ~/deepright/agent",
+		"  Linux:       Integration 当前应用目录下的 agent",
+		"  Windows:     ./agent（相对于当前工作目录）",
+		"",
+		"配置示例",
+		"  将下面内容保存到上方对应系统的全局 mcp.json 路径。示例要求本机已有",
+		"  Streamable HTTP MCP 服务监听 http://127.0.0.1:8000/mcp。",
+		"",
+		"    {",
+		"      \"mcpServers\": {",
+		"        \"mcp-8000\": {",
+		"          \"type\": \"http\",",
+		"          \"url\": \"http://127.0.0.1:8000/mcp\"",
+		"        }",
+		"      }",
+		"    }",
+		"",
+		"  每个服务都必须有 type=http 和绝对 http/https url。headers 可选，可用于认证，",
+		"  例如 Authorization: Bearer TOKEN。config/config.json 不再配置 mcp.file；",
+		"  mcp.interval 是列表缓存的有效期，单位秒，缺省时为 60 秒。",
+		"  可选缓存设置示例：",
+		"    {",
+		"      \"mcp\": {",
+		"        \"interval\": 60",
+		"      }",
+		"    }",
+		"",
+		"Agent 配置规则",
+		"  指定 --agent NAME 后，NAME 必须是 Agent 根目录下已存在的目录。",
+		"  Agent 目录不存在：命令报错，不会读取全局配置。",
+		"  Agent 目录存在且有 mcp.json：使用 Agent 自己的文件。",
+		"  Agent 目录存在但没有 mcp.json：回退使用全局 mcp.json。",
+		"  Agent 的 mcp.json 无效或不可读：报错，不回退。",
+		"  不指定 --agent：直接使用全局 mcp.json。",
+		"",
+		"从零开始的示例",
+		"  1. 启动一个 MCP Streamable HTTP 服务，地址为 http://127.0.0.1:8000/mcp。",
+		"  2. 按上方配置示例创建全局 mcp.json。",
+		"  3. 握手并查看服务 instructions：",
+		"",
+		"       ./integration mcp list",
+		"",
+		"     输出示例（description 来自 MCP 服务的握手响应）：",
+		"",
+		"       [",
+		"         {",
+		"           \"name\": \"mcp-8000\",",
+		"           \"description\": \"Provides tools for this MCP server.\"",
+		"         }",
+		"       ]",
+		"",
+		"  4. 查看服务的工具：",
+		"",
+		"       ./integration mcp --method tools/list --server mcp-8000",
+		"",
+		"  5. 如果服务提供 string_length 工具，计算字符串长度：",
+		"",
+		"       ./integration mcp --method tools/call --server mcp-8000 --param '{\"name\":\"string_length\",\"arguments\":{\"text\":\"你好\"}}'",
+		"",
+		"  6. Agent 目录已存在但没有自己的 mcp.json 时，可以读取全局配置：",
+		"",
+		"       mkdir -p ./agent/demo-agent",
+		"       ./integration mcp list --agent demo-agent --agent-dir ./agent",
+		"",
+		"     要使用 Agent 专属配置，将上方同一份 JSON 保存到",
+		"     ./agent/demo-agent/mcp.json。demo-agent 目录不存在时命令会报错。",
+		"",
+		"其它可复制示例",
+		"  ./integration mcp list --agent demo-agent --agent-dir ./agent",
+		"  ./integration mcp --method prompts/list --server mcp-8000",
+		"  ./integration mcp --method resources/list --server mcp-8000",
+		"  ./integration mcp --method tools/list --server mcp-8000 --agent demo-agent --agent-dir ./agent",
+		"  ./integration mcp --method tools/call --server mcp-8000 --param '{\"name\":\"search\",\"arguments\":{\"query\":\"Go MCP\"}}'",
+		"",
+		"连接与缓存",
+		"  Modern 2026-07-28 和 Legacy 服务由 Go MCP SDK 自动协商。mcp list 从握手取得",
+		"  instructions：Modern 使用 server/discover，Legacy 使用 initialize；它不调用 tools/list。",
+		"  tools/list、prompts/list、resources/list 和 mcp list 的成功结果按 mcp.interval 缓存，",
+		"  缓存在选中 mcp.json 同目录的 mcp-cache/ 下。命中缓存时不连接远程服务。",
+		"  tools/call 每次都连接远程服务。命令直接连接 MCP 服务，不经过 Integration API。",
+		"",
+		"退出状态",
+		"  0：成功。1：配置、Agent 目录、连接或远程调用错误。2：参数或 flag 错误。",
+	}
+	_, _ = fmt.Fprintln(out, strings.Join(lines, "\n"))
+}

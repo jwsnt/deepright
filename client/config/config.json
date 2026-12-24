@@ -207,8 +207,7 @@
     }
   },
   "mcp": {
-    "interval": 30,
-    "file": "mcp.json"
+    "interval": 30
   },
   "shortcut": [
     "好的",

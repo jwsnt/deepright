@@ -15230,7 +15230,7 @@ func TestCronExecuteOnceInjectsCurrentModelConfigForAllTaskTypes(t *testing.T) {
 	}
 	defer os.Chdir(oldwd)
 	useIntegrationExecutableDir(t, tmp)
-	writeIntegrationMCPConfig(t, tmp, `{"mcp":{"interval":30,"file":"mcp.json"}}`)
+	writeIntegrationMCPConfig(t, tmp, `{"mcp":{"interval":30}}`)
 
 	if cronDB != nil {
 		_ = cronDB.Close()
@@ -21195,7 +21195,7 @@ func TestHandleSkillsWarning(t *testing.T) {
 func TestMCPMetadataValidationAndRefresh(t *testing.T) {
 	tmp := t.TempDir()
 	useIntegrationExecutableDir(t, tmp)
-	writeIntegrationMCPConfig(t, tmp, `{"mcp":{"interval":30,"file":"mcp.json"}}`)
+	writeIntegrationMCPConfig(t, tmp, `{"mcp":{"interval":30}}`)
 
 	agentA := filepath.Join(tmp, "agents", "A")
 	agentB := filepath.Join(tmp, "agents", "B")
@@ -21280,24 +21280,22 @@ func TestMCPMetadataValidationAndRefresh(t *testing.T) {
 	}
 }
 
-func TestReadIntegrationMCPConfigRequiresPositiveIntervalAndSafeRelativePath(t *testing.T) {
+func TestReadIntegrationMCPConfigRequiresPositiveIntervalAndUsesFixedDefaultPath(t *testing.T) {
 	tmp := t.TempDir()
 	useIntegrationExecutableDir(t, tmp)
 	for _, content := range []string{
-		`{"mcp":{"interval":0,"file":"mcp.json"}}`,
-		`{"mcp":{"interval":1.5,"file":"mcp.json"}}`,
-		`{"mcp":{"interval":30,"file":"../mcp.json"}}`,
-		`{"mcp":{"interval":30,"file":"/tmp/mcp.json"}}`,
-		`{"mcp":{"interval":30,"file":"dir\\mcp.json"}}`,
+		`{"mcp":{"interval":0}}`,
+		`{"mcp":{"interval":1.5}}`,
 	} {
 		writeIntegrationMCPConfig(t, tmp, content)
 		if _, ok := readIntegrationMCPConfig(); ok {
 			t.Fatalf("invalid MCP config accepted: %s", content)
 		}
 	}
-	writeIntegrationMCPConfig(t, tmp, `{"mcp":{"interval":30,"file":"config/mcp.json"}}`)
+	writeIntegrationMCPConfig(t, tmp, `{"mcp":{"interval":30}}`)
 	config, ok := readIntegrationMCPConfig()
-	if !ok || config.file != "config/mcp.json" || config.interval != 30*time.Second {
+	defaultPath, _, _, pathErr := integrationMCPProxyPaths()
+	if !ok || pathErr != nil || config.defaultPath != defaultPath || config.interval != 30*time.Second {
 		t.Fatalf("MCP config = %#v, ok=%v", config, ok)
 	}
 }
@@ -21305,7 +21303,7 @@ func TestReadIntegrationMCPConfigRequiresPositiveIntervalAndSafeRelativePath(t *
 func TestHandleMCPWarningDoesNotUseSkillsWarningStore(t *testing.T) {
 	tmp := t.TempDir()
 	useIntegrationExecutableDir(t, tmp)
-	writeIntegrationMCPConfig(t, tmp, `{"mcp":{"interval":30,"file":"mcp.json"}}`)
+	writeIntegrationMCPConfig(t, tmp, `{"mcp":{"interval":30}}`)
 	agentRoot := filepath.Join(tmp, "agents")
 	if err := os.MkdirAll(filepath.Join(agentRoot, "A"), 0o755); err != nil {
 		t.Fatalf("mkdir agent: %v", err)
@@ -21365,7 +21363,7 @@ func TestMCPMetadataIsForwardedByChatAndCLIGet(t *testing.T) {
 	}
 	defer os.Chdir(oldwd)
 	useIntegrationExecutableDir(t, tmp)
-	writeIntegrationMCPConfig(t, tmp, `{"mcp":{"interval":30,"file":"mcp.json"}}`)
+	writeIntegrationMCPConfig(t, tmp, `{"mcp":{"interval":30}}`)
 	flushAgentCache()
 
 	agentRoot := filepath.Join(tmp, "agents")

@@ -526,8 +526,8 @@ func readAgentRouterRemote(agentDir, deviceID, agentID string, ttl time.Duration
 const integrationMCPParseWarning = "MCP 配置必须是有内容的 JSON 对象或数组"
 
 type integrationMCPConfig struct {
-	interval time.Duration
-	file     string
+	interval    time.Duration
+	defaultPath string
 }
 
 type integrationMCPWarning struct {
@@ -549,18 +549,6 @@ type integrationMCPState struct {
 	results     map[string]integrationMCPAgentResult
 }
 
-func normalizeIntegrationMCPFilePath(raw string) (string, bool) {
-	value := strings.TrimSpace(raw)
-	if value == "" || filepath.IsAbs(value) || strings.Contains(value, "\\") {
-		return "", false
-	}
-	value = path.Clean(value)
-	if value == "." || value == ".." || strings.HasPrefix(value, "../") || path.IsAbs(value) {
-		return "", false
-	}
-	return value, true
-}
-
 func readIntegrationMCPConfig() (integrationMCPConfig, bool) {
 	raw, _, err := readIntegrationStartupConfigRaw()
 	if err != nil || raw == nil {
@@ -578,29 +566,46 @@ func readIntegrationMCPConfig() (integrationMCPConfig, bool) {
 	if err != nil || seconds <= 0 || seconds > int64((1<<63-1)/int64(time.Second)) {
 		return integrationMCPConfig{}, false
 	}
-	fileValue, ok := mcp["file"].(string)
-	if !ok {
+	defaultPath, _, _, err := integrationMCPProxyPaths()
+	if err != nil {
 		return integrationMCPConfig{}, false
 	}
-	file, ok := normalizeIntegrationMCPFilePath(fileValue)
-	if !ok {
-		return integrationMCPConfig{}, false
-	}
-	return integrationMCPConfig{interval: time.Duration(seconds) * time.Second, file: file}, true
+	return integrationMCPConfig{interval: time.Duration(seconds) * time.Second, defaultPath: defaultPath}, true
 }
 
-func integrationMCPFileResult(agentID, workspace, relativePath string) integrationMCPAgentResult {
+func integrationMCPFileResult(agentID, workspace, defaultPath string) integrationMCPAgentResult {
 	workspace = strings.TrimSpace(workspace)
-	if workspace == "" || relativePath == "" {
+	if workspace == "" {
 		return integrationMCPAgentResult{}
 	}
 	absoluteWorkspace, err := filepath.Abs(workspace)
 	if err != nil {
 		return integrationMCPAgentResult{}
 	}
-	filePath := filepath.Join(absoluteWorkspace, filepath.FromSlash(relativePath))
-	data, err := os.ReadFile(filePath)
-	if err != nil || len(bytes.TrimSpace(data)) == 0 {
+	agentPath := filepath.Join(absoluteWorkspace, "mcp.json")
+	agentData, err := os.ReadFile(agentPath)
+	if err == nil {
+		return integrationMCPFileResultFromData(agentID, agentPath, "mcp.json", agentData)
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return integrationMCPAgentResult{}
+	}
+	defaultPath = strings.TrimSpace(defaultPath)
+	if defaultPath == "" {
+		return integrationMCPAgentResult{}
+	}
+	if !filepath.IsAbs(defaultPath) {
+		defaultPath = filepath.Join(absoluteWorkspace, defaultPath)
+	}
+	data, err := os.ReadFile(defaultPath)
+	if err != nil {
+		return integrationMCPAgentResult{}
+	}
+	return integrationMCPFileResultFromData(agentID, defaultPath, "mcp.json", data)
+}
+
+func integrationMCPFileResultFromData(agentID, filePath, displayPath string, data []byte) integrationMCPAgentResult {
+	if len(bytes.TrimSpace(data)) == 0 {
 		return integrationMCPAgentResult{}
 	}
 	var parsed interface{}
@@ -620,7 +625,7 @@ func integrationMCPFileResult(agentID, workspace, relativePath string) integrati
 	}
 	return integrationMCPAgentResult{warning: &integrationMCPWarning{
 		AgentID: strings.TrimSpace(agentID),
-		Path:    relativePath,
+		Path:    displayPath,
 		Reason:  integrationMCPParseWarning,
 		Time:    time.Now().Unix(),
 	}}
@@ -641,7 +646,7 @@ func (state *integrationMCPState) refresh(config integrationMCPConfig, agents []
 		if agentID == "" {
 			continue
 		}
-		results[agentID] = integrationMCPFileResult(agentID, agent.Workspace, config.file)
+		results[agentID] = integrationMCPFileResult(agentID, agent.Workspace, config.defaultPath)
 	}
 	state.config = config
 	state.results = results
@@ -20801,6 +20806,8 @@ func printCLIHelp() {
 	fmt.Println("  integration api wav2lip <check|list|create|cancel|restart|delete|log> [options]")
 	fmt.Println("  integration api rvm <check|list|create|cancel|restart|delete|log> [options]")
 	fmt.Println("  integration connect <subcommand> [options]")
+	fmt.Println("  integration mcp list [--agent NAME]")
+	fmt.Println("  integration mcp --method METHOD --server NAME [--param JSON] [--agent NAME]")
 	fmt.Println("  integration help")
 	fmt.Println("")
 	fmt.Println("Commands:")
@@ -20822,6 +20829,7 @@ func printCLIHelp() {
 	fmt.Println("  sandbox           Read or update sandbox mode for one AgentId + ChatId")
 	fmt.Println("  token             Print saved model tokens, query token consume details, or record token consume details")
 	fmt.Println("  connect            Manage third-party connect metadata, requests and responses")
+	fmt.Println("  mcp                Call configured remote MCP servers over Streamable HTTP")
 	fmt.Println("  plugins            Plugin helper commands")
 	fmt.Println("  notify             Trigger one local macOS notification")
 	fmt.Println("  log-round          Export the latest N rounds of chat and cli logs to agent tmp")
@@ -20845,6 +20853,7 @@ func printCLIHelp() {
 	fmt.Println("  integration token get --help")
 	fmt.Println("  integration plugins --help")
 	fmt.Println("  integration connect --help")
+	fmt.Println("  integration mcp --help")
 	fmt.Println("  integration api --help")
 	fmt.Println("  integration api whisper --help")
 	fmt.Println("  integration api rembg --help")
@@ -22240,6 +22249,11 @@ func runIntegrationForeground(args []string, stderr io.Writer) int {
 		return reportStartupFailure("connect init failed: %v", err)
 	}
 	defer connectSvc.Close()
+	mcpProxyManager, err := newIntegrationMCPProxyManager()
+	if err != nil {
+		return reportStartupFailure("MCP proxy init failed: %v", err)
+	}
+	defer mcpProxyManager.Close()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/chat/completions", handleChatCompletions(&cfg, proxyClient))
 	mux.HandleFunc("/install_app", handleInstallApp())
@@ -22319,6 +22333,7 @@ func runIntegrationForeground(args []string, stderr io.Writer) int {
 	mux.HandleFunc("/api/audio_mix_preview", handleAudioMixPreview(&cfg))
 	mux.HandleFunc("/file/lastUpdate", handleFileLastUpdate(&cfg))
 	mux.HandleFunc("/api/heartbeat", handleHeartbeat())
+	mux.HandleFunc("/api/mcp/call", handleIntegrationMCPCall(mcpProxyManager))
 	mux.HandleFunc("/api/log_cleanup_status", handleLogCleanupStatus())
 	mux.HandleFunc("/api/host", handleRuntimeHost(&cfg))
 	mux.HandleFunc("/api/local_server/status", handleLocalServerStatus)
@@ -22412,6 +22427,7 @@ func runIntegrationForeground(args []string, stderr io.Writer) int {
 
 	ctx, stop := signalContext()
 	defer stop()
+	go mcpProxyManager.Run(ctx)
 	associatedStartCtx, cancelAssociatedStart := context.WithCancel(context.Background())
 	defer cancelAssociatedStart()
 	associatedStartDone := make(chan struct{})
@@ -25688,6 +25704,8 @@ func main() {
 		case "connect":
 			runIntegrationConnectCLI(args[1:])
 			return
+		case "mcp":
+			os.Exit(runIntegrationMCPCLI(args[1:], os.Stdout, os.Stderr))
 		case "api", "service":
 			os.Exit(runIntegrationAPICLI(args[1:], os.Stdout, os.Stderr))
 		case "plugins":
@@ -25749,7 +25767,7 @@ func shouldPrepareIntegrationRuntimeLayout(args []string) bool {
 		return true
 	}
 	switch strings.TrimSpace(args[0]) {
-	case "--help", "-h", "help", "backup-clean", "file-last-update":
+	case "--help", "-h", "help", "backup-clean", "file-last-update", "mcp":
 		return false
 	default:
 		return true
