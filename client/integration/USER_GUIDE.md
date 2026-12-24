@@ -69,6 +69,61 @@ cd /path/to/deepright/cli/module/integration
 ./integration --agent-dir agent --default-dir config --site site --host http://xxx.com
 ```
 
+### 远程 MCP 代理
+
+远程 MCP 服务列表从用户运行目录中的 `mcp.json` 加载；该文件不存在时，视为空配置。路径按运行平台固定：macOS `.app` 使用 `~/Library/Containers/cn.deepright.integration/Data/Library/Application Support/deepright/mcp.json`；WSL 使用 `~/deepright/mcp.json`；原生 Linux 使用 `$XDG_DATA_HOME/deepright/mcp.json`，未设置绝对 `XDG_DATA_HOME` 时使用 `~/.local/share/deepright/mcp.json`；原生 Windows 使用 `%LOCALAPPDATA%\DeepRight\mcp.json`。
+
+指定 `integration mcp --agent NAME` 时，命令先确认 Agent 根目录下 `<NAME>` 目录存在。目录不存在会报错；目录存在且没有 `mcp.json` 时回退全局默认文件。可用 `--agent-dir DIR` 显式指定 Agent 根目录。未指定时，Agent 根目录依次取启动配置 `agent-dir`、`AGENT_DIR` 环境变量和平台默认值：macOS `~/Library/Containers/cn.deepright.integration/Data/Library/Application Support/deepright/agent`，WSL `~/deepright/agent`，原生 Linux Integration 应用目录下的 `agent`，Windows 当前工作目录下的 `agent`。Agent 元数据中的 `metadata.mcp` 仍按 Agent 自己的 `mcp.json` 优先、缺失时回退全局配置的规则处理。
+
+应用资源目录的 `config/config.json` 中只需设置 `mcp.interval`。它的单位是秒，同时作为列表缓存的有效期；缺省或无效时使用一分钟。
+
+```json
+{
+  "mcp": {
+    "interval": 30
+  }
+}
+```
+
+用户运行目录中的 `mcp.json` 使用 `mcpServers` 对象声明远程 Streamable HTTP 服务：
+
+```json
+{
+  "mcpServers": {
+    "remote-name": {
+      "type": "http",
+      "url": "https://mcp.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer YOUR_TOKEN"
+      }
+    }
+  }
+}
+```
+
+CLI 在自身进程中读取实际选中的 `mcp.json`，并直接连接所选远程服务；无需启动 Integration 常驻服务。成功时命令将结果 JSON 写到标准输出；参数错误、配置错误、服务不可用和远程调用错误写到标准错误并返回非零状态。
+
+使用 `integration mcp` 指定 MCP 方法和服务名。`--param` 接收方法的 JSON 参数对象，工具调用示例：
+
+```bash
+./integration mcp
+./integration mcp help
+./integration mcp help list
+./integration mcp list
+./integration mcp list --agent demo-agent --agent-dir ./agent
+./integration mcp --method "tools/list" --server remote-name
+./integration mcp --method "tools/list" --server remote-name --agent demo-agent --agent-dir ./agent
+./integration mcp --method "tools/call" --param '{"name":"search","arguments":{"query":"Go MCP"}}' --server remote-name
+./integration mcp --method "prompts/list" --server remote-name
+./integration mcp --method "resources/list" --server remote-name
+```
+
+`integration mcp list` 返回 JSON 数组，按配置中的服务名称排序。`name` 是 `mcpServers` 中的别名；`description` 来自握手响应的 `instructions`。Go SDK 对 Modern `2026-07-28` 服务从 `server/discover` 获取 instructions，对 Legacy 服务从 `initialize` 获取。该结果按 `mcp.interval` 缓存；命中时不连接远端，过期后才握手所有服务。某个服务无法连接时，其条目带 `error`，其它服务仍会返回；部分失败时命令退出码为 1，部分结果不缓存。
+
+方法调用按需为 `--server` 指定的远程服务建立 Streamable HTTP MCP session，并在命令结束时关闭 session 和 HTTP client。有效期内的列表缓存可直接返回，不要求连接远程服务。
+
+`tools/list`、`prompts/list`、`resources/list` 的成功结果以及握手完整成功的 `mcp list` 结果按 `mcp.interval` 秒缓存；缓存键区分服务配置、方法和请求参数，`mcp list` 使用完整服务配置作为缓存键。缓存与实际选中的 `mcp.json` 分开放在同目录的 `mcp-cache/` 子目录，可跨命令调用保留。全局调用使用 `mcp-cache/global.json`；Agent 调用使用 `mcp-cache/agent-<Agent标识摘要>.json`，即使回退到全局配置，也不会与全局或其他 Agent 共用缓存。配置变化时缓存会清空。配置源指纹也保存在 `mcp-cache/` 中。缓存项的 `result` 对 MCP 方法是远程响应经 Go SDK 解码后重新编码的 JSON，对 `mcp list` 是从握手 instructions 汇总的 JSON；`cachedAt` 是程序写入缓存时记录的时间。过期后在下一次相应请求时访问远程服务并更新缓存；`tools/call` 每次请求远程服务、不缓存。
+
 目录形式的发布包支持在应用目录下的 `config/config.json` 作为启动配置，也就是与 `integration` 同目录的 `config` 文件夹内读取。macOS `.app` 的配置位置和读写规则见后文“macOS `.app` 配置与代码签名保护”。
 
 ```json
