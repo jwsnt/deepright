@@ -20829,7 +20829,7 @@ func printCLIHelp() {
 	fmt.Println("  sandbox           Read or update sandbox mode for one AgentId + ChatId")
 	fmt.Println("  token             Print saved model tokens, query token consume details, or record token consume details")
 	fmt.Println("  connect            Manage third-party connect metadata, requests and responses")
-	fmt.Println("  mcp                Call configured remote MCP servers over Streamable HTTP")
+	fmt.Println("  mcp                Call configured MCP servers over Streamable HTTP or stdio")
 	fmt.Println("  plugins            Plugin helper commands")
 	fmt.Println("  notify             Trigger one local macOS notification")
 	fmt.Println("  log-round          Export the latest N rounds of chat and cli logs to agent tmp")

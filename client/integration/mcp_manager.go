@@ -334,6 +334,15 @@ func loadIntegrationMCPProxyConfigAt(settings integrationMCPProxySettings, confi
 		source.err = err.Error()
 		return settings, source, emptyConfig, err
 	}
+	for name, server := range config.Servers {
+		if server.Type != "stdio" {
+			continue
+		}
+		if resolved, resolveErr := integrationCommandLookPath(server.Command); resolveErr == nil {
+			server.Command = resolved
+			config.Servers[name] = server
+		}
+	}
 	return settings, source, config, nil
 }
 

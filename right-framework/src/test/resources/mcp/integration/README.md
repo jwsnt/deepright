@@ -1,6 +1,6 @@
-# MCP Streamable HTTP Test Services
+# MCP Test Services
 
-This directory contains Modern (`2026-07-28`) and Legacy (`2025-11-25` era) MCP Streamable HTTP test servers. Both expose `string_length`. Its `content[].text` begins with the incoming HTTP request headers, one `name: value` per line, followed by a blank line and the original result (for example, `modern: 2`).
+This directory contains Modern (`2026-07-28`) and Legacy (`2025-11-25` era) MCP Streamable HTTP test servers, plus a Modern stdio test server. All expose `string_length`. The HTTP servers prefix `content[].text` with the incoming request headers, followed by a blank line and the result (`modern: 2` or `legacy: 2`). The stdio server has no HTTP headers and returns a result such as `stdio: 2`.
 
 ## Start, inspect, test, and stop
 
@@ -14,9 +14,15 @@ MCP_RUNTIME_DIR="$HOME/DEV/mcp_test" scripts/mcp.sh test
 MCP_RUNTIME_DIR="$HOME/DEV/mcp_test" scripts/mcp.sh stop
 ```
 
-`start` runs Modern on `http://127.0.0.1:8000/mcp`, Legacy on `http://127.0.0.1:7999/mcp`, and opens both tokenized Inspector Web pages. Modern Inspector uses port `6274`; Legacy uses `6273`. Each Inspector config contains two Streamable HTTP services: its matching local server and `http://127.0.0.1:9997`. The local service entries send three test headers; the server reports the request headers in the tool's `content[].text` and echoes the three test headers in the HTTP response headers.
+`start` runs Modern on `http://127.0.0.1:8000/mcp`, Legacy on `http://127.0.0.1:7999/mcp`, and opens three tokenized Inspector Web pages:
 
-Logs, PID files, and tokenized Inspector URLs are stored in `$MCP_RUNTIME_DIR/.run`.
+- Modern Inspector on port `6274`; it has the Modern local HTTP service and `http://127.0.0.1:9997` configured.
+- Legacy Inspector on port `6273`; it has the Legacy local HTTP service and `http://127.0.0.1:9997` configured.
+- stdio Inspector on port `6276`; it has the stdio service configured. Inspector starts the stdio command when you connect to it. Its Python command and `stdio_server.py` argument are relative to this directory, which is set as the process working directory. The server communicates over stdin/stdout, has no HTTP endpoint, and sends no headers.
+
+The HTTP service entries send three test headers. The HTTP servers report request headers in the tool's `content[].text` and echo the three test headers in their HTTP response headers. The stdio Inspector uses separate sandbox and app-origin ports `6277` and `6279`.
+
+Logs, PID files, the generated stdio Inspector config, and tokenized Inspector URLs are stored in `$MCP_RUNTIME_DIR/.run`. `stop` stops both HTTP MCP servers and all three Inspector Web instances.
 
 ## Python environments
 

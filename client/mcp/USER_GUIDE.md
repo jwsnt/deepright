@@ -2,9 +2,9 @@
 
 ## 功能说明
 
-`integration mcp` 是一个独立的 MCP Streamable HTTP 客户端。它直接连接配置文件中指定的远程 MCP 服务；Integration 常驻服务可以关闭。列表响应缓存在本地磁盘，缓存跨命令保留。
+`integration mcp` 是一个独立的 MCP 客户端，支持 Streamable HTTP 和 stdio。它直接连接配置文件中指定的远程服务，或按配置启动 stdio 子进程；Integration 常驻服务可以关闭。列表响应缓存在本地磁盘，缓存跨命令保留。
 
-Integration 常驻服务也有一个全局远程连接管理器和本机 API `/api/mcp/call`。这是可选调用路径；独立 `integration mcp` CLI 不通过该 API 转发。常驻服务模式不定时主动调用远程列表方法，列表缓存只在收到列表请求时按需刷新。
+Integration 常驻服务也有一个全局 MCP 连接管理器和本机 API `/api/mcp/call`。这是可选调用路径；独立 `integration mcp` CLI 不通过该 API 转发。常驻服务模式不定时主动调用服务列表方法，列表缓存只在收到列表请求时按需刷新。
 
 ## 配置文件位置
 
@@ -47,7 +47,7 @@ Agent 元数据中的 `metadata.mcp` 采用相同的 Agent 优先、缺失时回
 
 ## `mcp.json` 格式
 
-文件顶层使用 `mcpServers` 对象，属性名是传给 `--server` 的名称。每个服务需要设置 `type: "http"` 和绝对 `http` 或 `https` URL，可选设置请求头：
+文件顶层使用 `mcpServers` 对象，属性名是传给 `--server` 的名称。HTTP 服务设置 `type: "http"` 和绝对 `http` 或 `https` URL，可选设置请求头：
 
 ```json
 {
@@ -55,6 +55,7 @@ Agent 元数据中的 `metadata.mcp` 采用相同的 Agent 优先、缺失时回
     "remote-name": {
       "type": "http",
       "url": "https://mcp.example.com/mcp",
+      "instructions": "Searches the configured workspace.",
       "headers": {
         "Authorization": "Bearer YOUR_TOKEN"
       }
@@ -65,7 +66,24 @@ Agent 元数据中的 `metadata.mcp` 采用相同的 Agent 优先、缺失时回
 
 也可以用 `{}` 或 `{"mcpServers":{}}` 表示空服务列表。服务名不能有首尾空白；URL 必须包含主机且不能带 fragment。`headers` 必须是字符串映射，字段名需符合 HTTP 字段名规则，值不能包含 CR、LF 或 NUL。大小写不同但相同的 HTTP 字段名视为重复项。
 
-MCP transport 管理 `Accept`、`Connection`、`Content-Length`、`Content-Type`、`Host`、`Last-Event-ID`、`Mcp-Protocol-Version`、`Mcp-Session-Id`、`Origin` 和 `Transfer-Encoding`，配置中不能设置这些字段。其它配置头会随初始化、MCP 请求和会话关闭请求发送。
+stdio 服务使用 `command`、可选的 `args` 和 `env`；省略 `type` 时会根据 `command` 识别为 stdio，也接受显式的 `"type": "stdio"`。`command` 会作为可执行程序直接启动，不经过 shell；`args` 数组逐项传递。子进程继承 Integration 进程的环境变量，`env` 覆盖同名变量。stdio 配置不能同时设置 `url` 或 HTTP `headers`。`instructions` 可用于两种传输：非空时覆盖 `mcp list` 握手说明。
+
+```json
+{
+  "mcpServers": {
+    "open-computer-use": {
+      "command": "open-computer-use",
+      "args": ["mcp"],
+      "env": {
+        "API_TOKEN": "YOUR_TOKEN"
+      },
+      "instructions": "Optional local description."
+    }
+  }
+}
+```
+
+HTTP MCP transport 管理 `Accept`、`Connection`、`Content-Length`、`Content-Type`、`Host`、`Last-Event-ID`、`Mcp-Protocol-Version`、`Mcp-Session-Id`、`Origin` 和 `Transfer-Encoding`，配置中不能设置这些字段。其它配置头会随初始化、MCP 请求和会话关闭请求发送；stdio 不使用 HTTP headers。
 
 ## CLI 用法
 
@@ -76,9 +94,9 @@ integration mcp list [--agent NAME] [--agent-dir DIR]
 integration mcp --method METHOD --server NAME [--param JSON] [--agent NAME] [--agent-dir DIR]
 ```
 
-### 列出服务及握手说明
+### 列出服务及说明
 
-使用 `list` 获取选中 `mcp.json` 中的所有服务名称和握手 instructions：
+使用 `list` 获取选中 `mcp.json` 中的所有服务名称和说明：
 
 ```bash
 ./integration mcp list
@@ -86,7 +104,7 @@ integration mcp --method METHOD --server NAME [--param JSON] [--agent NAME] [--a
 ./integration mcp list --agent demo-agent --agent-dir ./agents
 ```
 
-命令输出 JSON 数组，按 `mcpServers` 中的配置名称升序排列。`name` 是配置别名；`description` 是 MCP 握手响应中的 `instructions`。它不会调用 `tools/list` 或获取工具列表。
+命令输出 JSON 数组，按 `mcpServers` 中的配置名称升序排列。`name` 是配置别名；`description` 优先取该服务配置中非空的 `instructions`，否则取 MCP 握手响应中的 `instructions`。配置值仅含空白时视为空值。它不会调用 `tools/list` 或获取工具列表。
 
 ```json
 [
@@ -97,9 +115,9 @@ integration mcp --method METHOD --server NAME [--param JSON] [--agent NAME] [--a
 ]
 ```
 
-Go SDK 根据服务协议处理握手：现代协议 `2026-07-28` 使用 `server/discover`，说明来自 `result.instructions`；Legacy 协议使用 `initialize`，说明来自其 `result.instructions`。如果服务没有提供 instructions，`description` 为空字符串。
+Go SDK 根据服务协议处理握手：现代协议 `2026-07-28` 使用 `server/discover`，握手说明来自 `result.instructions`；Legacy 协议使用 `initialize`，握手说明来自其 `result.instructions`。如果配置和服务握手都没有提供非空 instructions，`description` 为空字符串。
 
-缓存未命中或过期时，命令会尝试连接所有配置服务。某个服务连接失败时，仍会列出其它服务，并在该服务条目中输出空 `description` 和 `error`；有任一服务失败时，JSON 部分结果仍写入 stdout，错误写入 stderr，退出码为 1，部分结果不会缓存。所有握手成功时退出码为 0，完整结果会按 `mcp.interval` 缓存。全局配置缺失时结果为空数组 `[]`，也会按相同间隔缓存。
+缓存未命中或过期时，命令会尝试连接所有配置服务。某个服务连接失败时，仍会列出其它服务；该条目会保留非空的本地 `instructions`（如已配置），并带 `error`。有任一服务失败时，JSON 部分结果仍写入 stdout，错误写入 stderr，退出码为 1，部分结果不会缓存。所有握手成功时退出码为 0，完整结果会按 `mcp.interval` 缓存。全局配置缺失时结果为空数组 `[]`，也会按相同间隔缓存。
 
 ### 调用方法
 
@@ -121,11 +139,11 @@ Go SDK 根据服务协议处理握手：现代协议 `2026-07-28` 使用 `server
 
 ## 连接行为
 
-实现使用官方 Go SDK `github.com/modelcontextprotocol/go-sdk` v1.9.1 的 `StreamableClientTransport`，支持 MCP `2026-07-28` 协议。CLI 为所选服务创建独立 client session，初始化连接最多等待 20 秒；命令结束时关闭 session 并释放 HTTP idle connections。收到 interrupt 或 SIGTERM 时会取消当前调用并关闭 session。
+实现使用官方 Go SDK `github.com/modelcontextprotocol/go-sdk` v1.9.1 的 `StreamableClientTransport` 和 `CommandTransport`，支持 MCP `2026-07-28` 协议。CLI 为所选服务创建独立 client session，初始化连接最多等待 20 秒；命令结束时关闭 session、释放 HTTP idle connections，或关闭 stdio 子进程。收到 interrupt 或 SIGTERM 时会取消当前调用并关闭 session。
 
-`integration mcp list` 使用同一套 SDK 握手逻辑。SDK 对现代协议先发送 `server/discover`，并把响应 instructions 映射到 session 初始化结果；Legacy 服务则通过 `initialize` 取得 instructions。有效缓存命中时不握手；缓存未命中或过期后才握手全部配置服务。
+`integration mcp list` 使用同一套 SDK 握手逻辑。SDK 对现代协议先发送 `server/discover`，并把响应 instructions 映射到 session 初始化结果；Legacy 服务则通过 `initialize` 取得 instructions。有效缓存命中时不握手；缓存未命中或过期后才握手全部配置服务。description 优先采用服务配置中的非空 `instructions`，否则采用握手说明。
 
-若方法列表缓存或 `mcp list` 描述缓存有效，CLI 直接返回磁盘结果，不连接远程 MCP。缓存未命中或已过期时才建立远程连接并请求列表/握手。连接错误中会指出服务名，但不会打印配置中的 header 值。
+若方法列表缓存或 `mcp list` 描述缓存有效，CLI 直接返回磁盘结果，不连接远程 MCP 或启动 stdio 子进程。缓存未命中或已过期时才建立连接或启动子进程并请求列表/握手。连接错误中会指出服务名，但不会打印配置中的 header 或 env 值。
 
 ## 缓存文件与刷新规则
 
@@ -137,11 +155,11 @@ Go SDK 根据服务协议处理握手：现代协议 `2026-07-28` 使用 `server
 
 `<摘要>` 是 Agent 名称的 SHA-256 前 8 字节转换成的小写十六进制字符串。每个缓存文件旁有同名 `.source.json` 指纹文件，例如 `global.json.source.json`。这样全局调用和每个 Agent 的缓存彼此隔离，包括多个 Agent 回退同一个全局配置的情况。
 
-缓存 `tools/list`、`prompts/list`、`resources/list` 的成功结果以及握手完整成功的 `mcp list` 结果；`tools/call` 每次都请求远程服务。MCP 方法缓存键根据服务名、完整服务配置（包括 URL 和 headers）、方法及规范化后的 params JSON 计算 SHA-256。`mcp list` 使用 `mcp/list` 标识和完整 `mcpServers` 配置计算独立缓存键。缓存文件采用版本 1 JSON 格式，每个文件最多保留 1024 条。
+缓存 `tools/list`、`prompts/list`、`resources/list` 的成功结果以及握手完整成功的 `mcp list` 结果；`tools/call` 每次都请求 MCP 服务。MCP 方法缓存键根据服务名、完整服务配置（包括传输、command/args/env、URL/headers 和 instructions）、方法及规范化后的 params JSON 计算 SHA-256。`mcp list` 使用 `mcp/list` 标识和完整 `mcpServers` 配置计算独立缓存键。缓存文件采用版本 1 JSON 格式，每个文件最多保留 1024 条。
 
-MCP 方法缓存记录的 `result` 是远程 MCP 响应经 Go SDK 解码后由程序重新编码的 JSON；`mcp list` 的 `result` 是程序从各服务握手 instructions 汇总的 JSON 数组。`cachedAt` 是程序成功写入时生成的时间戳，不是 MCP 服务返回的内容。有效期根据当前时间和 `cachedAt` 计算，不使用缓存文件修改时间。未来时间戳、过期记录或无效结果不会命中。
+MCP 方法缓存记录的 `result` 是远程 MCP 响应经 Go SDK 解码后由程序重新编码的 JSON；`mcp list` 的 `result` 是程序按配置优先级汇总的服务说明 JSON 数组。`cachedAt` 是程序成功写入时生成的时间戳，不是 MCP 服务返回的内容。有效期根据当前时间和 `cachedAt` 计算，不使用缓存文件修改时间。未来时间戳、过期记录或无效结果不会命中。
 
-每次 CLI 调用都会重新读取配置，并比较配置路径、存在状态、修改时间、大小和 SHA-256 内容摘要。配置创建、删除或变化会清除对应作用域的列表缓存。有效缓存命中时无需 Integration 服务或远程服务；过期后只有下一次相应的 MCP 方法列表或 `mcp list` 调用才会请求远程并更新缓存，没有后台主动拉取。
+每次 CLI 调用都会重新读取配置，并比较配置路径、存在状态、修改时间、大小和 SHA-256 内容摘要。配置创建、删除或变化（包括 `instructions` 修改）会清除对应作用域的列表缓存。有效缓存命中时无需 Integration 服务、远程 HTTP 服务或 stdio 子进程；过期后只有下一次相应的 MCP 方法列表或 `mcp list` 调用才会重新连接或启动进程并更新缓存，没有后台主动拉取。缓存失效后会按新配置重新选择本地 `instructions` 或握手说明。
 
 缓存写入使用同目录临时文件并原子替换；程序新建的缓存目录权限为 `0700`，缓存及指纹文件权限为 `0600`。缓存写入失败会使本次列表调用返回错误。
 

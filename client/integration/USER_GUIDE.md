@@ -85,7 +85,7 @@ cd /path/to/deepright/cli/module/integration
 }
 ```
 
-用户运行目录中的 `mcp.json` 使用 `mcpServers` 对象声明远程 Streamable HTTP 服务：
+用户运行目录中的 `mcp.json` 使用 `mcpServers` 对象声明 Streamable HTTP 或 stdio MCP 服务：
 
 ```json
 {
@@ -101,7 +101,25 @@ cd /path/to/deepright/cli/module/integration
 }
 ```
 
-CLI 在自身进程中读取实际选中的 `mcp.json`，并直接连接所选远程服务；无需启动 Integration 常驻服务。成功时命令将结果 JSON 写到标准输出；参数错误、配置错误、服务不可用和远程调用错误写到标准错误并返回非零状态。
+stdio 服务可使用标准的 `command`/`args` 格式（不需要 `type`），并可配置 `env`：
+
+```json
+{
+  "mcpServers": {
+    "open-computer-use": {
+      "command": "open-computer-use",
+      "args": ["mcp"],
+      "env": {
+        "API_TOKEN": "YOUR_TOKEN"
+      }
+    }
+  }
+}
+```
+
+stdio `command` 按可执行程序直接启动，不经过 shell；`args` 逐项传递，子进程继承 Integration 环境，`env` 覆盖同名变量。服务级非空 `instructions` 可为 HTTP 和 stdio 服务覆盖 `mcp list` 的握手说明。
+
+CLI 在自身进程中读取实际选中的 `mcp.json`，直接连接所选 HTTP 服务或启动 stdio 子进程；无需启动 Integration 常驻服务。成功时命令将结果 JSON 写到标准输出；参数错误、配置错误、服务不可用和远程调用错误写到标准错误并返回非零状态。
 
 使用 `integration mcp` 指定 MCP 方法和服务名。`--param` 接收方法的 JSON 参数对象，工具调用示例：
 
@@ -118,11 +136,11 @@ CLI 在自身进程中读取实际选中的 `mcp.json`，并直接连接所选�
 ./integration mcp --method "resources/list" --server remote-name
 ```
 
-`integration mcp list` 返回 JSON 数组，按配置中的服务名称排序。`name` 是 `mcpServers` 中的别名；`description` 来自握手响应的 `instructions`。Go SDK 对 Modern `2026-07-28` 服务从 `server/discover` 获取 instructions，对 Legacy 服务从 `initialize` 获取。该结果按 `mcp.interval` 缓存；命中时不连接远端，过期后才握手所有服务。某个服务无法连接时，其条目带 `error`，其它服务仍会返回；部分失败时命令退出码为 1，部分结果不缓存。
+`integration mcp list` 返回 JSON 数组，按配置中的服务名称排序。`name` 是 `mcpServers` 中的别名；`description` 优先使用服务配置中非空的 `instructions`，否则使用握手响应的 `instructions`。Go SDK 对 Modern `2026-07-28` 服务从 `server/discover` 获取握手说明，对 Legacy 服务从 `initialize` 获取。该结果按 `mcp.interval` 缓存；命中时不连接远端，过期后才握手所有服务。某个服务无法连接时，其条目保留已配置的非空 `instructions`（如有）并带 `error`，其它服务仍会返回；部分失败时命令退出码为 1，部分结果不缓存。
 
-方法调用按需为 `--server` 指定的远程服务建立 Streamable HTTP MCP session，并在命令结束时关闭 session 和 HTTP client。有效期内的列表缓存可直接返回，不要求连接远程服务。
+方法调用按需为 `--server` 指定的 HTTP 服务或 stdio 子进程建立 MCP session，并在命令结束时关闭 session、释放 HTTP client 或停止子进程。有效期内的列表缓存可直接返回，不要求连接服务或启动子进程。
 
-`tools/list`、`prompts/list`、`resources/list` 的成功结果以及握手完整成功的 `mcp list` 结果按 `mcp.interval` 秒缓存；缓存键区分服务配置、方法和请求参数，`mcp list` 使用完整服务配置作为缓存键。缓存与实际选中的 `mcp.json` 分开放在同目录的 `mcp-cache/` 子目录，可跨命令调用保留。全局调用使用 `mcp-cache/global.json`；Agent 调用使用 `mcp-cache/agent-<Agent标识摘要>.json`，即使回退到全局配置，也不会与全局或其他 Agent 共用缓存。配置变化时缓存会清空。配置源指纹也保存在 `mcp-cache/` 中。缓存项的 `result` 对 MCP 方法是远程响应经 Go SDK 解码后重新编码的 JSON，对 `mcp list` 是从握手 instructions 汇总的 JSON；`cachedAt` 是程序写入缓存时记录的时间。过期后在下一次相应请求时访问远程服务并更新缓存；`tools/call` 每次请求远程服务、不缓存。
+`tools/list`、`prompts/list`、`resources/list` 的成功结果以及握手完整成功的 `mcp list` 结果按 `mcp.interval` 秒缓存；缓存键区分完整服务配置（包括传输类型、command/args/env、URL/headers 和 `instructions`）、方法和请求参数，`mcp list` 使用完整服务配置作为缓存键。缓存与实际选中的 `mcp.json` 分开放在同目录的 `mcp-cache/` 子目录，可跨命令调用保留。全局调用使用 `mcp-cache/global.json`；Agent 调用使用 `mcp-cache/agent-<Agent标识摘要>.json`，即使回退到全局配置，也不会与全局或其他 Agent 共用缓存。配置变化时缓存会清空，包括服务 `instructions` 的修改。配置源指纹也保存在 `mcp-cache/` 中。缓存项的 `result` 对 MCP 方法是服务响应经 Go SDK 解码后重新编码的 JSON，对 `mcp list` 是按配置优先级汇总的服务说明 JSON；`cachedAt` 是程序写入缓存时记录的时间。过期后在下一次相应请求时连接 HTTP 服务或启动 stdio 子进程并更新缓存；`tools/call` 每次请求 MCP 服务、不缓存。
 
 目录形式的发布包支持在应用目录下的 `config/config.json` 作为启动配置，也就是与 `integration` 同目录的 `config` 文件夹内读取。macOS `.app` 的配置位置和读写规则见后文“macOS `.app` 配置与代码签名保护”。
 

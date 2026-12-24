@@ -9,15 +9,21 @@ LEGACY_PORT=$((MODERN_PORT - 1))
 MODERN_INSPECTOR_PORT=6274
 LEGACY_INSPECTOR_PORT=$((MODERN_INSPECTOR_PORT - 1))
 LEGACY_INSPECTOR_SANDBOX_PORT=$((LEGACY_INSPECTOR_PORT - 1))
+STDIO_INSPECTOR_PORT=$((MODERN_INSPECTOR_PORT + 2))
+STDIO_INSPECTOR_SANDBOX_PORT=$((STDIO_INSPECTOR_PORT + 1))
+STDIO_INSPECTOR_APP_ORIGIN_PORT=$((STDIO_INSPECTOR_PORT + 3))
 MODERN_PYTHON="$RUNTIME_DIR/.venv/bin/python"
 LEGACY_PYTHON="$RUNTIME_DIR/.venv-legacy/bin/python"
 SERVER_SCRIPT="$ROOT_DIR/server.py"
 LEGACY_SERVER_SCRIPT="$ROOT_DIR/legacy_server.py"
+STDIO_SERVER_SCRIPT="$ROOT_DIR/stdio_server.py"
 SMOKE_TEST_SCRIPT="$ROOT_DIR/mcp_smoke_test.py"
 SERVER_LOG="$RUN_DIR/mcp-server.log"
 LEGACY_SERVER_LOG="$RUN_DIR/mcp-legacy-server.log"
 INSPECTOR_LOG="$RUN_DIR/inspector-web.log"
 LEGACY_INSPECTOR_LOG="$RUN_DIR/inspector-legacy-web.log"
+STDIO_INSPECTOR_LOG="$RUN_DIR/inspector-stdio-web.log"
+STDIO_INSPECTOR_CONFIG="$RUN_DIR/inspector-stdio.json"
 SERVER_PID_FILE="$RUN_DIR/mcp-server.pid"
 LEGACY_SERVER_PID_FILE="$RUN_DIR/mcp-legacy-server.pid"
 INSPECTOR_LAUNCHER_PID_FILE="$RUN_DIR/inspector-launcher.pid"
@@ -26,6 +32,9 @@ INSPECTOR_URL_FILE="$RUN_DIR/inspector-url"
 LEGACY_INSPECTOR_LAUNCHER_PID_FILE="$RUN_DIR/inspector-legacy-launcher.pid"
 LEGACY_INSPECTOR_WEB_PID_FILE="$RUN_DIR/inspector-legacy-web.pid"
 LEGACY_INSPECTOR_URL_FILE="$RUN_DIR/inspector-legacy-url"
+STDIO_INSPECTOR_LAUNCHER_PID_FILE="$RUN_DIR/inspector-stdio-launcher.pid"
+STDIO_INSPECTOR_WEB_PID_FILE="$RUN_DIR/inspector-stdio-web.pid"
+STDIO_INSPECTOR_URL_FILE="$RUN_DIR/inspector-stdio-url"
 NODE_HOME="${MCP_NODE_HOME:-${HOME}/.local/node-v22.24.0}"
 
 usage() {
@@ -58,6 +67,7 @@ is_managed_process() {
     legacy) [[ "$command" == *"$LEGACY_SERVER_SCRIPT"* || "$command" == *"$RUNTIME_DIR/legacy_server.py"* ]] ;;
     modern_inspector) [[ "$command" == *"@modelcontextprotocol/inspector@latest --web --config $ROOT_DIR/inspector-modern.json"* || "$command" == *"inspector --web --config $ROOT_DIR/inspector-modern.json"* || "$command" == *"@modelcontextprotocol/inspector@latest --web --config $RUNTIME_DIR/inspector-modern.json"* || "$command" == *"inspector --web --config $RUNTIME_DIR/inspector-modern.json"* || "$command" == *"@modelcontextprotocol/inspector@latest --web --server-url http://localhost:$MODERN_PORT/mcp"* || "$command" == *"inspector --web --server-url http://localhost:$MODERN_PORT/mcp"* ]] ;;
     legacy_inspector) [[ "$command" == *"@modelcontextprotocol/inspector@latest --web --config $ROOT_DIR/inspector-legacy.json"* || "$command" == *"inspector --web --config $ROOT_DIR/inspector-legacy.json"* || "$command" == *"@modelcontextprotocol/inspector@latest --web --config $RUNTIME_DIR/inspector-legacy.json"* || "$command" == *"inspector --web --config $RUNTIME_DIR/inspector-legacy.json"* || "$command" == *"@modelcontextprotocol/inspector@latest --web --server-url http://127.0.0.1:$LEGACY_PORT/mcp"* || "$command" == *"inspector --web --server-url http://127.0.0.1:$LEGACY_PORT/mcp"* || "$command" == *"@modelcontextprotocol/inspector@latest --web --server-url http://127.0.0.1:$LEGACY_PORT/sse"* || "$command" == *"inspector --web --server-url http://127.0.0.1:$LEGACY_PORT/sse"* ]] ;;
+    stdio_inspector) [[ "$command" == *"@modelcontextprotocol/inspector@latest --web --config $STDIO_INSPECTOR_CONFIG"* || "$command" == *"inspector --web --config $STDIO_INSPECTOR_CONFIG"* ]] ;;
     *) return 1 ;;
   esac
 }
@@ -72,6 +82,52 @@ is_service_ready() {
   local pid="$2"
   local port="$3"
   is_managed_process "$kind" "$pid" && [[ -n "$(port_pids "$port")" ]]
+}
+
+is_stdio_inspector_ready() {
+  local pid="$1"
+  is_managed_process stdio_inspector "$pid" && \
+    [[ -n "$(port_pids "$STDIO_INSPECTOR_PORT")" ]] && \
+    [[ -n "$(port_pids "$STDIO_INSPECTOR_SANDBOX_PORT")" ]] && \
+    [[ -n "$(port_pids "$STDIO_INSPECTOR_APP_ORIGIN_PORT")" ]]
+}
+
+read_inspector_url() {
+  local log_file="$1"
+  local port="$2"
+  grep -Eo "http://(127\\.0\\.0\\.1|localhost):${port}/?\\?MCP_(PROXY_AUTH_TOKEN|INSPECTOR_API_TOKEN)=[^[:space:]]+" "$log_file" 2>/dev/null | head -1 || true
+}
+
+write_stdio_inspector_config() {
+  "$MODERN_PYTHON" - "$STDIO_INSPECTOR_CONFIG" "$MODERN_PYTHON" "$STDIO_SERVER_SCRIPT" "$ROOT_DIR" <<'PY'
+import json
+import os
+import sys
+
+destination, command, script, working_directory = sys.argv[1:]
+working_directory = os.path.abspath(working_directory)
+python_path = os.path.abspath(command)
+script_path = os.path.relpath(os.path.abspath(script), working_directory)
+try:
+    python_command = os.path.relpath(python_path, working_directory)
+except ValueError:
+    python_command = python_path
+config = {
+    "mcpServers": {
+        "string-length-stdio": {
+            "type": "stdio",
+            "command": python_command,
+            "args": [script_path],
+            "cwd": ".",
+            "protocolEra": "modern",
+        }
+    }
+}
+with open(destination, "w", encoding="utf-8") as output:
+    json.dump(config, output, indent=2)
+    output.write("\n")
+PY
+  chmod 600 "$STDIO_INSPECTOR_CONFIG"
 }
 
 kill_tree() {
@@ -96,6 +152,8 @@ stop_services() {
   local modern_launcher_pid
   local legacy_inspector_pid
   local legacy_launcher_pid
+  local stdio_inspector_pid
+  local stdio_launcher_pid
   local server_pid
   local legacy_server_pid
 
@@ -103,6 +161,8 @@ stop_services() {
   modern_launcher_pid="$(read_pid "$INSPECTOR_LAUNCHER_PID_FILE")"
   legacy_inspector_pid="$(read_pid "$LEGACY_INSPECTOR_WEB_PID_FILE")"
   legacy_launcher_pid="$(read_pid "$LEGACY_INSPECTOR_LAUNCHER_PID_FILE")"
+  stdio_inspector_pid="$(read_pid "$STDIO_INSPECTOR_WEB_PID_FILE")"
+  stdio_launcher_pid="$(read_pid "$STDIO_INSPECTOR_LAUNCHER_PID_FILE")"
   server_pid="$(read_pid "$SERVER_PID_FILE")"
   legacy_server_pid="$(read_pid "$LEGACY_SERVER_PID_FILE")"
 
@@ -111,6 +171,12 @@ stop_services() {
   fi
   if [[ "$legacy_inspector_pid" != "$legacy_launcher_pid" ]] && is_managed_process legacy_inspector "$legacy_inspector_pid"; then
     kill_tree "$legacy_inspector_pid"
+  fi
+  if is_managed_process stdio_inspector "$stdio_launcher_pid"; then
+    kill_tree "$stdio_launcher_pid"
+  fi
+  if [[ "$stdio_inspector_pid" != "$stdio_launcher_pid" ]] && is_managed_process stdio_inspector "$stdio_inspector_pid"; then
+    kill_tree "$stdio_inspector_pid"
   fi
   if is_managed_process modern_inspector "$modern_launcher_pid"; then
     kill_tree "$modern_launcher_pid"
@@ -127,8 +193,9 @@ stop_services() {
 
   rm -f "$INSPECTOR_WEB_PID_FILE" "$INSPECTOR_LAUNCHER_PID_FILE" "$INSPECTOR_URL_FILE" \
     "$LEGACY_INSPECTOR_WEB_PID_FILE" "$LEGACY_INSPECTOR_LAUNCHER_PID_FILE" "$LEGACY_INSPECTOR_URL_FILE" \
+    "$STDIO_INSPECTOR_WEB_PID_FILE" "$STDIO_INSPECTOR_LAUNCHER_PID_FILE" "$STDIO_INSPECTOR_URL_FILE" "$STDIO_INSPECTOR_CONFIG" \
     "$SERVER_PID_FILE" "$LEGACY_SERVER_PID_FILE"
-  echo "Stopped both MCP servers and both Inspector Web instances."
+  echo "Stopped both HTTP MCP servers and all three Inspector Web instances."
 }
 
 show_status() {
@@ -138,11 +205,14 @@ show_status() {
   local modern_inspector_url
   local legacy_inspector_pid
   local legacy_inspector_url
+  local stdio_inspector_pid
+  local stdio_inspector_url
 
   server_pid="$(read_pid "$SERVER_PID_FILE")"
   legacy_server_pid="$(read_pid "$LEGACY_SERVER_PID_FILE")"
   modern_inspector_pid="$(read_pid "$INSPECTOR_WEB_PID_FILE")"
   legacy_inspector_pid="$(read_pid "$LEGACY_INSPECTOR_WEB_PID_FILE")"
+  stdio_inspector_pid="$(read_pid "$STDIO_INSPECTOR_WEB_PID_FILE")"
   if is_service_ready server "$server_pid" "$MODERN_PORT"; then
     echo "Modern MCP server: running (PID $server_pid) at http://localhost:$MODERN_PORT/mcp"
   else
@@ -169,6 +239,14 @@ show_status() {
   else
     echo "Legacy Inspector Web: stopped"
   fi
+  if is_stdio_inspector_ready "$stdio_inspector_pid"; then
+    stdio_inspector_url="$(cat "$STDIO_INSPECTOR_URL_FILE" 2>/dev/null || true)"
+    echo "stdio MCP service: configured (Inspector launches it over stdio when connected; no HTTP port or headers)"
+    echo "stdio Inspector Web: running (PID $stdio_inspector_pid) at http://127.0.0.1:$STDIO_INSPECTOR_PORT"
+    [[ -n "$stdio_inspector_url" ]] && echo "stdio Inspector URL: $stdio_inspector_url"
+  else
+    echo "stdio Inspector Web: stopped"
+  fi
 }
 
 start_services() {
@@ -180,23 +258,28 @@ start_services() {
   local legacy_inspector_pid
   local legacy_launcher_pid
   local legacy_inspector_url
+  local stdio_inspector_pid
+  local stdio_launcher_pid
+  local stdio_inspector_url
   local attempt
 
   server_pid="$(read_pid "$SERVER_PID_FILE")"
   legacy_server_pid="$(read_pid "$LEGACY_SERVER_PID_FILE")"
   modern_inspector_pid="$(read_pid "$INSPECTOR_WEB_PID_FILE")"
   legacy_inspector_pid="$(read_pid "$LEGACY_INSPECTOR_WEB_PID_FILE")"
+  stdio_inspector_pid="$(read_pid "$STDIO_INSPECTOR_WEB_PID_FILE")"
   if is_service_ready server "$server_pid" "$MODERN_PORT" && \
       is_service_ready legacy "$legacy_server_pid" "$LEGACY_PORT" && \
       is_service_ready modern_inspector "$modern_inspector_pid" "$MODERN_INSPECTOR_PORT" && \
-      is_service_ready legacy_inspector "$legacy_inspector_pid" "$LEGACY_INSPECTOR_PORT"; then
+      is_service_ready legacy_inspector "$legacy_inspector_pid" "$LEGACY_INSPECTOR_PORT" && \
+      is_stdio_inspector_ready "$stdio_inspector_pid"; then
     show_status
-    echo "Both MCP servers and both Inspector Web instances are already running."
+    echo "Both HTTP MCP servers and all three Inspector Web instances are already running."
     return 0
   fi
 
-  if [[ ! -x "$MODERN_PYTHON" ]] || [[ ! -f "$SERVER_SCRIPT" ]]; then
-    echo "Modern MCP runtime is missing. Create $RUNTIME_DIR/.venv and install the dependency from pyproject.toml." >&2
+  if [[ ! -x "$MODERN_PYTHON" ]] || [[ ! -f "$SERVER_SCRIPT" ]] || [[ ! -f "$STDIO_SERVER_SCRIPT" ]]; then
+    echo "Modern/stdio MCP runtime or server script is missing. Create $RUNTIME_DIR/.venv and install the dependency from pyproject.toml." >&2
     exit 1
   fi
   if [[ ! -x "$LEGACY_PYTHON" ]] || ! "$LEGACY_PYTHON" -c 'import fastmcp' >/dev/null 2>&1; then
@@ -237,6 +320,18 @@ start_services() {
   if ! is_service_ready legacy_inspector "$legacy_inspector_pid" "$LEGACY_INSPECTOR_PORT" && \
       [[ -n "$(port_pids "$LEGACY_INSPECTOR_SANDBOX_PORT")" ]]; then
     echo "Port $LEGACY_INSPECTOR_SANDBOX_PORT is already in use; free it before starting the legacy Inspector." >&2
+    exit 1
+  fi
+  if ! is_stdio_inspector_ready "$stdio_inspector_pid" && [[ -n "$(port_pids "$STDIO_INSPECTOR_PORT")" ]]; then
+    echo "Port $STDIO_INSPECTOR_PORT is already in use; stop that Inspector before starting the stdio Inspector." >&2
+    exit 1
+  fi
+  if ! is_stdio_inspector_ready "$stdio_inspector_pid" && [[ -n "$(port_pids "$STDIO_INSPECTOR_SANDBOX_PORT")" ]]; then
+    echo "Port $STDIO_INSPECTOR_SANDBOX_PORT is already in use; free it before starting the stdio Inspector." >&2
+    exit 1
+  fi
+  if ! is_stdio_inspector_ready "$stdio_inspector_pid" && [[ -n "$(port_pids "$STDIO_INSPECTOR_APP_ORIGIN_PORT")" ]]; then
+    echo "Port $STDIO_INSPECTOR_APP_ORIGIN_PORT is already in use; free it before starting the stdio Inspector." >&2
     exit 1
   fi
 
@@ -315,7 +410,7 @@ start_services() {
         tail -60 "$INSPECTOR_LOG" >&2
         exit 1
       fi
-      modern_inspector_url="$(sed -n "s/^[[:space:]]*\\(http:\/\/127\\.0\\.0\\.1:$MODERN_INSPECTOR_PORT?MCP_INSPECTOR_API_TOKEN=[^[:space:]]*\\).*/\\1/p" "$INSPECTOR_LOG" | head -1)"
+      modern_inspector_url="$(read_inspector_url "$INSPECTOR_LOG" "$MODERN_INSPECTOR_PORT")"
       if [[ -n "$modern_inspector_url" ]] && [[ -n "$(port_pids "$MODERN_INSPECTOR_PORT")" ]]; then
         break
       fi
@@ -361,7 +456,7 @@ start_services() {
         tail -60 "$LEGACY_INSPECTOR_LOG" >&2
         exit 1
       fi
-      legacy_inspector_url="$(sed -n "s/^[[:space:]]*\\(http:\/\/127\\.0\\.0\\.1:$LEGACY_INSPECTOR_PORT?MCP_INSPECTOR_API_TOKEN=[^[:space:]]*\\).*/\\1/p" "$LEGACY_INSPECTOR_LOG" | head -1)"
+      legacy_inspector_url="$(read_inspector_url "$LEGACY_INSPECTOR_LOG" "$LEGACY_INSPECTOR_PORT")"
       if [[ -n "$legacy_inspector_url" ]] && [[ -n "$(port_pids "$LEGACY_INSPECTOR_PORT")" ]]; then
         break
       fi
@@ -378,6 +473,62 @@ start_services() {
     chmod 600 "$LEGACY_INSPECTOR_LOG" "$LEGACY_INSPECTOR_URL_FILE"
     open "$legacy_inspector_url"
     echo "Legacy Inspector URL: $legacy_inspector_url"
+  fi
+
+  if ! is_stdio_inspector_ready "$stdio_inspector_pid"; then
+    stdio_launcher_pid="$(read_pid "$STDIO_INSPECTOR_LAUNCHER_PID_FILE")"
+    if is_managed_process stdio_inspector "$stdio_launcher_pid"; then
+      kill_tree "$stdio_launcher_pid"
+    fi
+    if [[ "$stdio_inspector_pid" != "$stdio_launcher_pid" ]] && \
+        is_managed_process stdio_inspector "$stdio_inspector_pid"; then
+      kill_tree "$stdio_inspector_pid"
+    fi
+    write_stdio_inspector_config
+    : > "$STDIO_INSPECTOR_LOG"
+    (
+      cd "$ROOT_DIR"
+      CLIENT_PORT="$STDIO_INSPECTOR_PORT" \
+        MCP_SANDBOX_PORT="$STDIO_INSPECTOR_SANDBOX_PORT" \
+        MCP_APP_ORIGIN_PORT="$STDIO_INSPECTOR_APP_ORIGIN_PORT" \
+        PATH="$NODE_HOME/bin:$PATH" MCP_AUTO_OPEN_ENABLED=false nohup "$NODE_HOME/bin/npx" -y \
+          @modelcontextprotocol/inspector@latest --web \
+          --config "$STDIO_INSPECTOR_CONFIG" >> "$STDIO_INSPECTOR_LOG" 2>&1 < /dev/null &
+      echo "$!" > "$STDIO_INSPECTOR_LAUNCHER_PID_FILE"
+    )
+    stdio_launcher_pid="$(read_pid "$STDIO_INSPECTOR_LAUNCHER_PID_FILE")"
+    echo "$stdio_launcher_pid" > "$STDIO_INSPECTOR_LAUNCHER_PID_FILE"
+    echo "Starting the independent stdio MCP Inspector Web..."
+
+    stdio_inspector_url=""
+    for attempt in $(seq 1 120); do
+      if ! is_running "$stdio_launcher_pid"; then
+        echo "stdio Inspector Web failed to start. See $STDIO_INSPECTOR_LOG" >&2
+        tail -60 "$STDIO_INSPECTOR_LOG" >&2
+        exit 1
+      fi
+      stdio_inspector_url="$(read_inspector_url "$STDIO_INSPECTOR_LOG" "$STDIO_INSPECTOR_PORT")"
+      if [[ -n "$stdio_inspector_url" ]] && \
+          [[ -n "$(port_pids "$STDIO_INSPECTOR_PORT")" ]] && \
+          [[ -n "$(port_pids "$STDIO_INSPECTOR_SANDBOX_PORT")" ]] && \
+          [[ -n "$(port_pids "$STDIO_INSPECTOR_APP_ORIGIN_PORT")" ]]; then
+        break
+      fi
+      sleep 0.5
+    done
+    stdio_inspector_pid="$(port_pids "$STDIO_INSPECTOR_PORT" | head -1)"
+    if [[ -z "$stdio_inspector_url" || -z "$stdio_inspector_pid" ]] || \
+        [[ -z "$(port_pids "$STDIO_INSPECTOR_SANDBOX_PORT")" ]] || \
+        [[ -z "$(port_pids "$STDIO_INSPECTOR_APP_ORIGIN_PORT")" ]]; then
+      echo "Timed out waiting for the stdio Inspector Web. See $STDIO_INSPECTOR_LOG" >&2
+      tail -60 "$STDIO_INSPECTOR_LOG" >&2
+      exit 1
+    fi
+    echo "$stdio_inspector_pid" > "$STDIO_INSPECTOR_WEB_PID_FILE"
+    printf '%s\n' "$stdio_inspector_url" > "$STDIO_INSPECTOR_URL_FILE"
+    chmod 600 "$STDIO_INSPECTOR_LOG" "$STDIO_INSPECTOR_URL_FILE"
+    open "$stdio_inspector_url"
+    echo "stdio Inspector URL: $stdio_inspector_url"
   fi
 
   show_status

@@ -1,4 +1,4 @@
-// Package mcpproxy calls remote MCP servers over Streamable HTTP.
+// Package mcpproxy calls MCP servers over Streamable HTTP or stdio.
 package mcpproxy
 
 import (
@@ -14,7 +14,9 @@ import (
 	"net/textproto"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -25,17 +27,22 @@ import (
 
 const (
 	serverTypeHTTP  = "http"
+	serverTypeStdio = "stdio"
 	cacheVersion    = 1
 	maxCacheEntries = 1024
 )
 
 var ErrServerNotConnected = errors.New("MCP server does not have an active connection")
 
-// Server describes one remote Streamable HTTP MCP server.
+// Server describes one configured HTTP or stdio MCP server.
 type Server struct {
-	Type    string            `json:"type"`
-	URL     string            `json:"url"`
-	Headers map[string]string `json:"headers,omitempty"`
+	Type         string            `json:"type"`
+	URL          string            `json:"url"`
+	Headers      map[string]string `json:"headers,omitempty"`
+	Instructions string            `json:"instructions,omitempty"`
+	Command      string            `json:"command,omitempty"`
+	Args         []string          `json:"args,omitempty"`
+	Env          map[string]string `json:"env,omitempty"`
 }
 
 // Config is the mcpServers section of an MCP client configuration file.
@@ -81,20 +88,99 @@ func ParseConfig(data []byte) (Config, error) {
 		if err := json.Unmarshal(raw, &server); err != nil {
 			return Config{}, fmt.Errorf("parse MCP server %q: %w", name, err)
 		}
-		if strings.ToLower(strings.TrimSpace(server.Type)) != serverTypeHTTP {
-			return Config{}, fmt.Errorf("MCP server %q must use type http", name)
+		server.Type = strings.ToLower(strings.TrimSpace(server.Type))
+		if server.Type == "" && strings.TrimSpace(server.Command) != "" {
+			// Standard mcpServers stdio entries omit a transport type.
+			server.Type = serverTypeStdio
 		}
-		server.Type = serverTypeHTTP
-		server.URL = strings.TrimSpace(server.URL)
-		if err := validateEndpoint(server.URL); err != nil {
-			return Config{}, fmt.Errorf("MCP server %q has an invalid URL", name)
-		}
-		if err := validateHeaders(server.Headers); err != nil {
-			return Config{}, fmt.Errorf("MCP server %q has invalid headers: %w", name, err)
+		switch server.Type {
+		case serverTypeHTTP:
+			if server.Command != "" || server.Args != nil || server.Env != nil {
+				return Config{}, fmt.Errorf("MCP server %q using type http cannot specify command, args, or env", name)
+			}
+			server.URL = strings.TrimSpace(server.URL)
+			if err := validateEndpoint(server.URL); err != nil {
+				return Config{}, fmt.Errorf("MCP server %q has an invalid URL", name)
+			}
+			if err := validateHeaders(server.Headers); err != nil {
+				return Config{}, fmt.Errorf("MCP server %q has invalid headers: %w", name, err)
+			}
+		case serverTypeStdio:
+			if strings.TrimSpace(server.Command) == "" || strings.ContainsRune(server.Command, '\x00') {
+				return Config{}, fmt.Errorf("MCP server %q using stdio must specify a valid command", name)
+			}
+			if server.URL != "" || len(server.Headers) != 0 {
+				return Config{}, fmt.Errorf("MCP server %q using stdio cannot specify url or headers", name)
+			}
+			for _, arg := range server.Args {
+				if strings.ContainsRune(arg, '\x00') {
+					return Config{}, fmt.Errorf("MCP server %q has an argument containing NUL", name)
+				}
+			}
+			if err := validateEnvironment(server.Env); err != nil {
+				return Config{}, fmt.Errorf("MCP server %q has invalid env: %w", name, err)
+			}
+		default:
+			return Config{}, fmt.Errorf("MCP server %q must use type http or specify a stdio command", name)
 		}
 		servers[name] = server
 	}
 	return Config{Servers: servers}, nil
+}
+
+func validateEnvironment(environment map[string]string) error {
+	for name, value := range environment {
+		if name == "" || strings.ContainsAny(name, "=\x00") {
+			return errors.New("environment variable names must be non-empty and cannot contain '=' or NUL")
+		}
+		if strings.ContainsRune(value, '\x00') {
+			return fmt.Errorf("environment variable %q contains NUL", name)
+		}
+	}
+	return nil
+}
+
+func commandEnvironment(overrides map[string]string) []string {
+	if len(overrides) == 0 {
+		return nil
+	}
+	type variable struct {
+		name  string
+		value string
+	}
+	variables := make(map[string]variable, len(os.Environ())+len(overrides))
+	var special []string
+	normalizeName := func(name string) string {
+		if runtime.GOOS == "windows" {
+			return strings.ToUpper(name)
+		}
+		return name
+	}
+	for _, entry := range os.Environ() {
+		name, value, ok := strings.Cut(entry, "=")
+		if !ok {
+			continue
+		}
+		if name == "" {
+			special = append(special, entry)
+			continue
+		}
+		variables[normalizeName(name)] = variable{name: name, value: value}
+	}
+	for name, value := range overrides {
+		variables[normalizeName(name)] = variable{name: name, value: value}
+	}
+	names := make([]string, 0, len(variables))
+	for name := range variables {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	result := append([]string(nil), special...)
+	for _, name := range names {
+		entry := variables[name]
+		result = append(result, entry.name+"="+entry.value)
+	}
+	return result
 }
 
 func validateEndpoint(raw string) error {
@@ -152,9 +238,10 @@ type remoteSession struct {
 	httpClient *http.Client
 }
 
-// ServerDescription reports a configured server's local name and the
-// instructions returned by its MCP handshake. Error is populated when the
-// server could not be reached or initialized.
+// ServerDescription reports a configured server's local name and description.
+// A non-empty configured instructions value takes precedence over the MCP
+// handshake instructions. Error is populated when the server could not be
+// reached or initialized.
 type ServerDescription struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
@@ -209,34 +296,18 @@ func (p *Proxy) Connect(ctx context.Context) map[string]error {
 			continue
 		}
 		server := p.config.Servers[name]
-		base, ok := http.DefaultTransport.(*http.Transport)
-		if !ok {
-			connectErrors[name] = errors.New("default HTTP transport does not support keep-alive")
-			continue
-		}
 		wg.Add(1)
-		go func(name string, server Server, base *http.Transport) {
+		go func(name string, server Server) {
 			defer wg.Done()
-			transport := base.Clone()
-			httpClient := &http.Client{Transport: headerTransport{base: transport, headers: server.Headers}}
-			client := mcp.NewClient(
-				&mcp.Implementation{Name: "deepright-integration", Version: "1.0.0"},
-				&mcp.ClientOptions{KeepAlive: 30 * time.Second},
-			)
 			connectCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
-			session, err := client.Connect(connectCtx, &mcp.StreamableClientTransport{
-				Endpoint:             server.URL,
-				HTTPClient:           httpClient,
-				DisableStandaloneSSE: true,
-			}, nil)
+			remote, err := connectRemote(connectCtx, server)
 			cancel()
 			if err != nil {
-				httpClient.CloseIdleConnections()
 				results <- connectResult{name: name, err: err}
 				return
 			}
-			results <- connectResult{name: name, remote: &remoteSession{session: session, httpClient: httpClient}}
-		}(name, server, base)
+			results <- connectResult{name: name, remote: remote}
+		}(name, server)
 	}
 	wg.Wait()
 	close(results)
@@ -248,6 +319,43 @@ func (p *Proxy) Connect(ctx context.Context) map[string]error {
 		p.sessions[result.name] = result.remote
 	}
 	return connectErrors
+}
+
+func connectRemote(ctx context.Context, server Server) (*remoteSession, error) {
+	client := mcp.NewClient(
+		&mcp.Implementation{Name: "deepright-integration", Version: "1.0.0"},
+		&mcp.ClientOptions{KeepAlive: 30 * time.Second},
+	)
+	var transport mcp.Transport
+	var httpClient *http.Client
+	switch server.Type {
+	case serverTypeHTTP:
+		base, ok := http.DefaultTransport.(*http.Transport)
+		if !ok {
+			return nil, errors.New("default HTTP transport does not support keep-alive")
+		}
+		httpClient = &http.Client{Transport: headerTransport{base: base.Clone(), headers: server.Headers}}
+		transport = &mcp.StreamableClientTransport{
+			Endpoint:             server.URL,
+			HTTPClient:           httpClient,
+			DisableStandaloneSSE: true,
+		}
+	case serverTypeStdio:
+		command := exec.Command(server.Command, server.Args...)
+		command.Env = commandEnvironment(server.Env)
+		command.Stderr = os.Stderr
+		transport = &mcp.CommandTransport{Command: command}
+	default:
+		return nil, fmt.Errorf("unsupported MCP transport type %q", server.Type)
+	}
+	session, err := client.Connect(ctx, transport, nil)
+	if err != nil {
+		if httpClient != nil {
+			httpClient.CloseIdleConnections()
+		}
+		return nil, fmt.Errorf("connect using %s transport: %w", server.Type, err)
+	}
+	return &remoteSession{session: session, httpClient: httpClient}, nil
 }
 
 // DescribeServers returns cached handshake instructions when valid; otherwise
@@ -293,7 +401,11 @@ func (p *Proxy) DescribeServers(ctx context.Context) ([]ServerDescription, error
 	descriptions := make([]ServerDescription, 0, len(names))
 	var failures []error
 	for _, name := range names {
+		server := p.config.Servers[name]
 		item := ServerDescription{Name: name}
+		if strings.TrimSpace(server.Instructions) != "" {
+			item.Description = server.Instructions
+		}
 		if err := connectErrors[name]; err != nil {
 			item.Error = err.Error()
 			failures = append(failures, fmt.Errorf("MCP server %q: %w", name, err))
@@ -308,8 +420,10 @@ func (p *Proxy) DescribeServers(ctx context.Context) ([]ServerDescription, error
 			descriptions = append(descriptions, item)
 			continue
 		}
-		if result := remote.session.InitializeResult(); result != nil {
-			item.Description = result.Instructions
+		if item.Description == "" {
+			if result := remote.session.InitializeResult(); result != nil {
+				item.Description = result.Instructions
+			}
 		}
 		descriptions = append(descriptions, item)
 	}
@@ -372,7 +486,7 @@ func (p *Proxy) SetInterval(interval time.Duration) error {
 	return nil
 }
 
-// Close releases every persistent MCP session and its HTTP connection pool.
+// Close releases every persistent MCP session, stdio process, and HTTP connection pool.
 func (p *Proxy) Close() error {
 	if p == nil {
 		return nil

@@ -38,7 +38,7 @@ func runIntegrationMCPCLI(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	method := fs.String("method", "", "MCP method: tools/list, prompts/list, resources/list, or tools/call")
 	param := fs.String("param", "", "JSON object containing MCP method params")
-	server := fs.String("server", "", "remote MCP server name from mcp.json")
+	server := fs.String("server", "", "configured MCP server name from mcp.json")
 	agent := fs.String("agent", "", "Agent directory name under the Agent root")
 	agentDir := fs.String("agent-dir", "", "Agent root directory; defaults to Integration configuration")
 	fs.Usage = func() { printIntegrationMCPHelp(stderr) }
@@ -147,18 +147,18 @@ func printIntegrationMCPListHelp(out io.Writer) {
 	fmt.Fprintln(out, "用法：")
 	fmt.Fprintln(out, "  integration mcp list [--agent NAME] [--agent-dir DIR]")
 	fmt.Fprintln(out)
-	fmt.Fprintln(out, "列出选定配置中的 MCP 服务名称和握手 instructions，输出 JSON 数组。")
+	fmt.Fprintln(out, "列出选定配置中的 MCP 服务名称和说明，输出 JSON 数组。支持 HTTP 和 stdio；非空的服务 instructions 配置优先于握手说明。")
 	fmt.Fprintln(out, "指定 --agent 时，Agent 目录必须存在于选定的 Agent 根目录下。")
 	fmt.Fprintln(out, "Agent 存在但没有 mcp.json 时使用全局配置；Agent 不存在时报错。")
 	fmt.Fprintln(out, "--agent-dir 指定 Agent 根目录；省略时使用 Integration 启动配置、AGENT_DIR 或平台默认目录。")
-	fmt.Fprintln(out, "任一远程服务不可用时，条目会包含 error，命令返回非零状态。")
+	fmt.Fprintln(out, "任一服务不可用时，条目会包含 error，命令返回非零状态。")
 }
 
 func printIntegrationMCPHelp(out io.Writer) {
 	lines := []string{
 		"Integration MCP 协议代理工具：通过命令行与 mcp.json 中配置的 MCP 服务交互。",
-		"它将支持的 MCP 方法请求代理到远程 Streamable HTTP 服务，并返回服务结果。",
-		"该命令直接连接远端服务，无需启动 Integration 常驻服务。",
+		"它将支持的 MCP 方法请求代理到 Streamable HTTP 或 stdio 服务，并返回服务结果。",
+		"该命令直接连接 HTTP 服务或启动 stdio 子进程，无需启动 Integration 常驻服务。",
 		"",
 		"用法",
 		"  integration mcp",
@@ -169,7 +169,7 @@ func printIntegrationMCPHelp(out io.Writer) {
 		"",
 		"命令",
 		"  help                 显示本帮助；help list 显示服务列表命令帮助。",
-		"  list                 获取服务名称和握手说明。",
+		"  list                 获取服务名称和说明；服务配置中的非空 instructions 优先于握手说明。",
 		"",
 		"支持的方法",
 		"  tools/list           获取服务提供的工具，成功结果会缓存。",
@@ -204,13 +204,16 @@ func printIntegrationMCPHelp(out io.Writer) {
 		"      \"mcpServers\": {",
 		"        \"mcp-8000\": {",
 		"          \"type\": \"http\",",
-		"          \"url\": \"http://127.0.0.1:8000/mcp\"",
+		"          \"url\": \"http://127.0.0.1:8000/mcp\",",
+		"          \"instructions\": \"Optional description shown by mcp list.\"",
 		"        }",
 		"      }",
 		"    }",
 		"",
-		"  每个服务都必须有 type=http 和绝对 http/https url。headers 可选，可用于认证，",
-		"  例如 Authorization: Bearer TOKEN。config/config.json 不再配置 mcp.file；",
+		"  HTTP 服务使用 type=http、url 和可选 headers。stdio 服务使用 command、可选 args 和 env；",
+		"  stdio 是标准 mcpServers 格式，省略 type 即可，也接受 type=stdio。command 按程序直接启动，不经过 shell。",
+		"  headers 仅用于 HTTP；instructions 对两种传输都可选，非空时作为 mcp list 的 description，未设置或仅含空白时回退握手响应。",
+		"  config/config.json 不再配置 mcp.file；",
 		"  mcp.interval 是列表缓存的有效期，单位秒，缺省时为 60 秒。",
 		"  可选缓存设置示例：",
 		"    {",
@@ -218,6 +221,19 @@ func printIntegrationMCPHelp(out io.Writer) {
 		"        \"interval\": 60",
 		"      }",
 		"    }",
+		"",
+		"  stdio 服务配置示例：",
+		"    {",
+		"      \"mcpServers\": {",
+		"        \"open-computer-use\": {",
+		"          \"command\": \"open-computer-use\",",
+		"          \"args\": [\"mcp\"],",
+		"          \"env\": {\"API_TOKEN\": \"YOUR_TOKEN\"},",
+		"          \"instructions\": \"Optional local description.\"",
+		"        }",
+		"      }",
+		"    }",
+		"  env 中的值会覆盖同名 Integration 环境变量，其它环境变量继承自 Integration 进程。",
 		"",
 		"Agent 配置规则",
 		"  指定 --agent NAME 后，NAME 必须是 Agent 根目录下已存在的目录。",
@@ -230,11 +246,11 @@ func printIntegrationMCPHelp(out io.Writer) {
 		"从零开始的示例",
 		"  1. 启动一个 MCP Streamable HTTP 服务，地址为 http://127.0.0.1:8000/mcp。",
 		"  2. 按上方配置示例创建全局 mcp.json。",
-		"  3. 握手并查看服务 instructions：",
+		"  3. 查看服务说明（非空的配置 instructions 优先，否则读取握手响应）：",
 		"",
 		"       ./integration mcp list",
 		"",
-		"     输出示例（description 来自 MCP 服务的握手响应）：",
+		"     输出示例（description 可来自服务配置或 MCP 握手响应）：",
 		"",
 		"       [",
 		"         {",
@@ -267,11 +283,13 @@ func printIntegrationMCPHelp(out io.Writer) {
 		"  ./integration mcp --method tools/call --server mcp-8000 --param '{\"name\":\"search\",\"arguments\":{\"query\":\"Go MCP\"}}'",
 		"",
 		"连接与缓存",
-		"  Modern 2026-07-28 和 Legacy 服务由 Go MCP SDK 自动协商。mcp list 从握手取得",
-		"  instructions：Modern 使用 server/discover，Legacy 使用 initialize；它不调用 tools/list。",
+		"  Modern 2026-07-28 和 Legacy 服务由 Go MCP SDK 自动协商。HTTP 和 stdio 使用同一套握手与 MCP 方法。",
+		"  mcp list 的 description 优先使用服务配置中非空的 instructions，否则通过握手获得；Modern 使用",
+		"  server/discover，Legacy 使用 initialize。它不调用 tools/list。",
 		"  tools/list、prompts/list、resources/list 和 mcp list 的成功结果按 mcp.interval 缓存，",
-		"  缓存在选中 mcp.json 同目录的 mcp-cache/ 下。命中缓存时不连接远程服务。",
-		"  tools/call 每次都连接远程服务。命令直接连接 MCP 服务，不经过 Integration API。",
+		"  缓存在选中 mcp.json 同目录的 mcp-cache/ 下。命中缓存时不连接远程服务或启动 stdio 子进程。",
+		"  tools/call 每次都连接选定 MCP 服务。命令直接连接服务，不经过 Integration API。stdio 命令在本次",
+		"  调用期间启动，命令结束时关闭会话并停止子进程。",
 		"",
 		"退出状态",
 		"  0：成功。1：配置、Agent 目录、连接或远程调用错误。2：参数或 flag 错误。",
