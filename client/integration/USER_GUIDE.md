@@ -73,14 +73,15 @@ cd /path/to/deepright/cli/module/integration
 
 远程 MCP 服务列表从用户运行目录中的 `mcp.json` 加载；该文件不存在时，视为空配置。路径按运行平台固定：macOS `.app` 使用 `~/Library/Containers/cn.deepright.integration/Data/Library/Application Support/deepright/mcp.json`；WSL 使用 `~/deepright/mcp.json`；原生 Linux 使用 `$XDG_DATA_HOME/deepright/mcp.json`，未设置绝对 `XDG_DATA_HOME` 时使用 `~/.local/share/deepright/mcp.json`；原生 Windows 使用 `%LOCALAPPDATA%\DeepRight\mcp.json`。
 
-指定 `integration mcp --agent NAME` 时，命令先确认 Agent 根目录下 `<NAME>` 目录存在。目录不存在会报错；目录存在且没有 `mcp.json` 时回退全局默认文件。可用 `--agent-dir DIR` 显式指定 Agent 根目录。未指定时，Agent 根目录依次取启动配置 `agent-dir`、`AGENT_DIR` 环境变量和平台默认值：macOS `~/Library/Containers/cn.deepright.integration/Data/Library/Application Support/deepright/agent`，WSL `~/deepright/agent`，原生 Linux Integration 应用目录下的 `agent`，Windows 当前工作目录下的 `agent`。Agent 元数据中的 `metadata.mcp` 仍按 Agent 自己的 `mcp.json` 优先、缺失时回退全局配置的规则处理。
+指定 `integration mcp --agent NAME` 时，命令先确认 Agent 根目录下 `<NAME>` 目录存在。目录不存在会报错；目录存在且没有 `mcp.json` 时回退全局默认文件。可用 `--agent-dir DIR` 显式指定 Agent 根目录；相对路径以执行 CLI 时的当前目录解析，并在发给常驻服务前转成绝对路径。未指定时，Agent 根目录依次取启动配置 `agent-dir`、`AGENT_DIR` 环境变量和平台默认值：macOS `~/Library/Containers/cn.deepright.integration/Data/Library/Application Support/deepright/agent`，WSL `~/deepright/agent`，原生 Linux Integration 应用目录下的 `agent`，Windows 当前工作目录下的 `agent`。Agent 元数据中的 `metadata.mcp` 仍按 Agent 自己的 `mcp.json` 优先、缺失时回退全局配置的规则处理。
 
-应用资源目录的 `config/config.json` 中只需设置 `mcp.interval`。它的单位是秒，同时作为列表缓存的有效期；缺省或无效时使用一分钟。
+应用资源目录的 `config/config.json` 可设置 `mcp.interval` 和 `mcp.connections`。`interval` 的单位是秒，同时作为列表缓存有效期和常驻服务配置检查周期；缺省或无效时使用一分钟。常驻服务中的 `connections` 控制每个 Agent 的每个 HTTP MCP 服务使用多少个独立 MCP session，缺省为 1，允许范围为 1 到 64。stdio 服务始终只使用一个 session 和一个子进程。Integration 未运行时，一次性 CLI 对每个被调用服务只建立一个 session。
 
 ```json
 {
   "mcp": {
-    "interval": 30
+    "interval": 30,
+    "connections": 1
   }
 }
 ```
@@ -119,7 +120,7 @@ stdio 服务可使用标准的 `command`/`args` 格式（不需要 `type`），�
 
 stdio `command` 按可执行程序直接启动，不经过 shell；`args` 逐项传递，子进程继承 Integration 环境，`env` 覆盖同名变量。服务级非空 `instructions` 可为 HTTP 和 stdio 服务覆盖 `mcp list` 的握手说明。
 
-CLI 在自身进程中读取实际选中的 `mcp.json`，直接连接所选 HTTP 服务或启动 stdio 子进程；无需启动 Integration 常驻服务。成功时命令将结果 JSON 写到标准输出；参数错误、配置错误、服务不可用和远程调用错误写到标准错误并返回非零状态。
+Integration 常驻服务运行时，`integration mcp` CLI 通过 Integration 已有的本机 HTTP listener（默认端口 8080）调用 `/api/mcp/call`，复用常驻服务持有的 MCP session；这不会增加 HTTP 端口。全局配置和每个 Agent 各自拥有独立连接池，`--agent` 会传给常驻服务并按 Agent 读取配置、选择对应连接池。Integration 未运行或没有该 API 路由时，CLI 回退为一次性直连；命令结束时关闭本次建立的 session、HTTP client 或 stdio 子进程。成功时命令将结果 JSON 写到标准输出；参数错误、配置错误、服务不可用和远程调用错误写到标准错误并返回非零状态。
 
 使用 `integration mcp` 指定 MCP 方法和服务名。`--param` 接收方法的 JSON 参数对象，工具调用示例：
 
@@ -136,11 +137,13 @@ CLI 在自身进程中读取实际选中的 `mcp.json`，直接连接所选 HTTP
 ./integration mcp --method "resources/list" --server remote-name
 ```
 
-`integration mcp list` 返回 JSON 数组，按配置中的服务名称排序。`name` 是 `mcpServers` 中的别名；`description` 优先使用服务配置中非空的 `instructions`，否则使用握手响应的 `instructions`。Go SDK 对 Modern `2026-07-28` 服务从 `server/discover` 获取握手说明，对 Legacy 服务从 `initialize` 获取。该结果按 `mcp.interval` 缓存；命中时不连接远端，过期后才握手所有服务。某个服务无法连接时，其条目保留已配置的非空 `instructions`（如有）并带 `error`，其它服务仍会返回；部分失败时命令退出码为 1，部分结果不缓存。
+`integration mcp list` 返回 JSON 数组，按配置中的服务名称排序。`name` 是 `mcpServers` 中的别名；`description` 优先使用服务配置中非空的 `instructions`，否则使用握手响应的 `instructions`。Go SDK 对 Modern `2026-07-28` 服务从 `server/discover` 获取握手说明，对 Legacy 服务从 `initialize` 获取。该结果按 `mcp.interval` 缓存。常驻服务中的 Agent 连接池首次创建时会连接配置中的服务；已有连接池命中缓存时不重复握手。常驻服务未运行时，命中缓存可直接返回而不连接远端，缓存过期后才握手所有服务。某个服务无法连接时，其条目保留已配置的非空 `instructions`（如有）并带 `error`，其它服务仍会返回；部分失败时命令退出码为 1，部分结果不缓存。
 
-方法调用按需为 `--server` 指定的 HTTP 服务或 stdio 子进程建立 MCP session，并在命令结束时关闭 session、释放 HTTP client 或停止子进程。有效期内的列表缓存可直接返回，不要求连接服务或启动子进程。
+常驻服务按 Agent 和服务名维持 session：每个 HTTP 服务建立 `mcp.connections` 个独立 session，每次实际发往远端的请求从对应池中等概率随机选择一个 session；每个 stdio 服务保持一个 session 和子进程。缓存命中的列表请求不会访问远端，因此不选择 session。`mcp.interval` 周期性检查配置，CLI 请求也会检查配置变化。服务被删除或连接配置变化时，Integration 关闭受影响服务的连接；未变化服务继续复用原连接。调整 HTTP pool 数量时按新数量扩容或缩容。Integration 退出时关闭全部 session 和 stdio 子进程。连接池建立和关闭日志包含时间、Agent、服务名、传输类型及连接数。
 
-`tools/list`、`prompts/list`、`resources/list` 的成功结果以及握手完整成功的 `mcp list` 结果按 `mcp.interval` 秒缓存；缓存键区分完整服务配置（包括传输类型、command/args/env、URL/headers 和 `instructions`）、方法和请求参数，`mcp list` 使用完整服务配置作为缓存键。缓存与实际选中的 `mcp.json` 分开放在同目录的 `mcp-cache/` 子目录，可跨命令调用保留。全局调用使用 `mcp-cache/global.json`；Agent 调用使用 `mcp-cache/agent-<Agent标识摘要>.json`，即使回退到全局配置，也不会与全局或其他 Agent 共用缓存。配置变化时缓存会清空，包括服务 `instructions` 的修改。配置源指纹也保存在 `mcp-cache/` 中。缓存项的 `result` 对 MCP 方法是服务响应经 Go SDK 解码后重新编码的 JSON，对 `mcp list` 是按配置优先级汇总的服务说明 JSON；`cachedAt` 是程序写入缓存时记录的时间。过期后在下一次相应请求时连接 HTTP 服务或启动 stdio 子进程并更新缓存；`tools/call` 每次请求 MCP 服务、不缓存。
+Integration 未运行时，命令为本次调用建立 MCP session 并在结束时关闭；有效期内的列表缓存仍可直接返回，不要求连接服务或启动 stdio 子进程。
+
+`tools/list`、`prompts/list`、`resources/list` 的成功结果以及握手完整成功的 `mcp list` 结果按 `mcp.interval` 秒缓存；缓存键区分完整服务配置（包括传输类型、command/args/env、URL/headers 和 `instructions`）、方法和请求参数，`mcp list` 使用完整服务配置作为缓存键。缓存与实际选中的 `mcp.json` 分开放在同目录的 `mcp-cache/` 子目录，可跨命令调用保留。全局调用使用 `mcp-cache/global.json`；Agent 调用使用 `mcp-cache/agent-<Agent根目录与名称摘要>.json`，即使回退到全局配置，也不会与全局或其他 Agent 共用缓存。配置变化时缓存会清空，包括服务 `instructions` 的修改。配置源指纹也保存在 `mcp-cache/` 中。缓存项的 `result` 对 MCP 方法是服务响应经 Go SDK 解码后重新编码的 JSON，对 `mcp list` 是按配置优先级汇总的服务说明 JSON；`cachedAt` 是程序写入缓存时记录的时间。过期后在下一次相应请求时连接 HTTP 服务或启动 stdio 子进程并更新缓存；`tools/call` 每次请求 MCP 服务、不缓存。
 
 目录形式的发布包支持在应用目录下的 `config/config.json` 作为启动配置，也就是与 `integration` 同目录的 `config` 文件夹内读取。macOS `.app` 的配置位置和读写规则见后文“macOS `.app` 配置与代码签名保护”。
 
@@ -1898,7 +1901,7 @@ Integration 与 proxy 保持一致，统一提供模型密钥读写接口。
 - 当请求来源不是 `localhost`、`127.0.0.1` 或 `::1` 时，`POST /api/token` 不允许新增模型；只允许更新已存在的模型或删除已有模型
 - 已存在模型会更新 token、扩展字段和最后更新时间
 - 每次写入都会新增一条更新日志到 `proxy_agent_provider_log`
-- 如果共享数据库中仍存在旧表 `token_store_log`，启动时会自动改名为 `proxy_agent_provider_log`
+- 数据库按当前完整 schema 初始化，不会自动改名或迁移旧表
 - 数据保存在共享 SQLite `data` 中的 `token_store` 和 `proxy_agent_provider_log` 表
 - 模型真实密钥只保存在 SQLite 中；模型真正执行时仍按数据库中的真实 `token` 发起请求，不受远程读取掩码影响
 

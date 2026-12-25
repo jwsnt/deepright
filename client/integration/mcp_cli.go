@@ -1,15 +1,21 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"net"
+	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 )
 
 func runIntegrationMCPCLI(args []string, stdout, stderr io.Writer) int {
@@ -72,9 +78,24 @@ func runIntegrationMCPCLI(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "mcp: --param must be valid JSON")
 		return 2
 	}
+	resolvedAgentDir, err := resolveIntegrationMCPCLIExplicitAgentDir(*agentDir)
+	if err != nil {
+		fmt.Fprintf(stderr, "mcp: resolve --agent-dir: %v\n", err)
+		return 1
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	result, err := callIntegrationMCPDirect(ctx, *agent, *agentDir, strings.TrimSpace(*server), strings.TrimSpace(*method), params)
+	request := integrationMCPCallRequest{
+		Method:   strings.TrimSpace(*method),
+		Server:   strings.TrimSpace(*server),
+		Params:   params,
+		Agent:    strings.TrimSpace(*agent),
+		AgentDir: resolvedAgentDir,
+	}
+	result, usedApp, err := callIntegrationMCPApp(ctx, request)
+	if !usedApp {
+		result, err = callIntegrationMCPDirect(ctx, request.Agent, request.AgentDir, request.Server, request.Method, params)
+	}
 	if err != nil {
 		fmt.Fprintf(stderr, "mcp: %v\n", err)
 		return 1
@@ -117,16 +138,59 @@ func runIntegrationMCPListCLI(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "mcp list: unexpected positional arguments")
 		return 2
 	}
+	resolvedAgentDir, err := resolveIntegrationMCPCLIExplicitAgentDir(*agentDir)
+	if err != nil {
+		fmt.Fprintf(stderr, "mcp list: resolve --agent-dir: %v\n", err)
+		return 1
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	servers, listErr := listIntegrationMCPDirect(ctx, *agent, *agentDir)
-	if servers != nil || listErr == nil {
-		result, err := json.MarshalIndent(servers, "", "  ")
-		if err != nil {
+	request := integrationMCPCallRequest{
+		Method:   "mcp/list",
+		Agent:    strings.TrimSpace(*agent),
+		AgentDir: resolvedAgentDir,
+	}
+	result, usedApp, listErr := callIntegrationMCPApp(ctx, request)
+	if usedApp {
+		if listErr == nil {
+			var response struct {
+				Servers json.RawMessage `json:"servers"`
+				Error   string          `json:"error"`
+			}
+			if err := json.Unmarshal(result, &response); err != nil {
+				fmt.Fprintf(stderr, "mcp list: decode Integration response: %v\n", err)
+				return 1
+			}
+			if len(response.Servers) > 0 && string(response.Servers) != "null" {
+				result = response.Servers
+			} else {
+				result = nil
+			}
+			if strings.TrimSpace(response.Error) != "" {
+				listErr = errors.New(response.Error)
+			}
+		}
+	} else {
+		servers, err := listIntegrationMCPDirect(ctx, request.Agent, request.AgentDir)
+		listErr = err
+		if servers != nil || listErr == nil {
+			result, err = json.Marshal(servers)
+			if err != nil {
+				fmt.Fprintf(stderr, "mcp list: encode result: %v\n", err)
+				return 1
+			}
+		}
+	}
+	if result != nil {
+		var indented bytes.Buffer
+		if err := json.Indent(&indented, result, "", "  "); err != nil {
 			fmt.Fprintf(stderr, "mcp list: encode result: %v\n", err)
 			return 1
 		}
+		result = indented.Bytes()
+	}
+	if result != nil {
 		if _, err := stdout.Write(result); err != nil {
 			fmt.Fprintf(stderr, "mcp list: write result: %v\n", err)
 			return 1
@@ -143,6 +207,66 @@ func runIntegrationMCPListCLI(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+func resolveIntegrationMCPCLIExplicitAgentDir(agentDir string) (string, error) {
+	agentDir = strings.TrimSpace(agentDir)
+	if agentDir == "" {
+		return "", nil
+	}
+	absolute, err := filepath.Abs(agentDir)
+	if err != nil {
+		return "", err
+	}
+	return absolute, nil
+}
+
+func callIntegrationMCPApp(ctx context.Context, request integrationMCPCallRequest) ([]byte, bool, error) {
+	encoded, err := json.Marshal(request)
+	if err != nil {
+		return nil, true, fmt.Errorf("encode MCP proxy request: %w", err)
+	}
+	url := strings.TrimRight(defaultIntegrationHostAPIBase(), "/") + "/api/mcp/call"
+	httpRequest, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(encoded))
+	if err != nil {
+		return nil, true, fmt.Errorf("create Integration MCP request: %w", err)
+	}
+	httpRequest.Header.Set("Content-Type", "application/json")
+	client := &http.Client{
+		Transport: &http.Transport{
+			Proxy: http.ProxyFromEnvironment,
+			DialContext: (&net.Dialer{
+				Timeout:   500 * time.Millisecond,
+				KeepAlive: 30 * time.Second,
+			}).DialContext,
+		},
+	}
+	response, err := client.Do(httpRequest)
+	if err != nil {
+		var operationError *net.OpError
+		if errors.As(err, &operationError) && operationError.Op == "dial" {
+			return nil, false, nil
+		}
+		return nil, true, fmt.Errorf("call running Integration MCP proxy: %w", err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		return nil, true, fmt.Errorf("read Integration MCP response: %w", err)
+	}
+	if response.StatusCode == http.StatusNotFound {
+		return nil, false, nil
+	}
+	if response.StatusCode != http.StatusOK {
+		var errorResponse struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(body, &errorResponse) == nil && strings.TrimSpace(errorResponse.Error) != "" {
+			return nil, true, errors.New(errorResponse.Error)
+		}
+		return nil, true, fmt.Errorf("Integration MCP proxy returned %s: %s", response.Status, strings.TrimSpace(string(body)))
+	}
+	return body, true, nil
+}
+
 func printIntegrationMCPListHelp(out io.Writer) {
 	fmt.Fprintln(out, "用法：")
 	fmt.Fprintln(out, "  integration mcp list [--agent NAME] [--agent-dir DIR]")
@@ -150,7 +274,7 @@ func printIntegrationMCPListHelp(out io.Writer) {
 	fmt.Fprintln(out, "列出选定配置中的 MCP 服务名称和说明，输出 JSON 数组。支持 HTTP 和 stdio；非空的服务 instructions 配置优先于握手说明。")
 	fmt.Fprintln(out, "指定 --agent 时，Agent 目录必须存在于选定的 Agent 根目录下。")
 	fmt.Fprintln(out, "Agent 存在但没有 mcp.json 时使用全局配置；Agent 不存在时报错。")
-	fmt.Fprintln(out, "--agent-dir 指定 Agent 根目录；省略时使用 Integration 启动配置、AGENT_DIR 或平台默认目录。")
+	fmt.Fprintln(out, "--agent-dir 指定 Agent 根目录；相对路径按 CLI 当前目录解析。省略时使用 Integration 启动配置、AGENT_DIR 或平台默认目录。")
 	fmt.Fprintln(out, "任一服务不可用时，条目会包含 error，命令返回非零状态。")
 }
 
@@ -158,7 +282,7 @@ func printIntegrationMCPHelp(out io.Writer) {
 	lines := []string{
 		"Integration MCP 协议代理工具：通过命令行与 mcp.json 中配置的 MCP 服务交互。",
 		"它将支持的 MCP 方法请求代理到 Streamable HTTP 或 stdio 服务，并返回服务结果。",
-		"该命令直接连接 HTTP 服务或启动 stdio 子进程，无需启动 Integration 常驻服务。",
+		"Integration 常驻服务运行时，命令通过本机 API 复用其 MCP 长连接；未运行时直接连接服务。",
 		"",
 		"用法",
 		"  integration mcp",
@@ -182,7 +306,7 @@ func printIntegrationMCPHelp(out io.Writer) {
 		"  --server NAME        选中 mcp.json 的 mcpServers 中的服务名称。",
 		"  --param JSON         MCP 方法的 params 对象。tools/call 需要 name，可选 arguments。",
 		"  --agent NAME         Agent 根目录中的 Agent 子目录名；该目录必须存在。",
-		"  --agent-dir DIR      Agent 根目录。省略时依次使用启动配置 agent-dir、AGENT_DIR、平台默认目录。",
+		"  --agent-dir DIR      Agent 根目录；相对路径按 CLI 当前目录解析。省略时依次使用启动配置 agent-dir、AGENT_DIR、平台默认目录。",
 		"",
 		"全局 mcp.json 路径",
 		"  macOS:       ~/Library/Containers/cn.deepright.integration/Data/Library/Application Support/deepright/mcp.json",
@@ -214,10 +338,11 @@ func printIntegrationMCPHelp(out io.Writer) {
 		"  stdio 是标准 mcpServers 格式，省略 type 即可，也接受 type=stdio。command 按程序直接启动，不经过 shell。",
 		"  headers 仅用于 HTTP；instructions 对两种传输都可选，非空时作为 mcp list 的 description，未设置或仅含空白时回退握手响应。",
 		"  config/config.json 不再配置 mcp.file；",
-		"  mcp.interval 是列表缓存的有效期，单位秒，缺省时为 60 秒。",
+		"  mcp.interval 是列表缓存和配置刷新周期，单位秒，缺省时为 60 秒；常驻服务的 mcp.connections 是每个 Agent、每个 HTTP 服务的 session 数，缺省为 1，最多为 64。",
 		"  可选缓存设置示例：",
 		"    {",
 		"      \"mcp\": {",
+		"        \"connections\": 1,",
 		"        \"interval\": 60",
 		"      }",
 		"    }",
@@ -288,8 +413,10 @@ func printIntegrationMCPHelp(out io.Writer) {
 		"  server/discover，Legacy 使用 initialize。它不调用 tools/list。",
 		"  tools/list、prompts/list、resources/list 和 mcp list 的成功结果按 mcp.interval 缓存，",
 		"  缓存在选中 mcp.json 同目录的 mcp-cache/ 下。命中缓存时不连接远程服务或启动 stdio 子进程。",
-		"  tools/call 每次都连接选定 MCP 服务。命令直接连接服务，不经过 Integration API。stdio 命令在本次",
-		"  调用期间启动，命令结束时关闭会话并停止子进程。",
+		"  常驻服务按 Agent 和服务维护连接：HTTP 使用 mcp.connections 个独立 session，并为每次远程请求随机选择 session；stdio 使用一个 session/子进程。",
+		"  mcp.json 更新后按服务配置差异关闭受影响的连接，应用退出时关闭全部连接。",
+		"  常驻服务未运行时，命令直接连接 MCP 服务；该次命令结束时关闭 session 和 stdio 子进程。",
+		"  一次性 CLI 每个被调用的服务只建立一个 session；mcp.connections 不会让一次性命令创建整个连接池。",
 		"",
 		"退出状态",
 		"  0：成功。1：配置、Agent 目录、连接或远程调用错误。2：参数或 flag 错误。",

@@ -10,12 +10,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
+	"math/rand"
 	"net/http"
 	"net/textproto"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"sort"
 	"strings"
@@ -225,12 +228,15 @@ func isTransportHeader(name string) bool {
 // Proxy routes supported MCP methods to named remote servers and caches list
 // results in a local JSON file for the configured interval.
 type Proxy struct {
-	config    Config
-	interval  time.Duration
-	cachePath string
-	mu        sync.Mutex
-	sessions  map[string]*remoteSession
-	closed    bool
+	config      Config
+	interval    time.Duration
+	connections int
+	cachePath   string
+	agentName   string
+	mu          sync.RWMutex
+	cacheMu     sync.Mutex
+	sessions    map[string][]*remoteSession
+	closed      bool
 }
 
 type remoteSession struct {
@@ -250,18 +256,57 @@ type ServerDescription struct {
 
 // New creates a proxy for the supplied servers.
 func New(config Config, interval time.Duration, cachePath string) (*Proxy, error) {
+	return NewForAgent(config, interval, cachePath, "global", 1)
+}
+
+// NewForAgent creates a proxy whose persistent MCP sessions are isolated by
+// Agent. HTTP services get the requested number of sessions; stdio always gets
+// exactly one child process and session per configured service.
+func NewForAgent(config Config, interval time.Duration, cachePath, agentName string, connections int) (*Proxy, error) {
 	if interval <= 0 {
 		return nil, errors.New("MCP cache interval must be positive")
 	}
 	if strings.TrimSpace(cachePath) == "" {
 		return nil, errors.New("MCP cache path is empty")
 	}
-	return &Proxy{
-		config:    config,
-		interval:  interval,
-		cachePath: cachePath,
-		sessions:  make(map[string]*remoteSession, len(config.Servers)),
-	}, nil
+	if connections <= 0 {
+		connections = 1
+	}
+	agentName = strings.TrimSpace(agentName)
+	if agentName == "" {
+		agentName = "global"
+	}
+	proxy := &Proxy{
+		config:      cloneConfig(config),
+		interval:    interval,
+		connections: connections,
+		cachePath:   cachePath,
+		agentName:   agentName,
+		sessions:    make(map[string][]*remoteSession, len(config.Servers)),
+	}
+	return proxy, nil
+}
+
+func cloneConfig(config Config) Config {
+	servers := make(map[string]Server, len(config.Servers))
+	for name, server := range config.Servers {
+		server.Headers = cloneStringMap(server.Headers)
+		server.Env = cloneStringMap(server.Env)
+		server.Args = append([]string(nil), server.Args...)
+		servers[name] = server
+	}
+	return Config{Servers: servers}
+}
+
+func cloneStringMap(input map[string]string) map[string]string {
+	if input == nil {
+		return nil
+	}
+	copy := make(map[string]string, len(input))
+	for key, value := range input {
+		copy[key] = value
+	}
+	return copy
 }
 
 // Connect establishes one persistent MCP session for every configured server.
@@ -289,36 +334,146 @@ func (p *Proxy) Connect(ctx context.Context) map[string]error {
 		remote *remoteSession
 		err    error
 	}
-	results := make(chan connectResult, len(names))
+	pending := 0
+	for _, name := range names {
+		server := p.config.Servers[name]
+		if missing := p.desiredConnections(server) - len(p.sessions[name]); missing > 0 {
+			pending += missing
+		}
+	}
+	results := make(chan connectResult, pending)
 	var wg sync.WaitGroup
 	for _, name := range names {
-		if current := p.sessions[name]; current != nil && current.session != nil {
-			continue
-		}
 		server := p.config.Servers[name]
-		wg.Add(1)
-		go func(name string, server Server) {
-			defer wg.Done()
-			connectCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
-			remote, err := connectRemote(connectCtx, server)
-			cancel()
-			if err != nil {
-				results <- connectResult{name: name, err: err}
-				return
-			}
-			results <- connectResult{name: name, remote: remote}
-		}(name, server)
+		target := p.desiredConnections(server)
+		missing := target - len(p.sessions[name])
+		for range missing {
+			wg.Add(1)
+			go func(name string, server Server, target int) {
+				defer wg.Done()
+				connectCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+				remote, err := connectRemote(connectCtx, server)
+				cancel()
+				results <- connectResult{name: name, remote: remote, err: err}
+			}(name, server, target)
+		}
 	}
 	wg.Wait()
 	close(results)
+	newSessions := make(map[string]int)
 	for result := range results {
 		if result.err != nil {
-			connectErrors[result.name] = result.err
+			connectErrors[result.name] = errors.Join(connectErrors[result.name], result.err)
 			continue
 		}
-		p.sessions[result.name] = result.remote
+		if result.remote == nil || result.remote.session == nil {
+			connectErrors[result.name] = errors.Join(connectErrors[result.name], errors.New("MCP handshake returned an empty session"))
+			continue
+		}
+		p.sessions[result.name] = append(p.sessions[result.name], result.remote)
+		newSessions[result.name]++
+	}
+	for _, name := range names {
+		if opened := newSessions[name]; opened > 0 {
+			server := p.config.Servers[name]
+			logMCPPoolEvent(p.agentName, name, server.Type, "opened", len(p.sessions[name]), p.desiredConnections(server))
+			if err := connectErrors[name]; err != nil {
+				log.Printf("[mcp] agent=%q server=%q pool partially established: %v", p.agentName, name, err)
+			}
+		}
 	}
 	return connectErrors
+}
+
+func (p *Proxy) desiredConnections(server Server) int {
+	if server.Type == serverTypeStdio {
+		return 1
+	}
+	if p.connections <= 0 {
+		return 1
+	}
+	return p.connections
+}
+
+func logMCPPoolEvent(agentName, serverName, transport, event string, connections, desired int) {
+	agentName = strings.TrimSpace(agentName)
+	if agentName == "" {
+		agentName = "global"
+	}
+	log.Printf("[mcp] time=%s agent=%q server=%q transport=%s pool=%s connections=%d configured=%d",
+		time.Now().Format(time.RFC3339Nano), agentName, serverName, transport, event, connections, desired)
+}
+
+// Reconfigure retains sessions for services whose transport configuration is
+// unchanged, closes removed or changed services, and applies a new HTTP pool
+// size without disturbing unaffected sessions.
+func (p *Proxy) Reconfigure(config Config, connections int) error {
+	if p == nil {
+		return errors.New("MCP proxy is not initialized")
+	}
+	if connections <= 0 {
+		connections = 1
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return errors.New("MCP proxy is closed")
+	}
+	nextConfig := cloneConfig(config)
+	var closeErrors []error
+	for name, sessions := range p.sessions {
+		previous, hadPrevious := p.config.Servers[name]
+		updated, remains := nextConfig.Servers[name]
+		if hadPrevious && remains && sameTransportConfig(previous, updated) {
+			continue
+		}
+		closeErrors = append(closeErrors, p.closeServerSessionsLocked(name, sessions)...)
+		delete(p.sessions, name)
+	}
+	p.config = nextConfig
+	p.connections = connections
+	for name, server := range p.config.Servers {
+		target := p.desiredConnections(server)
+		sessions := p.sessions[name]
+		if len(sessions) <= target {
+			continue
+		}
+		closeErrors = append(closeErrors, p.closeServerSessionsLocked(name, sessions[target:])...)
+		p.sessions[name] = sessions[:target]
+	}
+	return errors.Join(closeErrors...)
+}
+
+func sameTransportConfig(left, right Server) bool {
+	left.Instructions = ""
+	right.Instructions = ""
+	return reflect.DeepEqual(left, right)
+}
+
+func (p *Proxy) closeServerSessionsLocked(name string, sessions []*remoteSession) []error {
+	if len(sessions) == 0 {
+		return nil
+	}
+	var closeErrors []error
+	for _, remote := range sessions {
+		if remote == nil {
+			continue
+		}
+		if remote.session != nil {
+			if err := remote.session.Close(); err != nil {
+				closeErrors = append(closeErrors, fmt.Errorf("close MCP server %q session: %w", name, err))
+			}
+		}
+		if remote.httpClient != nil {
+			remote.httpClient.CloseIdleConnections()
+		}
+	}
+	serverType := "unknown"
+	if server, ok := p.config.Servers[name]; ok {
+		serverType = server.Type
+	}
+	logMCPPoolEvent(p.agentName, name, serverType, "closed", len(sessions), len(sessions))
+	return closeErrors
 }
 
 func connectRemote(ctx context.Context, server Server) (*remoteSession, error) {
@@ -365,29 +520,33 @@ func (p *Proxy) DescribeServers(ctx context.Context) ([]ServerDescription, error
 	if p == nil {
 		return nil, errors.New("MCP proxy is not initialized")
 	}
-	key, err := makeServerDescriptionsCacheKey(p.config)
-	if err != nil {
-		return nil, err
-	}
-
-	p.mu.Lock()
+	p.mu.RLock()
 	if p.closed {
-		p.mu.Unlock()
+		p.mu.RUnlock()
 		return nil, errors.New("MCP proxy is closed")
 	}
+	config := cloneConfig(p.config)
+	key, err := makeServerDescriptionsCacheKey(config)
+	if err != nil {
+		p.mu.RUnlock()
+		return nil, err
+	}
+	p.cacheMu.Lock()
 	if cached, ok := p.cached(key, time.Now()); ok {
 		var descriptions []ServerDescription
-		if json.Unmarshal(cached, &descriptions) == nil && validServerDescriptions(descriptions, p.config) {
-			p.mu.Unlock()
+		if json.Unmarshal(cached, &descriptions) == nil && validServerDescriptions(descriptions, config) {
+			p.cacheMu.Unlock()
+			p.mu.RUnlock()
 			return descriptions, nil
 		}
 	}
-	p.mu.Unlock()
+	p.cacheMu.Unlock()
+	p.mu.RUnlock()
 
 	connectErrors := p.Connect(ctx)
 
-	p.mu.Lock()
-	defer p.mu.Unlock()
+	p.mu.RLock()
+	defer p.mu.RUnlock()
 	if p.closed {
 		return nil, errors.New("MCP proxy is closed")
 	}
@@ -412,8 +571,8 @@ func (p *Proxy) DescribeServers(ctx context.Context) ([]ServerDescription, error
 			descriptions = append(descriptions, item)
 			continue
 		}
-		remote := p.sessions[name]
-		if remote == nil || remote.session == nil {
+		pool := p.sessions[name]
+		if len(pool) == 0 || pool[0] == nil || pool[0].session == nil {
 			err := errors.New("server handshake did not create a session")
 			item.Error = err.Error()
 			failures = append(failures, fmt.Errorf("MCP server %q: %w", name, err))
@@ -421,7 +580,7 @@ func (p *Proxy) DescribeServers(ctx context.Context) ([]ServerDescription, error
 			continue
 		}
 		if item.Description == "" {
-			if result := remote.session.InitializeResult(); result != nil {
+			if result := pool[0].session.InitializeResult(); result != nil {
 				item.Description = result.Instructions
 			}
 		}
@@ -434,8 +593,11 @@ func (p *Proxy) DescribeServers(ctx context.Context) ([]ServerDescription, error
 	if err != nil {
 		return descriptions, fmt.Errorf("encode MCP server descriptions: %w", err)
 	}
-	if err := p.store(key, encoded, time.Now()); err != nil {
-		return descriptions, fmt.Errorf("MCP handshakes succeeded but description cache could not be saved: %w", err)
+	p.cacheMu.Lock()
+	storeErr := p.store(key, encoded, time.Now())
+	p.cacheMu.Unlock()
+	if storeErr != nil {
+		return descriptions, fmt.Errorf("MCP handshakes succeeded but description cache could not be saved: %w", storeErr)
 	}
 	return descriptions, nil
 }
@@ -498,15 +660,8 @@ func (p *Proxy) Close() error {
 	}
 	p.closed = true
 	var closeErrors []error
-	for name, remote := range p.sessions {
-		if remote.session != nil {
-			if err := remote.session.Close(); err != nil {
-				closeErrors = append(closeErrors, fmt.Errorf("close MCP server %q session: %w", name, err))
-			}
-		}
-		if remote.httpClient != nil {
-			remote.httpClient.CloseIdleConnections()
-		}
+	for name, pool := range p.sessions {
+		closeErrors = append(closeErrors, p.closeServerSessionsLocked(name, pool)...)
 		delete(p.sessions, name)
 	}
 	return errors.Join(closeErrors...)
@@ -547,8 +702,8 @@ func (p *Proxy) Call(ctx context.Context, serverName, method string, params json
 	if p == nil {
 		return nil, errors.New("MCP proxy is not initialized")
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
+	p.mu.RLock()
+	defer p.mu.RUnlock()
 	serverName = strings.TrimSpace(serverName)
 	method = strings.TrimSpace(method)
 	server, ok := p.config.Servers[serverName]
@@ -572,11 +727,19 @@ func (p *Proxy) Call(ctx context.Context, serverName, method string, params json
 		return nil, err
 	}
 	if cacheable {
+		p.cacheMu.Lock()
 		if result, ok := p.cached(key, time.Now()); ok {
+			p.cacheMu.Unlock()
 			return result, nil
 		}
+		p.cacheMu.Unlock()
 	}
-	remote := p.sessions[serverName]
+	pool := p.sessions[serverName]
+	if len(pool) == 0 {
+		return nil, fmt.Errorf("MCP server %q: %w", serverName, ErrServerNotConnected)
+	}
+	index := rand.Intn(len(pool))
+	remote := pool[index]
 	if remote == nil || remote.session == nil {
 		return nil, fmt.Errorf("MCP server %q: %w", serverName, ErrServerNotConnected)
 	}
@@ -586,8 +749,11 @@ func (p *Proxy) Call(ctx context.Context, serverName, method string, params json
 		return nil, fmt.Errorf("MCP server %q method %q failed: %w", serverName, method, err)
 	}
 	if cacheable {
-		if err := p.store(key, result, time.Now()); err != nil {
-			return nil, fmt.Errorf("MCP call succeeded but cache could not be saved: %w", err)
+		p.cacheMu.Lock()
+		storeErr := p.store(key, result, time.Now())
+		p.cacheMu.Unlock()
+		if storeErr != nil {
+			return nil, fmt.Errorf("MCP call succeeded but cache could not be saved: %w", storeErr)
 		}
 	}
 	return result, nil

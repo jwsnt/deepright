@@ -129,6 +129,9 @@
     ]
   },
   "provider": {
+    "deepright": {
+      "token": "12345"
+    },
     "volcengine": {
       "__url": "https://ark.cn-beijing.volces.com/api/v3/chat/completions",
       "__model_multi_input": "doubao-seed-2-0-lite-26021",
@@ -207,6 +210,7 @@
     }
   },
   "mcp": {
+    "connections": 1,
     "interval": 30
   },
   "shortcut": [

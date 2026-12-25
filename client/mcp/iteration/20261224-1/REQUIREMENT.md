@@ -55,6 +55,14 @@
 + 缓存落在所选 `mcp.json` 同目录的 `mcp-cache/` 中，并按全局配置和 Agent 作用域隔离。Agent 缺少自身配置并回退全局配置时，仍使用该 Agent 独立的缓存作用域。
 + 配置内容变化（包括服务名或 `instructions` 变化）按现有配置指纹逻辑清理对应缓存，之后按当前配置重新读取。
 
+### 常驻 MCP 连接池
++ Integration 常驻服务在运行期间持有 MCP session；全局配置和每个 Agent 分别隔离连接池。Agent 作用域由 Agent 根目录与名称共同确定。
++ `config/config.json` 的 `mcp.connections` 为每个 Agent 的每个 HTTP MCP 服务指定独立 session 数，缺省为 1，有效范围为 1 到 64；每个实际发往远端的请求在该池中等概率随机选择 session。stdio MCP 服务始终只有一个 session 和一个子进程。
++ 常驻服务收到 `integration mcp` CLI 请求时，CLI 通过 Integration 已有 HTTP listener 的 `/api/mcp/call` 路由转发操作，复用相应作用域的连接池；`--agent` 和 `--agent-dir` 一并传给该路由。此路由不新增监听端口。
++ Integration 未运行或该路由不可用时，CLI 在自身进程中一次性连接服务，并在命令结束时关闭 session、HTTP client 或 stdio 子进程。
++ `mcp.interval` 同时控制磁盘列表缓存有效期和常驻服务的配置检查周期。CLI 请求也会检查当前配置。配置变化时只关闭被删除或连接配置发生变化的服务；其他服务保留原有 session。HTTP pool 数变化时按新值扩容或缩容。应用退出时关闭所有全局及 Agent 连接池。
++ 每次服务连接池建立或关闭时记录日志，包含时间、Agent、服务名、HTTP/stdio 传输类型和建立或关闭的连接数。
+
 ### 实现位置与调用要求
 + MCP 列表读取复用 `integration/mcp_manager.go` 中的直接列表逻辑及其磁盘缓存。
 + 普通聊天在 `handleChatCompletions` 合并请求 metadata 后，根据最终 Agent 注入 `mcp_list`。

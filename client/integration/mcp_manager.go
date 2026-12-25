@@ -19,10 +19,14 @@ import (
 	"integration/mcpproxy"
 )
 
-const integrationMCPDefaultInterval = time.Minute
+const (
+	integrationMCPDefaultInterval = time.Minute
+	integrationMCPMaxConnections  = 64
+)
 
 type integrationMCPProxySettings struct {
-	interval time.Duration
+	interval    time.Duration
+	connections int
 }
 
 type integrationMCPProxySource struct {
@@ -44,21 +48,42 @@ type integrationMCPProxySourceState struct {
 }
 
 type integrationMCPProxyManager struct {
-	mu            sync.RWMutex
-	cachePath     string
-	sourcePath    string
-	proxy         *mcpproxy.Proxy
-	interval      time.Duration
-	proxyInterval time.Duration
-	source        integrationMCPProxySource
-	hasSource     bool
-	closed        bool
+	mu               sync.RWMutex
+	cachePath        string
+	sourcePath       string
+	proxy            *mcpproxy.Proxy
+	interval         time.Duration
+	connections      int
+	proxyInterval    time.Duration
+	proxyConnections int
+	source           integrationMCPProxySource
+	hasSource        bool
+	agentScopes      map[string]*integrationMCPProxyScope
+	closed           bool
 }
 
 type integrationMCPCallRequest struct {
-	Method string          `json:"method"`
-	Server string          `json:"server"`
-	Params json.RawMessage `json:"params,omitempty"`
+	Method   string          `json:"method"`
+	Server   string          `json:"server"`
+	Params   json.RawMessage `json:"params,omitempty"`
+	Agent    string          `json:"agent,omitempty"`
+	AgentDir string          `json:"agentDir,omitempty"`
+}
+
+type integrationMCPProxyScope struct {
+	mu               sync.RWMutex
+	agentName        string
+	agentDir         string
+	cachePath        string
+	sourcePath       string
+	proxy            *mcpproxy.Proxy
+	interval         time.Duration
+	connections      int
+	proxyInterval    time.Duration
+	proxyConnections int
+	source           integrationMCPProxySource
+	hasSource        bool
+	closed           bool
 }
 
 func newIntegrationMCPProxyManager() (*integrationMCPProxyManager, error) {
@@ -67,9 +92,11 @@ func newIntegrationMCPProxyManager() (*integrationMCPProxyManager, error) {
 		return nil, err
 	}
 	manager := &integrationMCPProxyManager{
-		cachePath:  cachePath,
-		sourcePath: sourcePath,
-		interval:   integrationMCPDefaultInterval,
+		cachePath:   cachePath,
+		sourcePath:  sourcePath,
+		interval:    integrationMCPDefaultInterval,
+		connections: 1,
+		agentScopes: make(map[string]*integrationMCPProxyScope),
 	}
 	if source, ok := readIntegrationMCPProxySourceState(manager.sourcePath); ok {
 		manager.source = source
@@ -144,7 +171,7 @@ func writeIntegrationMCPProxySourceState(path string, source integrationMCPProxy
 }
 
 func readIntegrationMCPProxySettings() (integrationMCPProxySettings, error) {
-	settings := integrationMCPProxySettings{interval: integrationMCPDefaultInterval}
+	settings := integrationMCPProxySettings{interval: integrationMCPDefaultInterval, connections: 1}
 	raw, _, err := readIntegrationStartupConfigRaw()
 	if err != nil {
 		return settings, err
@@ -161,6 +188,17 @@ func readIntegrationMCPProxySettings() (integrationMCPProxySettings, error) {
 		if seconds, err := intervalValue.Int64(); err == nil && seconds > 0 && seconds <= int64((1<<63-1)/int64(time.Second)) {
 			settings.interval = time.Duration(seconds) * time.Second
 		}
+	}
+	if connectionsRaw, exists := mcpSettings["connections"]; exists {
+		connectionsValue, ok := connectionsRaw.(json.Number)
+		if !ok {
+			return settings, errors.New("config/config.json mcp.connections must be an integer")
+		}
+		count, err := connectionsValue.Int64()
+		if err != nil || count < 1 || count > integrationMCPMaxConnections {
+			return settings, fmt.Errorf("config/config.json mcp.connections must be between 1 and %d", integrationMCPMaxConnections)
+		}
+		settings.connections = int(count)
 	}
 	return settings, nil
 }
@@ -308,6 +346,7 @@ func loadIntegrationMCPProxyConfigAt(settings integrationMCPProxySettings, confi
 	info, err := os.Stat(configPath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
+			source.err = "MCP config file does not exist"
 			return settings, source, emptyConfig, nil
 		}
 		source.err = err.Error()
@@ -331,8 +370,10 @@ func loadIntegrationMCPProxyConfigAt(settings integrationMCPProxySettings, confi
 	source.digest = sha256.Sum256(data)
 	config, err := mcpproxy.ParseConfig(data)
 	if err != nil {
-		source.err = err.Error()
-		return settings, source, emptyConfig, err
+		// Treat an unreadable MCP definition as no configured services so refresh
+		// closes stale sessions instead of retaining connections from old data.
+		source = integrationMCPProxySource{path: configPath, err: err.Error()}
+		return settings, source, emptyConfig, nil
 	}
 	for name, server := range config.Servers {
 		if server.Type != "stdio" {
@@ -346,8 +387,16 @@ func loadIntegrationMCPProxyConfigAt(settings integrationMCPProxySettings, confi
 	return settings, source, config, nil
 }
 
-func prepareIntegrationMCPProxyCache(source integrationMCPProxySource, agentName string) (string, error) {
-	_, cachePath, sourcePath, err := integrationMCPProxyPathsForScope(source.path, agentName)
+func prepareIntegrationMCPProxyCache(source integrationMCPProxySource, agentName, agentDir string) (string, error) {
+	cacheScope := ""
+	if strings.TrimSpace(agentName) != "" {
+		root, err := resolveIntegrationAgentDir(agentDir)
+		if err != nil {
+			return "", fmt.Errorf("resolve Agent root directory for MCP cache: %w", err)
+		}
+		cacheScope = filepath.Clean(root) + "\x00" + strings.TrimSpace(agentName)
+	}
+	_, cachePath, sourcePath, err := integrationMCPProxyPathsForScope(source.path, cacheScope)
 	if err != nil {
 		return "", err
 	}
@@ -368,7 +417,7 @@ func callIntegrationMCPDirect(ctx context.Context, agentName, agentDir, serverNa
 	if source.path == "" {
 		return nil, loadErr
 	}
-	cachePath, err := prepareIntegrationMCPProxyCache(source, agentName)
+	cachePath, err := prepareIntegrationMCPProxyCache(source, agentName, agentDir)
 	if err != nil {
 		return nil, err
 	}
@@ -384,7 +433,7 @@ func callIntegrationMCPDirect(ctx context.Context, agentName, agentDir, serverNa
 		return nil, fmt.Errorf("MCP server %q is not configured", serverName)
 	}
 	selectedConfig := mcpproxy.Config{Servers: map[string]mcpproxy.Server{serverName: server}}
-	proxy, err := mcpproxy.New(selectedConfig, settings.interval, cachePath)
+	proxy, err := mcpproxy.NewForAgent(selectedConfig, settings.interval, cachePath, agentName, 1)
 	if err != nil {
 		return nil, fmt.Errorf("initialize MCP client: %w", err)
 	}
@@ -405,14 +454,14 @@ func listIntegrationMCPDirect(ctx context.Context, agentName, agentDir string) (
 	if source.path == "" {
 		return nil, loadErr
 	}
-	cachePath, err := prepareIntegrationMCPProxyCache(source, agentName)
+	cachePath, err := prepareIntegrationMCPProxyCache(source, agentName, agentDir)
 	if err != nil {
 		return nil, err
 	}
 	if loadErr != nil {
 		return nil, loadErr
 	}
-	proxy, err := mcpproxy.New(config, settings.interval, cachePath)
+	proxy, err := mcpproxy.NewForAgent(config, settings.interval, cachePath, agentName, 1)
 	if err != nil {
 		return nil, fmt.Errorf("initialize MCP client: %w", err)
 	}
@@ -441,6 +490,7 @@ func (m *integrationMCPProxyManager) Run(ctx context.Context) {
 		return
 	}
 	m.refresh(ctx)
+	m.refreshAgentScopes(ctx)
 	timer := time.NewTimer(m.currentInterval())
 	defer timer.Stop()
 	for {
@@ -450,6 +500,7 @@ func (m *integrationMCPProxyManager) Run(ctx context.Context) {
 			return
 		case <-timer.C:
 			m.refresh(ctx)
+			m.refreshAgentScopes(ctx)
 			timer.Reset(m.currentInterval())
 		}
 	}
@@ -477,6 +528,10 @@ func (m *integrationMCPProxyManager) refresh(ctx context.Context) {
 		return
 	}
 	settings, source, config, loadErr := loadIntegrationMCPProxyConfig()
+	if loadErr != nil {
+		log.Printf("[mcp] global config reload failed; retaining existing connections: %v", loadErr)
+		return
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.closed {
@@ -486,63 +541,79 @@ func (m *integrationMCPProxyManager) refresh(ctx context.Context) {
 	if m.interval <= 0 {
 		m.interval = integrationMCPDefaultInterval
 	}
+	m.connections = settings.connections
+	if m.connections <= 0 {
+		m.connections = 1
+	}
 	changed := !m.hasSource || source != m.source
-	if !changed {
-		if m.proxy == nil {
-			m.proxy = m.newProxy(ctx, config)
-			m.proxyInterval = m.interval
-		} else {
-			if m.proxyInterval != m.interval {
-				if err := m.proxy.SetInterval(m.interval); err != nil {
-					log.Printf("[mcp] update cache interval failed: %v", err)
-				}
-				m.proxyInterval = m.interval
-			}
-			for name, connectErr := range m.proxy.Connect(ctx) {
-				log.Printf("[mcp] reconnect remote server %q failed: %v", name, connectErr)
-			}
+	if source.err != "" && (changed || m.proxy == nil) {
+		log.Printf("[mcp] global MCP config unavailable; using no services: path=%s reason=%q", source.path, source.err)
+	}
+	if changed {
+		if err := mcpproxy.ClearCache(m.cachePath); err != nil {
+			log.Printf("[mcp] clear list cache failed: %v", err)
 		}
-		return
-	}
-	if loadErr != nil {
-		log.Printf("[mcp] config reload failed; clearing remote services: %v", loadErr)
-	}
-	oldProxy := m.proxy
-	m.proxy = nil
-	if oldProxy != nil {
-		if err := oldProxy.Close(); err != nil {
-			log.Printf("[mcp] close old remote sessions failed: %v", err)
-		}
-	}
-	if err := mcpproxy.ClearCache(m.cachePath); err != nil {
-		log.Printf("[mcp] clear list cache failed: %v", err)
-	}
-
-	m.proxy = m.newProxy(ctx, config)
-	m.proxyInterval = m.interval
-	m.source = source
-	m.hasSource = true
-	if err := writeIntegrationMCPProxySourceState(m.sourcePath, source); err != nil {
-		log.Printf("[mcp] save configuration fingerprint failed: %v", err)
 	}
 	if m.proxy == nil {
+		m.proxy = m.newProxy(ctx, config)
+		m.proxyInterval = m.interval
+		m.proxyConnections = m.connections
+	} else {
+		if changed || m.proxyConnections != m.connections {
+			if err := m.proxy.Reconfigure(config, m.connections); err != nil {
+				log.Printf("[mcp] reconcile global MCP services failed: %v", err)
+			}
+			m.proxyConnections = m.connections
+		}
+		if m.proxyInterval != m.interval {
+			if err := m.proxy.SetInterval(m.interval); err != nil {
+				log.Printf("[mcp] update cache interval failed: %v", err)
+			}
+			m.proxyInterval = m.interval
+		}
+		for name, connectErr := range m.proxy.Connect(ctx) {
+			log.Printf("[mcp] reconnect global remote server %q failed: %v", name, connectErr)
+		}
+	}
+	m.source = source
+	m.hasSource = true
+	if changed {
+		if err := writeIntegrationMCPProxySourceState(m.sourcePath, source); err != nil {
+			log.Printf("[mcp] save configuration fingerprint failed: %v", err)
+		}
+	}
+	if m.proxy != nil {
+		if len(config.Servers) > 0 {
+			log.Printf("[mcp] loaded %d global remote service(s) from %s", len(config.Servers), source.path)
+		}
+	}
+}
+
+func (m *integrationMCPProxyManager) refreshForRequest(ctx context.Context) {
+	if m == nil {
 		return
 	}
-	if len(config.Servers) == 0 {
-		log.Printf("[mcp] no remote services configured")
-	} else {
-		log.Printf("[mcp] loaded %d remote service(s) from %s", len(config.Servers), source.path)
+	settings, source, _, err := loadIntegrationMCPProxyConfig()
+	if err != nil {
+		log.Printf("[mcp] global config check failed; retaining existing connections: %v", err)
+		return
+	}
+	m.mu.RLock()
+	needsRefresh := !m.closed && (!m.hasSource || m.proxy == nil || source != m.source || settings.interval != m.interval || settings.connections != m.connections)
+	m.mu.RUnlock()
+	if needsRefresh {
+		m.refresh(ctx)
 	}
 }
 
 func (m *integrationMCPProxyManager) newProxy(ctx context.Context, config mcpproxy.Config) *mcpproxy.Proxy {
-	proxy, err := mcpproxy.New(config, m.interval, m.cachePath)
+	proxy, err := mcpproxy.NewForAgent(config, m.interval, m.cachePath, "global", m.connections)
 	if err != nil {
 		log.Printf("[mcp] initialize proxy failed: %v", err)
 		return nil
 	}
 	for name, connectErr := range proxy.Connect(ctx) {
-		log.Printf("[mcp] connect remote server %q failed: %v", name, connectErr)
+		log.Printf("[mcp] connect global remote server %q failed: %v", name, connectErr)
 	}
 	return proxy
 }
@@ -551,12 +622,7 @@ func (m *integrationMCPProxyManager) Call(ctx context.Context, server, method st
 	if m == nil {
 		return nil, errors.New("MCP proxy manager is not initialized")
 	}
-	m.mu.RLock()
-	needsInitialLoad := !m.hasSource || m.proxy == nil
-	m.mu.RUnlock()
-	if needsInitialLoad {
-		m.refresh(ctx)
-	}
+	m.refreshForRequest(ctx)
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.closed {
@@ -565,7 +631,275 @@ func (m *integrationMCPProxyManager) Call(ctx context.Context, server, method st
 	if m.proxy == nil {
 		return nil, errors.New("MCP services are still loading")
 	}
-	return m.proxy.Call(ctx, server, method, params)
+	return callIntegrationMCPProxy(ctx, m.proxy, server, method, params)
+}
+
+func callIntegrationMCPProxy(ctx context.Context, proxy *mcpproxy.Proxy, server, method string, params json.RawMessage) (json.RawMessage, error) {
+	result, err := proxy.Call(ctx, server, method, params)
+	if !errors.Is(err, mcpproxy.ErrServerNotConnected) {
+		return result, err
+	}
+	server = strings.TrimSpace(server)
+	if connectErr := proxy.Connect(ctx)[server]; connectErr != nil {
+		return nil, fmt.Errorf("connect MCP server %q: %w", server, connectErr)
+	}
+	return proxy.Call(ctx, server, method, params)
+}
+
+func (m *integrationMCPProxyManager) CallForAgent(ctx context.Context, agentName, agentDir, server, method string, params json.RawMessage) (json.RawMessage, error) {
+	if strings.TrimSpace(agentName) == "" {
+		return m.Call(ctx, server, method, params)
+	}
+	scope, key, err := m.agentScope(agentName, agentDir)
+	if err != nil {
+		return nil, err
+	}
+	result, callErr := scope.Call(ctx, server, method, params)
+	if scope.isClosed() {
+		m.removeAgentScope(key, scope)
+	}
+	return result, callErr
+}
+
+func (m *integrationMCPProxyManager) DescribeServersForAgent(ctx context.Context, agentName, agentDir string) ([]mcpproxy.ServerDescription, error) {
+	if m == nil {
+		return nil, errors.New("MCP proxy manager is not initialized")
+	}
+	if strings.TrimSpace(agentName) == "" {
+		m.refreshForRequest(ctx)
+		m.mu.RLock()
+		defer m.mu.RUnlock()
+		if m.closed {
+			return nil, errors.New("MCP proxy manager is closed")
+		}
+		if m.proxy == nil {
+			return nil, errors.New("MCP services are still loading")
+		}
+		return m.proxy.DescribeServers(ctx)
+	}
+	scope, key, err := m.agentScope(agentName, agentDir)
+	if err != nil {
+		return nil, err
+	}
+	servers, listErr := scope.DescribeServers(ctx)
+	if scope.isClosed() {
+		m.removeAgentScope(key, scope)
+	}
+	return servers, listErr
+}
+
+func (m *integrationMCPProxyManager) agentScope(agentName, agentDir string) (*integrationMCPProxyScope, string, error) {
+	if m == nil {
+		return nil, "", errors.New("MCP proxy manager is not initialized")
+	}
+	agentName = strings.TrimSpace(agentName)
+	if agentName == "" {
+		return nil, "", errors.New("Agent name must not be empty")
+	}
+	root, err := resolveIntegrationAgentDir(agentDir)
+	if err != nil {
+		return nil, "", fmt.Errorf("resolve Agent root directory: %w", err)
+	}
+	if _, err := integrationMCPConfigPathForAgentDir(agentName, root); err != nil {
+		return nil, "", err
+	}
+	key := filepath.Clean(root) + "\x00" + agentName
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed {
+		return nil, "", errors.New("MCP proxy manager is closed")
+	}
+	if m.agentScopes == nil {
+		m.agentScopes = make(map[string]*integrationMCPProxyScope)
+	}
+	scope := m.agentScopes[key]
+	if scope == nil {
+		scope = &integrationMCPProxyScope{
+			agentName:   agentName,
+			agentDir:    root,
+			interval:    integrationMCPDefaultInterval,
+			connections: 1,
+		}
+		m.agentScopes[key] = scope
+	}
+	return scope, key, nil
+}
+
+func (m *integrationMCPProxyManager) removeAgentScope(key string, scope *integrationMCPProxyScope) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.agentScopes[key] == scope {
+		delete(m.agentScopes, key)
+	}
+}
+
+func (m *integrationMCPProxyManager) refreshAgentScopes(ctx context.Context) {
+	m.mu.RLock()
+	scopes := make([]*integrationMCPProxyScope, 0, len(m.agentScopes))
+	for _, scope := range m.agentScopes {
+		scopes = append(scopes, scope)
+	}
+	m.mu.RUnlock()
+	for _, scope := range scopes {
+		if err := scope.refresh(ctx); err != nil {
+			log.Printf("[mcp] Agent %q proxy refresh failed: %v", scope.agentName, err)
+			if scope.isClosed() {
+				m.removeAgentScope(filepath.Clean(scope.agentDir)+"\x00"+scope.agentName, scope)
+			}
+			continue
+		}
+		scope.connect(ctx)
+	}
+}
+
+func (s *integrationMCPProxyScope) refresh(ctx context.Context) error {
+	if s == nil {
+		return errors.New("MCP Agent proxy scope is not initialized")
+	}
+	settings, source, config, loadErr := loadIntegrationMCPProxyConfigForAgent(s.agentName, s.agentDir)
+	if loadErr != nil {
+		if strings.Contains(loadErr.Error(), "does not exist under agent-dir") || strings.Contains(loadErr.Error(), "is not a directory under agent-dir") {
+			_ = s.Close()
+		}
+		return loadErr
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return errors.New("MCP Agent proxy scope is closed")
+	}
+	cachePath, err := prepareIntegrationMCPProxyCache(source, s.agentName, s.agentDir)
+	if err != nil {
+		return err
+	}
+	s.interval = settings.interval
+	if s.interval <= 0 {
+		s.interval = integrationMCPDefaultInterval
+	}
+	s.connections = settings.connections
+	if s.connections <= 0 {
+		s.connections = 1
+	}
+	changed := !s.hasSource || source != s.source
+	if source.err != "" && (changed || s.proxy == nil) {
+		log.Printf("[mcp] Agent %q MCP config unavailable; using no services: path=%s reason=%q", s.agentName, source.path, source.err)
+	}
+	if s.proxy == nil {
+		s.proxy = mcpproxyForScope(config, s.interval, s.connections, cachePath, s.agentName, ctx)
+		s.proxyInterval = s.interval
+		s.proxyConnections = s.connections
+	} else {
+		needsConnect := false
+		if changed || s.proxyConnections != s.connections {
+			if err := s.proxy.Reconfigure(config, s.connections); err != nil {
+				log.Printf("[mcp] Agent %q service reconciliation failed: %v", s.agentName, err)
+			}
+			s.proxyConnections = s.connections
+			needsConnect = true
+		}
+		if s.proxyInterval != s.interval {
+			if err := s.proxy.SetInterval(s.interval); err != nil {
+				log.Printf("[mcp] Agent %q update cache interval failed: %v", s.agentName, err)
+			}
+			s.proxyInterval = s.interval
+		}
+		if needsConnect {
+			for name, connectErr := range s.proxy.Connect(ctx) {
+				log.Printf("[mcp] Agent %q connect remote server %q failed: %v", s.agentName, name, connectErr)
+			}
+		}
+	}
+	s.source = source
+	s.hasSource = true
+	s.cachePath = cachePath
+	s.sourcePath = cachePath + ".source.json"
+	return nil
+}
+
+func mcpproxyForScope(config mcpproxy.Config, interval time.Duration, connections int, cachePath, agentName string, ctx context.Context) *mcpproxy.Proxy {
+	proxy, err := mcpproxy.NewForAgent(config, interval, cachePath, agentName, connections)
+	if err != nil {
+		log.Printf("[mcp] Agent %q initialize proxy failed: %v", agentName, err)
+		return nil
+	}
+	for name, connectErr := range proxy.Connect(ctx) {
+		log.Printf("[mcp] Agent %q connect remote server %q failed: %v", agentName, name, connectErr)
+	}
+	return proxy
+}
+
+func (s *integrationMCPProxyScope) Call(ctx context.Context, server, method string, params json.RawMessage) (json.RawMessage, error) {
+	if err := s.refresh(ctx); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.closed {
+		return nil, errors.New("MCP Agent proxy scope is closed")
+	}
+	if s.proxy == nil {
+		return nil, errors.New("MCP Agent services are still loading")
+	}
+	return callIntegrationMCPProxy(ctx, s.proxy, server, method, params)
+}
+
+func (s *integrationMCPProxyScope) connect(ctx context.Context) {
+	if s == nil {
+		return
+	}
+	s.mu.RLock()
+	if s.closed || s.proxy == nil {
+		s.mu.RUnlock()
+		return
+	}
+	proxy := s.proxy
+	agentName := s.agentName
+	s.mu.RUnlock()
+	for name, err := range proxy.Connect(ctx) {
+		log.Printf("[mcp] Agent %q reconnect remote server %q failed: %v", agentName, name, err)
+	}
+}
+
+func (s *integrationMCPProxyScope) DescribeServers(ctx context.Context) ([]mcpproxy.ServerDescription, error) {
+	if err := s.refresh(ctx); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.closed {
+		return nil, errors.New("MCP Agent proxy scope is closed")
+	}
+	if s.proxy == nil {
+		return nil, errors.New("MCP Agent services are still loading")
+	}
+	return s.proxy.DescribeServers(ctx)
+}
+
+func (s *integrationMCPProxyScope) isClosed() bool {
+	if s == nil {
+		return true
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.closed
+}
+
+func (s *integrationMCPProxyScope) Close() error {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil
+	}
+	s.closed = true
+	if s.proxy == nil {
+		return nil
+	}
+	proxy := s.proxy
+	s.proxy = nil
+	return proxy.Close()
 }
 
 func (m *integrationMCPProxyManager) Close() error {
@@ -573,17 +907,27 @@ func (m *integrationMCPProxyManager) Close() error {
 		return nil
 	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	if m.closed {
+		m.mu.Unlock()
 		return nil
 	}
 	m.closed = true
-	if m.proxy == nil {
-		return nil
-	}
 	proxy := m.proxy
 	m.proxy = nil
-	return proxy.Close()
+	scopes := make([]*integrationMCPProxyScope, 0, len(m.agentScopes))
+	for _, scope := range m.agentScopes {
+		scopes = append(scopes, scope)
+	}
+	m.agentScopes = make(map[string]*integrationMCPProxyScope)
+	m.mu.Unlock()
+	var closeErrors []error
+	if proxy != nil {
+		closeErrors = append(closeErrors, proxy.Close())
+	}
+	for _, scope := range scopes {
+		closeErrors = append(closeErrors, scope.Close())
+	}
+	return errors.Join(closeErrors...)
 }
 
 func handleIntegrationMCPCall(manager *integrationMCPProxyManager) http.HandlerFunc {
@@ -608,7 +952,27 @@ func handleIntegrationMCPCall(manager *integrationMCPProxyManager) http.HandlerF
 			http.Error(w, "invalid MCP request: "+err.Error(), http.StatusBadRequest)
 			return
 		}
-		result, err := manager.Call(r.Context(), request.Server, request.Method, request.Params)
+		var result []byte
+		var err error
+		if request.Method == "mcp/list" {
+			servers, listErr := manager.DescribeServersForAgent(r.Context(), request.Agent, request.AgentDir)
+			listResponse := struct {
+				Servers []mcpproxy.ServerDescription `json:"servers"`
+				Error   string                       `json:"error,omitempty"`
+			}{Servers: servers}
+			if listErr != nil {
+				listResponse.Error = listErr.Error()
+			}
+			result, err = json.Marshal(listResponse)
+			if err == nil {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write(result)
+				return
+			}
+		} else {
+			result, err = manager.CallForAgent(r.Context(), request.Agent, request.AgentDir, request.Server, request.Method, request.Params)
+		}
 		if err != nil {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusBadGateway)

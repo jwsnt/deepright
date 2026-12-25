@@ -49,6 +49,16 @@ Integration 将模型请求转发到后端时，会按当前 Agent 读取 MCP �
 
 读取列表复用 `integration mcp list` 的磁盘缓存。缓存位于实际使用的 `mcp.json` 同目录下的 `mcp-cache/`，按 Agent 作用域隔离；有效期由 `config/config.json` 中的 `mcp.interval` 控制，单位为秒，缺少该值时默认为 60 秒。缓存过期后，在下一次转发时重新读取服务说明并更新缓存。
 
+## Integration 常驻连接池
+
+Integration 常驻服务运行时，会按全局配置及 Agent 作用域保持 MCP session。Agent 作用域由 Agent 根目录和 Agent 名称共同区分，避免不同 Agent 共用连接。
+
+在 `config/config.json` 中，`mcp.connections` 设置每个 Agent 的每个 HTTP MCP 服务建立的独立 session 数，缺省为 1，有效范围为 1 到 64；每次实际发送到远端的 HTTP 请求都会从池中等概率随机选择一个 session。缓存命中的列表请求不访问远端，也不选择 session。stdio 服务固定使用一个 session 和一个子进程。
+
+多次独立执行 `integration mcp` CLI 时，如果 Integration 服务在运行，CLI 会通过 Integration 已有的 HTTP listener 调用 `/api/mcp/call`，复用连接池，不需要额外端口。`--agent` 与 `--agent-dir` 会传给常驻服务，以选择正确的配置和连接池。Integration 未运行或没有此 API 路由时，CLI 会在本次进程内建立一次性连接，并在命令结束时关闭它。
+
+`mcp.interval` 同时控制缓存有效期和常驻服务的配置检查周期；每次 CLI 操作也会检查配置变化。删除服务或修改服务连接配置后，受影响的连接会关闭；未改变的服务继续复用原 session。修改 HTTP pool 数量时会调整对应池的大小。Integration 退出时会关闭所有池及其 stdio 子进程。建立和关闭连接池的日志会记录时间、Agent、服务、传输类型和连接数。
+
 ## 字段何时省略
 
 以下情况不会向上游添加 `metadata.mcp_list`：

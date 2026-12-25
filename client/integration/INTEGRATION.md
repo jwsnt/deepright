@@ -347,7 +347,7 @@
 
 - integration 新增同名接口 `/api/token`
 - 统一使用共享 SQLite `data` 中的 `token_store` 表存储模型密钥与更新时间
-- 每次 token 更新都会写入 `token_store_log`
+- 每次 token 更新都会写入 `proxy_agent_provider_log`
 - site 侧本地仅保留 `agentId`、会话数据与当前页面状态，模型密钥由服务端返回
 - 聊天请求与备忘录任务创建继续复用同一份模型密钥数据
 
@@ -437,7 +437,7 @@
 变更：
 
 - 模型密钥日志表统一为 `proxy_agent_provider_log`
-- 如果共享数据库中仍存在旧表 `token_store_log`，启动时自动改名
+- 数据库按当前完整 schema 建表，不自动改名或补迁移旧表
 - 删除 Agent 时，同步删除该 Agent 关联的全部 cron 元数据与全部 cron 明细
 - `/api/cron/delete` 改为只联动删除尚未完成的任务明细，保留已完成明细
 - 每分钟执行前会清理“已删除 Agent”关联的 cron 元数据与未完成明细，并跳过这些 Agent 的待执行任务
@@ -480,13 +480,13 @@
 
 集成操作：
 
-- `connect_request` 表新增 `status` 列，兼容已有 SQLite 数据自动迁移
+- `connect_request` 当前 schema 包含 `status` 列
 - `connect add-request` / `integration connect add-request` 支持可选 `--status`
 - `connect request-list` / `integration connect request-list` 支持按 `status` 过滤
 - `POST /api/connect/request` 与 `GET /api/connect/request` 同步支持 `status`
 - 未显式传入时，新增请求默认写入 `status=0`
 - `add-response` 成功后自动将对应请求更新为 `status=4`
-- 若历史库中存在旧相关日志表，会自动改名到新表名
+- 数据库按当前完整 schema 初始化，不自动迁移旧表结构或旧表名
 
 ### 20260504 — integration 默认启动目录与自动打开浏览器
 
