@@ -136,18 +136,15 @@ var structCache outputCache
 var outputTraceSequence atomic.Uint64
 
 func metadataTraceStart(traceID, stage, detail string) time.Time {
-	startedAt := time.Now()
-	log.Printf("[agent-metadata] component=agentcore ts=%s trace=%s event=start stage=%s %s", startedAt.Format(time.RFC3339Nano), traceID, stage, strings.TrimSpace(detail))
-	return startedAt
+	return time.Now()
 }
 
 func metadataTraceDone(traceID, stage string, startedAt time.Time, err error, detail string) {
-	event := "done"
-	if err != nil {
-		event = "error"
-		detail = strings.TrimSpace(detail + " err=" + err.Error())
+	if err == nil {
+		return
 	}
-	log.Printf("[agent-metadata] component=agentcore ts=%s trace=%s event=%s stage=%s elapsed_ms=%d %s", time.Now().Format(time.RFC3339Nano), traceID, event, stage, time.Since(startedAt).Milliseconds(), strings.TrimSpace(detail))
+	detail = strings.TrimSpace(detail + " err=" + err.Error())
+	log.Printf("[agent-metadata] component=agentcore ts=%s trace=%s event=error stage=%s elapsed_ms=%d %s", time.Now().Format(time.RFC3339Nano), traceID, stage, time.Since(startedAt).Milliseconds(), detail)
 }
 
 type outputCache struct {
@@ -373,7 +370,7 @@ func UpdateAgentConfig(agentDir string, updates []byte) error {
 	return nil
 }
 
-func scanAgents(root string, traceID string) ([]Agent, error) {
+func scanAgents(root string) ([]Agent, error) {
 	absRoot, err := filepath.Abs(root)
 	if err != nil {
 		return nil, fmt.Errorf("cannot resolve path: %w", err)
@@ -390,7 +387,6 @@ func scanAgents(root string, traceID string) ([]Agent, error) {
 			continue
 		}
 		agentDir := filepath.Join(absRoot, entry.Name())
-		agentStartedAt := metadataTraceStart(traceID, "scan_agent", "agent_id="+entry.Name())
 
 		soul := readFileContent(filepath.Join(agentDir, "SOUL.md"))
 		user := readFileContent(filepath.Join(agentDir, "USER.md"))
@@ -401,13 +397,10 @@ func scanAgents(root string, traceID string) ([]Agent, error) {
 		var skills []Skill
 		skillsDir := filepath.Join(agentDir, "skills")
 		if info, err := os.Stat(skillsDir); err == nil && info.IsDir() {
-			skillsStartedAt := metadataTraceStart(traceID, "scan_agent_skills", "agent_id="+entry.Name())
 			skills, err = skillscore.ScanAgentSkills(skillsDir)
 			if err != nil {
-				metadataTraceDone(traceID, "scan_agent_skills", skillsStartedAt, err, "agent_id="+entry.Name())
 				return nil, fmt.Errorf("scanning skills for agent %s: %w", entry.Name(), err)
 			}
-			metadataTraceDone(traceID, "scan_agent_skills", skillsStartedAt, nil, "agent_id="+entry.Name())
 		}
 		if skills == nil {
 			skills = []Skill{}
@@ -431,7 +424,6 @@ func scanAgents(root string, traceID string) ([]Agent, error) {
 			User:              user,
 			Skills:            skills,
 		})
-		metadataTraceDone(traceID, "scan_agent", agentStartedAt, nil, "agent_id="+entry.Name())
 	}
 	sortAgents(agents)
 	return agents, nil
@@ -915,7 +907,7 @@ func isProcessRunning(pid int) bool {
 
 func buildOutput(root string, appDir string, deviceID string, traceID string) (*Output, error) {
 	stageStartedAt := metadataTraceStart(traceID, "scan_agents", "")
-	agents, err := scanAgents(root, traceID)
+	agents, err := scanAgents(root)
 	if err != nil {
 		metadataTraceDone(traceID, "scan_agents", stageStartedAt, err, "")
 		return nil, err
@@ -964,7 +956,7 @@ func buildOutput(root string, appDir string, deviceID string, traceID string) (*
 	}, nil
 }
 
-func refreshAgentSkills(output *Output, traceID string) error {
+func refreshAgentSkills(output *Output) error {
 	if output == nil {
 		return nil
 	}
@@ -975,13 +967,10 @@ func refreshAgentSkills(output *Output, traceID string) error {
 			output.Agents[i].Skills = []Skill{}
 			continue
 		}
-		stageStartedAt := metadataTraceStart(traceID, "refresh_agent_skills_for_agent", "agent_id="+output.Agents[i].AgentID)
 		skills, err := skillscore.ScanAgentSkills(skillsDir)
 		if err != nil {
-			metadataTraceDone(traceID, "refresh_agent_skills_for_agent", stageStartedAt, err, "agent_id="+output.Agents[i].AgentID)
 			return fmt.Errorf("scanning skills for agent %s: %w", output.Agents[i].AgentID, err)
 		}
-		metadataTraceDone(traceID, "refresh_agent_skills_for_agent", stageStartedAt, nil, fmt.Sprintf("agent_id=%s skill_count=%d", output.Agents[i].AgentID, len(skills)))
 		if skills == nil {
 			skills = []Skill{}
 		}
@@ -1115,7 +1104,7 @@ func GetOutputForAppWithTraceID(root string, appDir string, deviceID string, ttl
 		metadataTraceDone(traceID, "check_agent_directory_layout", stageStartedAt, nil, fmt.Sprintf("changed=%t", layoutChanged))
 		if !layoutChanged {
 			stageStartedAt = metadataTraceStart(traceID, "refresh_agent_skills", "")
-			if err := refreshAgentSkills(cached, traceID); err != nil {
+			if err := refreshAgentSkills(cached); err != nil {
 				metadataTraceDone(traceID, "refresh_agent_skills", stageStartedAt, err, "")
 				return nil, err
 			}

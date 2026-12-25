@@ -96,13 +96,13 @@ func initialScanSecondsFromMetaLocal(meta *connectsvc.Meta) int {
 	if meta == nil {
 		return defaultPOP3ScanSecsLocal
 	}
-	var cfg localMetaConfigCompat
+	var cfg localMetaConfig
 	if err := json.Unmarshal([]byte(meta.Meta), &cfg); err != nil {
 		return defaultPOP3ScanSecsLocal
 	}
 	scanSeconds := cfg.ScanSeconds
 	if scanSeconds <= 0 {
-		scanSeconds = parseLocalPOP3ScanSeconds(cfg.EmailPOP3Interval, cfg.EmailPOP3Seconds)
+		scanSeconds = parseLocalPOP3ScanSeconds(cfg.EmailPOP3Interval)
 	}
 	if scanSeconds <= 0 {
 		scanSeconds = defaultPOP3ScanSecsLocal

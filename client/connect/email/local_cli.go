@@ -455,14 +455,13 @@ func startupConnectLogLineLocal(flags map[string]string) (string, bool) {
 	return fmt.Sprintf("stage=startup-connect name=%s command=%s", name, formatCommandLocal(resolveConnectBinaryLocal(flags), args)), true
 }
 
-type localMetaConfigCompat struct {
+type localMetaConfig struct {
 	Email             string `json:"email"`
 	EmailPOP3         string `json:"email_pop3"`
 	EmailSMTP         string `json:"email_smtp"`
 	EmailPassword     string `json:"email_password"`
 	EmailWhitelist    string `json:"email_whitelist"`
 	EmailPOP3Interval any    `json:"email_pop3_interval"`
-	EmailPOP3Seconds  any    `json:"email_pop3_seconds"`
 	ScanSeconds       int    `json:"scanSeconds"`
 }
 
@@ -583,7 +582,7 @@ func normalizeLocalMetaConfig(meta *connectsvc.Meta) (*connectsvc.Meta, error) {
 	if meta == nil {
 		return nil, errors.New("meta is required")
 	}
-	var cfg localMetaConfigCompat
+	var cfg localMetaConfig
 	if err := json.Unmarshal([]byte(meta.Meta), &cfg); err != nil {
 		return meta, nil
 	}
@@ -593,7 +592,7 @@ func normalizeLocalMetaConfig(meta *connectsvc.Meta) (*connectsvc.Meta, error) {
 	cfg.EmailPassword = strings.TrimSpace(cfg.EmailPassword)
 	cfg.EmailWhitelist = strings.TrimSpace(cfg.EmailWhitelist)
 	if cfg.ScanSeconds <= 0 {
-		cfg.ScanSeconds = parseLocalPOP3ScanSeconds(cfg.EmailPOP3Interval, cfg.EmailPOP3Seconds)
+		cfg.ScanSeconds = parseLocalPOP3ScanSeconds(cfg.EmailPOP3Interval)
 	}
 	if cfg.ScanSeconds <= 0 {
 		cfg.ScanSeconds = defaultPOP3ScanSecsLocal
@@ -633,18 +632,17 @@ func (c localConfigCompatClient) logResolvedMetaConfig(meta *connectsvc.Meta) {
 	if meta == nil {
 		return
 	}
-	var cfg localMetaConfigCompat
+	var cfg localMetaConfig
 	if err := json.Unmarshal([]byte(meta.Meta), &cfg); err != nil {
 		c.logf("stage=load-config key=%s agent_id=%s chat_id=%s meta=%s", quoteLogValueLocalConfig(firstNonEmptyLocal(meta.Key, emailsvc.DefaultName)), quoteLogValueLocalConfig(meta.AgentID), quoteLogValueLocalConfig(meta.ChatID), quoteLogValueLocalConfig(meta.Meta))
 		return
 	}
 	line := fmt.Sprintf(
-		"stage=load-config key=%s agent_id=%s chat_id=%s email_pop3_interval=%s email_pop3_seconds=%s scan_seconds=%d",
+		"stage=load-config key=%s agent_id=%s chat_id=%s email_pop3_interval=%s scan_seconds=%d",
 		quoteLogValueLocalConfig(firstNonEmptyLocal(meta.Key, emailsvc.DefaultName)),
 		quoteLogValueLocalConfig(meta.AgentID),
 		quoteLogValueLocalConfig(meta.ChatID),
 		quoteLogValueLocalConfig(anyToStringLocal(cfg.EmailPOP3Interval)),
-		quoteLogValueLocalConfig(anyToStringLocal(cfg.EmailPOP3Seconds)),
 		cfg.ScanSeconds,
 	)
 	c.logf("%s", line)
@@ -681,26 +679,24 @@ func quoteLogValueLocalConfig(value string) string {
 	return strconv.Quote(strings.TrimSpace(value))
 }
 
-func parseLocalPOP3ScanSeconds(values ...any) int {
-	for _, raw := range values {
-		switch value := raw.(type) {
-		case string:
-			trimmed := strings.TrimSpace(value)
-			if trimmed == "" {
-				continue
-			}
-			n, err := strconv.Atoi(trimmed)
-			if err == nil && n > 0 {
-				return n
-			}
-		case float64:
-			if value > 0 && value == float64(int(value)) {
-				return int(value)
-			}
-		case int:
-			if value > 0 {
-				return value
-			}
+func parseLocalPOP3ScanSeconds(raw any) int {
+	switch value := raw.(type) {
+	case string:
+		trimmed := strings.TrimSpace(value)
+		if trimmed == "" {
+			return 0
+		}
+		n, err := strconv.Atoi(trimmed)
+		if err == nil && n > 0 {
+			return n
+		}
+	case float64:
+		if value > 0 && value == float64(int(value)) {
+			return int(value)
+		}
+	case int:
+		if value > 0 {
+			return value
 		}
 	}
 	return 0

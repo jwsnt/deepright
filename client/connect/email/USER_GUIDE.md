@@ -240,7 +240,6 @@
 - `email_password` 为邮箱授权码或登录密码
 - `email_whitelist` 为以 `,` 分隔的发件人白名单；留空表示不过滤
 - `email_pop3_interval` 为当前推荐的 POP3 轮询秒数配置；留空时默认 `300`
-- 为兼容旧配置，运行时也会回退读取 `email_pop3_seconds`；读取顺序为 `email_pop3_interval` -> `email_pop3_seconds` -> 默认 `300`
 - POP3 建连会优先使用系统 DNS 解析 `email_pop3`；若默认解析不可用或 TLS 握手超时，插件会自动切换到备用解析结果继续建连
 - 插件页未勾选“复用当前会话”时，可单独选择 `agentId`，而 `chatId` 会在首次启动时自动补成固定值 `email`
 - 插件页勾选“复用当前会话”并保存后，插件启动时只会保留当前页面传入的 `chatId`
@@ -376,7 +375,7 @@
 - 非图片文件会自动并入 `--file`
 - 如果报文前后夹带了解释性文本，插件会先从整段文本中提取第一段合法 JSON Object，再按同一份 schema 继续处理
 - 会继续扫描正文里的远程图片链接、`file:///abs/path` 图片链接，以及 HTML `<img src="...">` 中的图片来源，并自动补充到图片附件
-- POP3 轮询间隔会优先读取 meta 中的 `email_pop3_interval`；如果该字段为空，再回退读取 `email_pop3_seconds`
+- POP3 轮询间隔读取 meta 中的 `email_pop3_interval`；未设置时使用默认 `300` 秒
 - `start` 建立的 POP3 连接会在轮询之间持续复用；只有探活失败、连接中断或 `email` / `email_pop3` / `email_password` 等关键配置变化时才会重连
 - 如果 `content` 的 HTML 中存在可解析到本地图片文件的 `<img src="...">`，插件会自动改写为 `cid:` 引用，并把对应图片以内嵌资源发送
 - 被改写为 `cid:` 的图片仍会作为邮件资源一起发送，因此收件端可以直接在正文中显示图片

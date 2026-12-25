@@ -58,7 +58,6 @@ created_at INTEGER NOT NULL
 )`); err != nil {
 		return err
 	}
-	_, _ = db.Exec(`ALTER TABLE ` + tableName + ` ADD COLUMN voice_duration_ms INTEGER NOT NULL DEFAULT 0`)
 	if _, err := db.Exec(`CREATE INDEX IF NOT EXISTS idx_token_consume_time_agent ON ` + tableName + `(created_at, agent_id)`); err != nil {
 		return err
 	}

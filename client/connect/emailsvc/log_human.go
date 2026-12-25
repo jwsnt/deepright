@@ -26,7 +26,7 @@ func HumanizeLogEntry(at, content string) string {
 			sharedutil.HumanParam("插件", fields["key"]),
 			sharedutil.HumanParam("Agent", fields["agent_id"]),
 			sharedutil.HumanParam("会话", fields["chat_id"]),
-			sharedutil.HumanParam("扫描间隔", firstNonEmptyLog(fields["scan_seconds"], fields["email_pop3_interval"], fields["email_pop3_seconds"])),
+			sharedutil.HumanParam("扫描间隔", firstNonEmptyLog(fields["scan_seconds"], fields["email_pop3_interval"])),
 		}
 		return sharedutil.HumanLogLine(at, params, "读取了邮件插件配置")
 	case "meta-update":

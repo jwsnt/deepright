@@ -337,7 +337,7 @@ curl "http://127.0.0.1:18080/api/connect/health"
 - `email` 插件不会直接访问 SQLite 或 Agent 目录
 - 所有配置都通过 `connect` 或 `integration connect` 代理获取
 - 默认每 300 秒扫描一次未读邮件
-- 轮询秒数优先读取 `email_pop3_interval`，并兼容回退旧字段 `email_pop3_seconds`
+- 轮询秒数读取 `email_pop3_interval`；未设置时使用默认 `300` 秒
 - 发件人白名单使用 `email_whitelist` 控制；为空时默认不过滤
 - 收到图片或文件后，会下载到 `email_artifacts` 并把绝对路径追加到 `artifacts`
 - 邮件正文中的资源会被归一化为 `[image]绝对路径` 或 `[file]绝对路径`

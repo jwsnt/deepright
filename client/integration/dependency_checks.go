@@ -83,7 +83,6 @@ func runIntegrationDependencyChecks(ctx context.Context, checks []integrationDep
 			}
 			status, available, content := check.check()
 			if status == 200 && available {
-				log.Printf("dependency preflight: %s is available", check.name)
 				return
 			}
 			if content == "" {

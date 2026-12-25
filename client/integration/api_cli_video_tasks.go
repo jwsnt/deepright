@@ -114,7 +114,7 @@ func runIntegrationAPIRVMCreateCLI(args []string, stdout, stderr io.Writer) int 
 	fs.StringVar(agentID, "agent", "", "Agent ID")
 	var paths, scenarios integrationStringSliceFlag
 	fs.Var(&paths, "path", "workspace-relative video path; may be repeated")
-	fs.Var(&scenarios, "scenario", "standard, quality, or fast; may be repeated")
+	fs.Var(&scenarios, "scenario", "quality or fast; may be repeated")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
