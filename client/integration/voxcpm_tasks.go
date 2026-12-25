@@ -227,37 +227,6 @@ func ensureVoxCPMTaskSchema(db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	// The first release did not persist generation settings. Add the scenario
-	// column without invalidating existing queued tasks; they use the balanced
-	// profile that matches the former CLI defaults.
-	columns := map[string]bool{}
-	rows, err := db.Query(`PRAGMA table_info(voxcpm_task)`)
-	if err != nil {
-		return err
-	}
-	for rows.Next() {
-		var cid, notNull, pk int
-		var name, typ string
-		var defaultValue interface{}
-		if err := rows.Scan(&cid, &name, &typ, &notNull, &defaultValue, &pk); err != nil {
-			_ = rows.Close()
-			return err
-		}
-		columns[name] = true
-	}
-	if err := rows.Close(); err != nil {
-		return err
-	}
-	if !columns["scenario"] {
-		if _, err := db.Exec(`ALTER TABLE voxcpm_task ADD COLUMN scenario TEXT NOT NULL DEFAULT 'balanced'`); err != nil {
-			return err
-		}
-	}
-	if !columns["control"] {
-		if _, err := db.Exec(`ALTER TABLE voxcpm_task ADD COLUMN control TEXT NOT NULL DEFAULT ''`); err != nil {
-			return err
-		}
-	}
 	return nil
 }
 

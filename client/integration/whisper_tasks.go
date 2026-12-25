@@ -268,34 +268,7 @@ func ensureWhisperTaskSchema(db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	// The original table did not retain task-specific transcription options.
-	// Add the scenario column for existing databases without discarding queued
-	// tasks; they continue with the default Chinese meeting profile.
-	columns := map[string]bool{}
-	rows, err := db.Query(`PRAGMA table_info(whisper_task)`)
-	if err != nil {
-		return err
-	}
-	for rows.Next() {
-		var cid, notNull, pk int
-		var name, typ string
-		var defaultValue interface{}
-		if err := rows.Scan(&cid, &name, &typ, &notNull, &defaultValue, &pk); err != nil {
-			_ = rows.Close()
-			return err
-		}
-		columns[name] = true
-	}
-	if err := rows.Close(); err != nil {
-		return err
-	}
-	if !columns["scenario"] {
-		if _, err := db.Exec(`ALTER TABLE whisper_task ADD COLUMN scenario TEXT NOT NULL DEFAULT 'chinese_meeting'`); err != nil {
-			return err
-		}
-	}
-	_, err = db.Exec(`UPDATE whisper_task SET scenario = ? WHERE trim(scenario) = ''`, whisperScenarioChineseMeeting)
-	return err
+	return nil
 }
 
 func parseWhisperCheckConfig(raw map[string]interface{}) (whisperCheckConfig, error) {

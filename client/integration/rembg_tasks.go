@@ -150,39 +150,7 @@ func ensureRembgTaskSchema(db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	// The first release of the queue did not persist model parameters. Migrate
-	// existing application databases without invalidating their queued jobs.
-	columns := map[string]bool{}
-	rows, err := db.Query(`PRAGMA table_info(rembg_task)`)
-	if err != nil {
-		return err
-	}
-	for rows.Next() {
-		var cid int
-		var name, typ string
-		var notNull, pk int
-		var defaultValue interface{}
-		if err := rows.Scan(&cid, &name, &typ, &notNull, &defaultValue, &pk); err != nil {
-			_ = rows.Close()
-			return err
-		}
-		columns[name] = true
-	}
-	if err := rows.Close(); err != nil {
-		return err
-	}
-	if !columns["model"] {
-		if _, err := db.Exec(`ALTER TABLE rembg_task ADD COLUMN model TEXT NOT NULL DEFAULT 'u2net'`); err != nil {
-			return err
-		}
-	}
-	if !columns["alpha_matting"] {
-		if _, err := db.Exec(`ALTER TABLE rembg_task ADD COLUMN alpha_matting INTEGER NOT NULL DEFAULT 0`); err != nil {
-			return err
-		}
-	}
-	_, err = db.Exec(`UPDATE rembg_task SET model=? WHERE trim(model)=''`, rembgDefaultModel)
-	return err
+	return nil
 }
 
 func normalizeRembgModel(raw string) (string, bool) {

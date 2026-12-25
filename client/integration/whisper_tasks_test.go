@@ -74,32 +74,21 @@ func TestWhisperCLIBoolean(t *testing.T) {
 	}
 }
 
-func TestEnsureWhisperTaskSchemaMigratesScenario(t *testing.T) {
+func TestEnsureWhisperTaskSchemaCreatesCurrentColumns(t *testing.T) {
 	db, err := sql.Open("sqlite", ":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if _, err := db.Exec(`CREATE TABLE whisper_task (
-		id INTEGER PRIMARY KEY AUTOINCREMENT, agent_id TEXT NOT NULL, source_path TEXT NOT NULL,
-		output_path TEXT NOT NULL DEFAULT '', saved_as TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'queued',
-		progress INTEGER NOT NULL DEFAULT 0, started_at TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL,
-		updated_at TEXT NOT NULL, logs TEXT NOT NULL DEFAULT '', cancel_requested INTEGER NOT NULL DEFAULT 0
-	)`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(`INSERT INTO whisper_task(agent_id,source_path,created_at,updated_at) VALUES('agent-a','tmp/source.wav','now','now')`); err != nil {
-		t.Fatal(err)
-	}
 	if err := ensureWhisperTaskSchema(db); err != nil {
-		t.Fatalf("migrate whisper schema: %v", err)
+		t.Fatalf("create whisper schema: %v", err)
 	}
-	var scenario string
-	if err := db.QueryRow(`SELECT scenario FROM whisper_task`).Scan(&scenario); err != nil {
+	var currentColumns int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('whisper_task') WHERE name IN ('agent_id', 'source_path', 'scenario', 'status', 'logs', 'cancel_requested')`).Scan(&currentColumns); err != nil {
 		t.Fatal(err)
 	}
-	if scenario != whisperScenarioChineseMeeting {
-		t.Fatalf("migrated scenario = %q", scenario)
+	if currentColumns != 6 {
+		t.Fatalf("current whisper task columns = %d, want 6", currentColumns)
 	}
 }
 

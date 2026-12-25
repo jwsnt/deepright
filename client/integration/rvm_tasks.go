@@ -33,7 +33,6 @@ const (
 	rvmTaskFailed       = "failed"
 	rvmTaskLogLimit     = 128 * 1024
 	rvmProbeTimeout     = time.Minute
-	rvmScenarioStandard = "standard" // Legacy tasks created before model selection.
 	rvmScenarioQuality  = "quality"
 	rvmScenarioFast     = "fast"
 	rvmModelMobileNetV3 = "mobilenetv3"
@@ -185,10 +184,8 @@ func rvmScenarioFor(value string) (string, rvmScenario, bool) {
 		value = rvmScenarioFast
 	}
 	values := map[string]rvmScenario{
-		// Keep legacy records runnable, but all newly created tasks use fast or quality.
-		rvmScenarioStandard: {Name: "速度优先", Model: rvmModelMobileNetV3, VideoMbps: "16", SequenceChunk: "1"},
-		rvmScenarioQuality:  {Name: "质量优先", Model: rvmModelResNet50, DownsampleRatio: "1", VideoMbps: "24", SequenceChunk: "1"},
-		rvmScenarioFast:     {Name: "速度优先", Model: rvmModelMobileNetV3, DownsampleRatio: "0.25", VideoMbps: "16", SequenceChunk: "1"},
+		rvmScenarioQuality: {Name: "质量优先", Model: rvmModelResNet50, DownsampleRatio: "1", VideoMbps: "24", SequenceChunk: "1"},
+		rvmScenarioFast:    {Name: "速度优先", Model: rvmModelMobileNetV3, DownsampleRatio: "0.25", VideoMbps: "16", SequenceChunk: "1"},
 	}
 	info, ok := values[value]
 	return value, info, ok
@@ -594,36 +591,12 @@ func ensureRVMTaskSchema(db *sql.DB) error {
 	}
 	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS rvm_task (
 		id INTEGER PRIMARY KEY AUTOINCREMENT, agent_id TEXT NOT NULL, source_path TEXT NOT NULL, output_path TEXT NOT NULL DEFAULT '', saved_as TEXT NOT NULL DEFAULT '',
-		scenario TEXT NOT NULL DEFAULT 'standard', status TEXT NOT NULL DEFAULT 'queued', progress INTEGER NOT NULL DEFAULT 0, started_at TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, logs TEXT NOT NULL DEFAULT '', cancel_requested INTEGER NOT NULL DEFAULT 0
+		scenario TEXT NOT NULL DEFAULT 'fast', status TEXT NOT NULL DEFAULT 'queued', progress INTEGER NOT NULL DEFAULT 0, started_at TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, logs TEXT NOT NULL DEFAULT '', cancel_requested INTEGER NOT NULL DEFAULT 0
 	); CREATE INDEX IF NOT EXISTS idx_rvm_task_agent_created ON rvm_task(agent_id, id DESC); CREATE INDEX IF NOT EXISTS idx_rvm_task_queue ON rvm_task(status, cancel_requested, id);`)
 	if err != nil {
 		return err
 	}
-	rows, err := db.Query(`PRAGMA table_info(rvm_task)`)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	hasScenario := false
-	for rows.Next() {
-		var cid int
-		var name, columnType string
-		var notNull, primaryKey int
-		var defaultValue interface{}
-		if err := rows.Scan(&cid, &name, &columnType, &notNull, &defaultValue, &primaryKey); err != nil {
-			return err
-		}
-		if name == "scenario" {
-			hasScenario = true
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	if !hasScenario {
-		_, err = db.Exec(`ALTER TABLE rvm_task ADD COLUMN scenario TEXT NOT NULL DEFAULT 'standard'`)
-	}
-	return err
+	return nil
 }
 func startRVMTaskManager(ctx context.Context, cfg *Config) {
 	if cronDB == nil {
@@ -718,7 +691,7 @@ func (m *rvmTaskManager) claim() (*rvmTask, error) {
 		return nil, err
 	}
 	defer tx.Rollback()
-	task, err := scanRVMTask(tx.QueryRow(`SELECT id,agent_id,COALESCE(NULLIF(scenario,''),'standard'),source_path,output_path,saved_as,status,progress,started_at,created_at,updated_at,logs,cancel_requested FROM rvm_task WHERE status=? AND cancel_requested=0 ORDER BY id LIMIT 1`, rvmTaskQueued))
+	task, err := scanRVMTask(tx.QueryRow(`SELECT id,agent_id,scenario,source_path,output_path,saved_as,status,progress,started_at,created_at,updated_at,logs,cancel_requested FROM rvm_task WHERE status=? AND cancel_requested=0 ORDER BY id LIMIT 1`, rvmTaskQueued))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, tx.Commit()
 	}
@@ -1313,7 +1286,7 @@ func (m *rvmTaskManager) list(agentID, status string, page int, logs bool) (rvmT
 		column = "logs"
 	}
 	args = append(args, result.PageSize, (page-1)*result.PageSize)
-	rows, err := m.db.Query(`SELECT id,agent_id,COALESCE(NULLIF(scenario,''),'standard'),source_path,output_path,saved_as,status,progress,started_at,created_at,updated_at,`+column+`,cancel_requested FROM rvm_task WHERE `+where+` ORDER BY id DESC LIMIT ? OFFSET ?`, args...)
+	rows, err := m.db.Query(`SELECT id,agent_id,scenario,source_path,output_path,saved_as,status,progress,started_at,created_at,updated_at,`+column+`,cancel_requested FROM rvm_task WHERE `+where+` ORDER BY id DESC LIMIT ? OFFSET ?`, args...)
 	if err != nil {
 		return result, err
 	}
@@ -1331,7 +1304,7 @@ func (m *rvmTaskManager) log(agentID string, id int64) (rvmTask, error) {
 	if id <= 0 || !isValidMediaPreviewAgentID(strings.TrimSpace(agentID)) {
 		return rvmTask{}, errors.New("任务参数无效")
 	}
-	return scanRVMTask(m.db.QueryRow(`SELECT id,agent_id,COALESCE(NULLIF(scenario,''),'standard'),source_path,output_path,saved_as,status,progress,started_at,created_at,updated_at,logs,cancel_requested FROM rvm_task WHERE id=? AND agent_id=?`, id, strings.TrimSpace(agentID)))
+	return scanRVMTask(m.db.QueryRow(`SELECT id,agent_id,scenario,source_path,output_path,saved_as,status,progress,started_at,created_at,updated_at,logs,cancel_requested FROM rvm_task WHERE id=? AND agent_id=?`, id, strings.TrimSpace(agentID)))
 }
 func (m *rvmTaskManager) cancelTask(agentID string, id int64) error {
 	now := rvmTimestamp()
@@ -1355,7 +1328,7 @@ func (m *rvmTaskManager) cancelTask(agentID string, id int64) error {
 func (m *rvmTaskManager) restart(agentID string, id int64) error {
 	agentID = strings.TrimSpace(agentID)
 	var source, scenario string
-	if err := m.db.QueryRow(`SELECT source_path,COALESCE(NULLIF(scenario,''),'standard') FROM rvm_task WHERE id=? AND agent_id=? AND status IN (?, ?)`, id, agentID, rvmTaskFailed, rvmTaskCancelled).Scan(&source, &scenario); err != nil {
+	if err := m.db.QueryRow(`SELECT source_path,scenario FROM rvm_task WHERE id=? AND agent_id=? AND status IN (?, ?)`, id, agentID, rvmTaskFailed, rvmTaskCancelled).Scan(&source, &scenario); err != nil {
 		return errors.New("仅可重新开始失败或已取消任务")
 	}
 	workspace, err := getWorkspaceByAgentID(m.cfg, agentID)

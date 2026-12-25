@@ -833,42 +833,7 @@ func ensureWav2LipTaskSchema(db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	rows, err := db.Query(`PRAGMA table_info(wav2lip_task)`)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	hasFailureReason, hasScenario := false, false
-	for rows.Next() {
-		var cid, notNull, primaryKey int
-		var name, columnType string
-		var defaultValue interface{}
-		if err := rows.Scan(&cid, &name, &columnType, &notNull, &defaultValue, &primaryKey); err != nil {
-			return err
-		}
-		if name == "failure_reason" {
-			hasFailureReason = true
-		}
-		if name == "scenario" {
-			hasScenario = true
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	if !hasFailureReason {
-		_, err = db.Exec(`ALTER TABLE wav2lip_task ADD COLUMN failure_reason TEXT NOT NULL DEFAULT ''`)
-		if err != nil {
-			return err
-		}
-	}
-	if !hasScenario {
-		if _, err = db.Exec(`ALTER TABLE wav2lip_task ADD COLUMN scenario TEXT NOT NULL DEFAULT 'quality'`); err != nil {
-			return err
-		}
-	}
-	_, err = db.Exec(`UPDATE wav2lip_task SET scenario = ? WHERE trim(scenario) = ''`, wav2lipScenarioQuality)
-	return err
+	return nil
 }
 func startWav2LipTaskManager(ctx context.Context, cfg *Config) {
 	if cronDB == nil {

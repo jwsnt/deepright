@@ -183,7 +183,7 @@ func TestEnsureRVMRuntimesDownloadsSelectedResNet50(t *testing.T) {
 
 func TestRVMInvocationUsesCompatibilityWrapper(t *testing.T) {
 	runtime := rvmRuntime{Python: "python3", Script: "/agent/rvm/inference.py", Checkpoint: "/agent/rvm/weights/rvm_mobilenetv3.pth"}
-	args := rvmInvocationArgs(runtime, rvmScenarioStandard, "mps", "/agent/tmp/input.mp4", "/tmp/foreground.mov", "/tmp/alpha.mov")
+	args := rvmInvocationArgs(runtime, rvmScenarioFast, "mps", "/agent/tmp/input.mp4", "/tmp/foreground.mov", "/tmp/alpha.mov")
 	if len(args) < 4 || args[0] != "-c" || args[1] != rvmCompatibilityBootstrap || args[2] != runtime.Script {
 		t.Fatalf("RVM must start through the compatibility wrapper: %#v", args)
 	}
@@ -238,7 +238,6 @@ func TestRVMScenarioInvocationArgs(t *testing.T) {
 	for _, test := range []struct {
 		scenario, mbps, downsample, variant string
 	}{
-		{rvmScenarioStandard, "16", "", rvmModelMobileNetV3},
 		{rvmScenarioQuality, "24", "1", rvmModelResNet50},
 		{rvmScenarioFast, "16", "0.25", rvmModelMobileNetV3},
 	} {
