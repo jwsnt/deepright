@@ -1040,7 +1040,7 @@ integration api wav2lip log --agentId demo-agent --id 12
 
 ### RVM 视频提取主体
 
-RVM 将当前 Agent 工作区的视频处理为透明 MOV 与黑底 MP4 预览，输出位于 `videos/`，同名冲突时由服务端安全改名。任务共享同一 `modelTask.concurrence` 等待队列。`--scenario` 可填写 `standard`（默认）、`quality` 或 `fast`；提供一次会应用到全部 `--path`，也可逐路径指定。
+RVM 将当前 Agent 工作区的视频处理为透明 MOV 与黑底 MP4 预览，输出位于 `videos/`，同名冲突时由服务端安全改名。任务共享同一 `modelTask.concurrence` 等待队列。`--scenario` 可填写 `fast`（默认）或 `quality`；提供一次会应用到全部 `--path`，也可逐路径指定。
 
 ```bash
 # 检查 RVM 运行时并查询排队任务

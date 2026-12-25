@@ -663,220 +663,63 @@ func ensureCronSchema(db *sql.DB) {
 	if db == nil {
 		return
 	}
-	renameCronLogTables(db)
 	if _, err := db.Exec(`
 		CREATE TABLE IF NOT EXISTS task_meta (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			cycle INTEGER NOT NULL,
-			raw_time TEXT NOT NULL DEFAULT '',
-			agent_id TEXT NOT NULL,
-			chat_id TEXT NOT NULL DEFAULT '',
-			task_type TEXT NOT NULL DEFAULT 'cron',
-			model TEXT NOT NULL,
-			thinking INTEGER NOT NULL DEFAULT 0,
-			reasoning_effort TEXT NOT NULL DEFAULT 'medium',
-			verify INTEGER NOT NULL DEFAULT 0,
-			router_disable INTEGER NOT NULL DEFAULT 1,
-			cron TEXT NOT NULL,
-			content TEXT NOT NULL,
-			response_schema TEXT NOT NULL DEFAULT ''
+			id INTEGER PRIMARY KEY AUTOINCREMENT, cycle INTEGER NOT NULL, raw_time TEXT NOT NULL DEFAULT '', agent_id TEXT NOT NULL,
+			chat_id TEXT NOT NULL DEFAULT '', task_type TEXT NOT NULL DEFAULT 'cron', model TEXT NOT NULL,
+			thinking INTEGER NOT NULL DEFAULT 0, reasoning_effort TEXT NOT NULL DEFAULT 'medium', verify INTEGER NOT NULL DEFAULT 0,
+			router_disable INTEGER NOT NULL DEFAULT 1, cron TEXT NOT NULL, content TEXT NOT NULL, response_schema TEXT NOT NULL DEFAULT ''
 		);
 		CREATE TABLE IF NOT EXISTS task_detail (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			meta_id INTEGER NOT NULL,
-			exec_time INTEGER NOT NULL,
-			agent_id TEXT NOT NULL,
-			chat_id TEXT NOT NULL DEFAULT '',
-			meta_ref TEXT NOT NULL DEFAULT '',
-			task_type TEXT NOT NULL DEFAULT 'cron',
-			model TEXT NOT NULL,
-			thinking INTEGER NOT NULL DEFAULT 0,
-			reasoning_effort TEXT NOT NULL DEFAULT 'medium',
-			verify INTEGER NOT NULL DEFAULT 0,
-			router_disable INTEGER NOT NULL DEFAULT 1,
-			content TEXT NOT NULL,
-			response_schema TEXT NOT NULL DEFAULT '',
-			result_content TEXT NOT NULL DEFAULT '',
-			replied_at TEXT NOT NULL DEFAULT '',
-			reply_state TEXT NOT NULL DEFAULT '',
-			reply_uuid TEXT NOT NULL DEFAULT '',
-			reply_started_at INTEGER NOT NULL DEFAULT 0,
-			started INTEGER NOT NULL DEFAULT 0,
+			id INTEGER PRIMARY KEY AUTOINCREMENT, meta_id INTEGER NOT NULL, exec_time INTEGER NOT NULL, agent_id TEXT NOT NULL,
+			chat_id TEXT NOT NULL DEFAULT '', meta_ref TEXT NOT NULL DEFAULT '', task_type TEXT NOT NULL DEFAULT 'cron', model TEXT NOT NULL,
+			thinking INTEGER NOT NULL DEFAULT 0, reasoning_effort TEXT NOT NULL DEFAULT 'medium', verify INTEGER NOT NULL DEFAULT 0,
+			router_disable INTEGER NOT NULL DEFAULT 1, content TEXT NOT NULL, response_schema TEXT NOT NULL DEFAULT '',
+			result_content TEXT NOT NULL DEFAULT '', replied_at TEXT NOT NULL DEFAULT '', reply_state TEXT NOT NULL DEFAULT '',
+			reply_uuid TEXT NOT NULL DEFAULT '', reply_started_at INTEGER NOT NULL DEFAULT 0, started INTEGER NOT NULL DEFAULT 0,
 			UNIQUE(meta_id, exec_time)
 		);
 		CREATE TABLE IF NOT EXISTS cron_meta_log (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			meta_id INTEGER NOT NULL,
-			agent_id TEXT NOT NULL,
-			chat_id TEXT NOT NULL DEFAULT '',
-			task_type TEXT NOT NULL DEFAULT 'cron',
-			action TEXT NOT NULL,
-			cycle INTEGER NOT NULL,
-			raw_time TEXT NOT NULL DEFAULT '',
-			model TEXT NOT NULL,
-			thinking INTEGER NOT NULL DEFAULT 0,
-			reasoning_effort TEXT NOT NULL DEFAULT 'medium',
-			verify INTEGER NOT NULL DEFAULT 0,
-			router_disable INTEGER NOT NULL DEFAULT 1,
-			cron TEXT NOT NULL DEFAULT '',
-			content TEXT NOT NULL,
-			response_schema TEXT NOT NULL DEFAULT '',
-			created_at TEXT NOT NULL
+			id INTEGER PRIMARY KEY AUTOINCREMENT, meta_id INTEGER NOT NULL, agent_id TEXT NOT NULL,
+			chat_id TEXT NOT NULL DEFAULT '', task_type TEXT NOT NULL DEFAULT 'cron', action TEXT NOT NULL, cycle INTEGER NOT NULL,
+			raw_time TEXT NOT NULL DEFAULT '', model TEXT NOT NULL, thinking INTEGER NOT NULL DEFAULT 0,
+			reasoning_effort TEXT NOT NULL DEFAULT 'medium', verify INTEGER NOT NULL DEFAULT 0, router_disable INTEGER NOT NULL DEFAULT 1,
+			cron TEXT NOT NULL DEFAULT '', content TEXT NOT NULL, response_schema TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
 		);
 		CREATE TABLE IF NOT EXISTS cron_detail_log (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			detail_id INTEGER NOT NULL,
-			meta_id INTEGER NOT NULL,
-			agent_id TEXT NOT NULL,
-			chat_id TEXT NOT NULL DEFAULT '',
-			task_type TEXT NOT NULL DEFAULT 'cron',
-			action TEXT NOT NULL,
-			exec_time INTEGER NOT NULL,
-			model TEXT NOT NULL,
-			thinking INTEGER NOT NULL DEFAULT 0,
-			reasoning_effort TEXT NOT NULL DEFAULT 'medium',
-			verify INTEGER NOT NULL DEFAULT 0,
-			router_disable INTEGER NOT NULL DEFAULT 1,
-			content TEXT NOT NULL,
-			response_schema TEXT NOT NULL DEFAULT '',
-			started INTEGER NOT NULL DEFAULT 0,
-			occurred_at TEXT NOT NULL
+			id INTEGER PRIMARY KEY AUTOINCREMENT, detail_id INTEGER NOT NULL, meta_id INTEGER NOT NULL, agent_id TEXT NOT NULL,
+			chat_id TEXT NOT NULL DEFAULT '', task_type TEXT NOT NULL DEFAULT 'cron', action TEXT NOT NULL, exec_time INTEGER NOT NULL,
+			model TEXT NOT NULL, thinking INTEGER NOT NULL DEFAULT 0, reasoning_effort TEXT NOT NULL DEFAULT 'medium',
+			verify INTEGER NOT NULL DEFAULT 0, router_disable INTEGER NOT NULL DEFAULT 1, content TEXT NOT NULL,
+			response_schema TEXT NOT NULL DEFAULT '', started INTEGER NOT NULL DEFAULT 0, occurred_at TEXT NOT NULL
 		);
+		CREATE TABLE IF NOT EXISTS agent_cron_stop (
+			agent_id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0, stopped_at INTEGER NOT NULL DEFAULT 0,
+			resume_from INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0
+		);
+		CREATE INDEX IF NOT EXISTS idx_detail_agent_chat_time_type ON task_detail(agent_id, chat_id, exec_time, task_type);
+		CREATE INDEX IF NOT EXISTS idx_meta_agent_raw_time_id ON task_meta(agent_id, raw_time DESC, id DESC);
+		CREATE INDEX IF NOT EXISTS idx_meta_model_raw_time_id ON task_meta(model, raw_time DESC, id DESC);
+		CREATE INDEX IF NOT EXISTS idx_meta_cycle_raw_time_id ON task_meta(cycle, raw_time DESC, id DESC);
+		CREATE INDEX IF NOT EXISTS idx_meta_agent_model_cycle_raw_time_id ON task_meta(agent_id, model, cycle, raw_time DESC, id DESC);
+		CREATE INDEX IF NOT EXISTS idx_detail_agent_exec_time_id ON task_detail(agent_id, exec_time DESC, id DESC);
+		CREATE INDEX IF NOT EXISTS idx_detail_model_exec_time_id ON task_detail(model, exec_time DESC, id DESC);
+		CREATE INDEX IF NOT EXISTS idx_detail_status_exec_time_id ON task_detail(started, exec_time DESC, id DESC);
+		CREATE INDEX IF NOT EXISTS idx_detail_reply_dispatch ON task_detail(reply_state, started, exec_time DESC, id DESC);
+		CREATE INDEX IF NOT EXISTS idx_detail_agent_model_status_exec_time_id ON task_detail(agent_id, model, started, exec_time DESC, id DESC);
+		CREATE INDEX IF NOT EXISTS idx_detail_meta_status ON task_detail(meta_id, started);
+		CREATE INDEX IF NOT EXISTS idx_meta_agent ON task_meta(agent_id);
+		CREATE INDEX IF NOT EXISTS idx_cron_meta_log_agent_chat_time ON cron_meta_log(agent_id, chat_id, created_at);
+		CREATE INDEX IF NOT EXISTS idx_cron_meta_log_meta_time ON cron_meta_log(meta_id, created_at);
+		CREATE INDEX IF NOT EXISTS idx_cron_detail_log_agent_chat_time ON cron_detail_log(agent_id, chat_id, occurred_at);
+		CREATE INDEX IF NOT EXISTS idx_cron_detail_log_meta_time ON cron_detail_log(meta_id, occurred_at);
+		CREATE INDEX IF NOT EXISTS idx_cron_detail_log_detail_time ON cron_detail_log(detail_id, occurred_at);
 	`); err != nil {
 		log.Printf("[cron] ensure schema create failed: %v", err)
 	}
-	for _, stmt := range []string{
-		`ALTER TABLE task_meta ADD COLUMN chat_id TEXT NOT NULL DEFAULT ''`,
-		`ALTER TABLE task_meta ADD COLUMN task_type TEXT NOT NULL DEFAULT 'cron'`,
-		`ALTER TABLE task_meta ADD COLUMN response_schema TEXT NOT NULL DEFAULT ''`,
-		`ALTER TABLE task_meta ADD COLUMN router_disable INTEGER NOT NULL DEFAULT 1`,
-		`ALTER TABLE task_meta ADD COLUMN reasoning_effort TEXT NOT NULL DEFAULT 'medium'`,
-		`ALTER TABLE task_detail ADD COLUMN chat_id TEXT NOT NULL DEFAULT ''`,
-		`ALTER TABLE task_detail ADD COLUMN meta_ref TEXT NOT NULL DEFAULT ''`,
-		`ALTER TABLE task_detail ADD COLUMN started INTEGER NOT NULL DEFAULT 0`,
-		`ALTER TABLE task_detail ADD COLUMN task_type TEXT NOT NULL DEFAULT 'cron'`,
-		`ALTER TABLE task_detail ADD COLUMN response_schema TEXT NOT NULL DEFAULT ''`,
-		`ALTER TABLE task_detail ADD COLUMN router_disable INTEGER NOT NULL DEFAULT 1`,
-		`ALTER TABLE task_detail ADD COLUMN reasoning_effort TEXT NOT NULL DEFAULT 'medium'`,
-		`ALTER TABLE task_detail ADD COLUMN result_content TEXT NOT NULL DEFAULT ''`,
-		`ALTER TABLE task_detail ADD COLUMN replied_at TEXT NOT NULL DEFAULT ''`,
-		`ALTER TABLE task_detail ADD COLUMN reply_state TEXT NOT NULL DEFAULT ''`,
-		`ALTER TABLE task_detail ADD COLUMN reply_uuid TEXT NOT NULL DEFAULT ''`,
-		`ALTER TABLE task_detail ADD COLUMN reply_started_at INTEGER NOT NULL DEFAULT 0`,
-		`ALTER TABLE cron_meta_log ADD COLUMN chat_id TEXT NOT NULL DEFAULT ''`,
-		`ALTER TABLE cron_meta_log ADD COLUMN task_type TEXT NOT NULL DEFAULT 'cron'`,
-		`ALTER TABLE cron_meta_log ADD COLUMN response_schema TEXT NOT NULL DEFAULT ''`,
-		`ALTER TABLE cron_meta_log ADD COLUMN router_disable INTEGER NOT NULL DEFAULT 1`,
-		`ALTER TABLE cron_detail_log ADD COLUMN chat_id TEXT NOT NULL DEFAULT ''`,
-		`ALTER TABLE cron_detail_log ADD COLUMN started INTEGER NOT NULL DEFAULT 0`,
-		`ALTER TABLE cron_detail_log ADD COLUMN task_type TEXT NOT NULL DEFAULT 'cron'`,
-		`ALTER TABLE cron_detail_log ADD COLUMN response_schema TEXT NOT NULL DEFAULT ''`,
-		`ALTER TABLE cron_detail_log ADD COLUMN router_disable INTEGER NOT NULL DEFAULT 1`,
-		`DROP INDEX IF EXISTS idx_detail_agent_time`,
-		`DROP INDEX IF EXISTS idx_detail_agent_chat_time`,
-		`DROP INDEX IF EXISTS idx_detail_agent_chat_time_type`,
-		`CREATE INDEX IF NOT EXISTS idx_detail_agent_chat_time_type ON task_detail(agent_id, chat_id, exec_time, task_type)`,
-		`CREATE INDEX IF NOT EXISTS idx_meta_agent_raw_time_id ON task_meta(agent_id, raw_time DESC, id DESC)`,
-		`CREATE INDEX IF NOT EXISTS idx_meta_model_raw_time_id ON task_meta(model, raw_time DESC, id DESC)`,
-		`CREATE INDEX IF NOT EXISTS idx_meta_cycle_raw_time_id ON task_meta(cycle, raw_time DESC, id DESC)`,
-		`CREATE INDEX IF NOT EXISTS idx_meta_agent_model_cycle_raw_time_id ON task_meta(agent_id, model, cycle, raw_time DESC, id DESC)`,
-		`CREATE INDEX IF NOT EXISTS idx_detail_agent_exec_time_id ON task_detail(agent_id, exec_time DESC, id DESC)`,
-		`CREATE INDEX IF NOT EXISTS idx_detail_model_exec_time_id ON task_detail(model, exec_time DESC, id DESC)`,
-		`CREATE INDEX IF NOT EXISTS idx_detail_status_exec_time_id ON task_detail(started, exec_time DESC, id DESC)`,
-		`CREATE INDEX IF NOT EXISTS idx_detail_reply_dispatch ON task_detail(reply_state, started, exec_time DESC, id DESC)`,
-		`CREATE INDEX IF NOT EXISTS idx_detail_agent_model_status_exec_time_id ON task_detail(agent_id, model, started, exec_time DESC, id DESC)`,
-		`CREATE INDEX IF NOT EXISTS idx_detail_meta_status ON task_detail(meta_id, started)`,
-		`CREATE INDEX IF NOT EXISTS idx_meta_agent ON task_meta(agent_id)`,
-		`CREATE INDEX IF NOT EXISTS idx_cron_meta_log_agent_chat_time ON cron_meta_log(agent_id, chat_id, created_at)`,
-		`CREATE INDEX IF NOT EXISTS idx_cron_meta_log_meta_time ON cron_meta_log(meta_id, created_at)`,
-		`CREATE INDEX IF NOT EXISTS idx_cron_detail_log_agent_chat_time ON cron_detail_log(agent_id, chat_id, occurred_at)`,
-		`CREATE INDEX IF NOT EXISTS idx_cron_detail_log_meta_time ON cron_detail_log(meta_id, occurred_at)`,
-		`CREATE INDEX IF NOT EXISTS idx_cron_detail_log_detail_time ON cron_detail_log(detail_id, occurred_at)`,
-	} {
-		if _, err := db.Exec(stmt); err != nil {
-			lower := strings.ToLower(err.Error())
-			if !strings.Contains(lower, "duplicate column name") {
-				log.Printf("[cron] ensure schema stmt failed: %s: %v", stmt, err)
-			}
-		}
+	if _, err := db.Exec(`UPDATE task_detail SET reply_state = 'unknown' WHERE task_type != 'cron' AND started = 3 AND replied_at = '' AND reply_state = ''`); err != nil {
+		log.Printf("[cron] quarantine completion replies failed: %v", err)
 	}
-	// Old completed plugin tasks might already have reached the remote plugin
-	// before a process exited. They must never be replayed after migration.
-	if _, err := db.Exec(`
-		UPDATE task_detail
-		SET reply_state = 'unknown'
-		WHERE task_type != 'cron' AND started = 3 AND replied_at = '' AND reply_state = ''
-	`); err != nil {
-		log.Printf("[cron] quarantine legacy completion replies failed: %v", err)
-	}
-	for _, tableName := range []string{"task_meta", "task_detail", "cron_meta_log", "cron_detail_log"} {
-		ensureCronVerifyColumn(db, tableName)
-		ensureCronRouterDisableColumn(db, tableName)
-	}
-}
-
-func ensureCronVerifyColumn(db *sql.DB, tableName string) {
-	if db == nil || hasTableColumn(db, tableName, "verify") {
-		return
-	}
-	_, _ = db.Exec(fmt.Sprintf(`ALTER TABLE %s ADD COLUMN verify INTEGER NOT NULL DEFAULT 0`, tableName))
-}
-
-func ensureCronRouterDisableColumn(db *sql.DB, tableName string) {
-	if db == nil || hasTableColumn(db, tableName, "router_disable") {
-		return
-	}
-	_, _ = db.Exec(fmt.Sprintf(`ALTER TABLE %s ADD COLUMN router_disable INTEGER NOT NULL DEFAULT 1`, tableName))
-}
-
-func cronVerifySelect(db *sql.DB, tableName string) string {
-	return cronVerifySelectExpr(db, tableName, "verify")
-}
-
-func cronVerifySelectExpr(db *sql.DB, tableName, expr string) string {
-	if hasTableColumn(db, tableName, "verify") {
-		return expr
-	}
-	return "0 AS verify"
-}
-
-func cronRouterDisableSelect(db *sql.DB, tableName string) string {
-	return cronRouterDisableSelectExpr(db, tableName, "router_disable")
-}
-
-func cronRouterDisableSelectExpr(db *sql.DB, tableName, expr string) string {
-	if hasTableColumn(db, tableName, "router_disable") {
-		return expr
-	}
-	return "1 AS router_disable"
-}
-
-func hasTableColumn(db *sql.DB, tableName, columnName string) bool {
-	if db == nil {
-		return false
-	}
-	rows, err := db.Query(`PRAGMA table_info(` + tableName + `)`)
-	if err != nil {
-		return false
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var (
-			cid        int
-			name       string
-			dataType   string
-			notNull    int
-			defaultVal sql.NullString
-			pk         int
-		)
-		if err := rows.Scan(&cid, &name, &dataType, &notNull, &defaultVal, &pk); err != nil {
-			continue
-		}
-		if strings.EqualFold(name, columnName) {
-			return true
-		}
-	}
-	return false
 }
 
 func getAgentOutput(root string, deviceID string, ttl time.Duration) (*AgentOutput, error) {
@@ -5115,61 +4958,21 @@ type configActionPayload struct {
 	Model  string `json:"model"`
 }
 
-func renameProviderLogTable(db *sql.DB) {
-	if db == nil {
-		return
-	}
-	rows, err := db.Query(`SELECT name FROM sqlite_master WHERE type='table'`)
-	if err != nil {
-		return
-	}
-	defer rows.Close()
-
-	foundNew := false
-	foundOld := false
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			continue
-		}
-		switch name {
-		case "proxy_agent_provider_log":
-			foundNew = true
-		case "token_store_log":
-			foundOld = true
-		}
-	}
-	if foundOld && !foundNew {
-		if _, err := db.Exec(`ALTER TABLE token_store_log RENAME TO proxy_agent_provider_log`); err != nil {
-			log.Printf("[proxy] rename provider log failed: %v", err)
-		}
-	}
-}
-
 func ensureTokenStore(db *sql.DB) error {
-	renameProviderLogTable(db)
+	if db == nil {
+		return fmt.Errorf("token store database is not ready")
+	}
 	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS token_store (model TEXT PRIMARY KEY, token TEXT NOT NULL DEFAULT '', __url TEXT NOT NULL DEFAULT '', __model TEXT NOT NULL DEFAULT '', __model_fast TEXT NOT NULL DEFAULT '', __model_thinking TEXT NOT NULL DEFAULT '', __model_multi_input TEXT NOT NULL DEFAULT '', __model_multi_output TEXT NOT NULL DEFAULT '', __custom_cleared INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)`); err != nil {
 		return err
 	}
 	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS proxy_agent_provider_log (id INTEGER PRIMARY KEY AUTOINCREMENT, agent_id TEXT NOT NULL DEFAULT '', chat_id TEXT NOT NULL DEFAULT '', model TEXT NOT NULL, token TEXT NOT NULL DEFAULT '', action TEXT NOT NULL, updated_at TEXT NOT NULL)`); err != nil {
 		return err
 	}
-	_, _ = db.Exec(`ALTER TABLE token_store ADD COLUMN __url TEXT NOT NULL DEFAULT ''`)
-	_, _ = db.Exec(`ALTER TABLE token_store ADD COLUMN __model TEXT NOT NULL DEFAULT ''`)
-	_, _ = db.Exec(`ALTER TABLE token_store ADD COLUMN __model_fast TEXT NOT NULL DEFAULT ''`)
-	_, _ = db.Exec(`ALTER TABLE token_store ADD COLUMN __model_thinking TEXT NOT NULL DEFAULT ''`)
-	_, _ = db.Exec(`ALTER TABLE token_store ADD COLUMN __model_multi_input TEXT NOT NULL DEFAULT ''`)
-	_, _ = db.Exec(`ALTER TABLE token_store ADD COLUMN __model_multi_output TEXT NOT NULL DEFAULT ''`)
-	_, _ = db.Exec(`ALTER TABLE token_store ADD COLUMN __custom_cleared INTEGER NOT NULL DEFAULT 0`)
-	_, _ = db.Exec(`ALTER TABLE proxy_agent_provider_log ADD COLUMN agent_id TEXT NOT NULL DEFAULT ''`)
-	_, _ = db.Exec(`ALTER TABLE proxy_agent_provider_log ADD COLUMN chat_id TEXT NOT NULL DEFAULT ''`)
 	if _, err := db.Exec(`CREATE INDEX IF NOT EXISTS idx_proxy_agent_provider_log_agent_chat_time ON proxy_agent_provider_log(agent_id, chat_id, updated_at)`); err != nil {
 		return err
 	}
-	if _, err := db.Exec(`CREATE INDEX IF NOT EXISTS idx_proxy_agent_provider_log_model_time ON proxy_agent_provider_log(model, updated_at)`); err != nil {
-		return err
-	}
-	return nil
+	_, err := db.Exec(`CREATE INDEX IF NOT EXISTS idx_proxy_agent_provider_log_model_time ON proxy_agent_provider_log(model, updated_at)`)
+	return err
 }
 
 func normalizeTokenConfig(cfg tokenConfig) tokenConfig {
@@ -6927,15 +6730,7 @@ func loadCronMetaLogMap(queryer interface {
 	if len(metaIDs) == 0 {
 		return result, nil
 	}
-	selectRouterDisable := `1 AS router_disable`
-	if db, ok := queryer.(*sql.DB); ok {
-		selectRouterDisable = cronRouterDisableSelect(db, "task_meta")
-	}
-	selectVerify := `0 AS verify`
-	if db, ok := queryer.(*sql.DB); ok {
-		selectVerify = cronVerifySelect(db, "task_meta")
-	}
-	rows, err := queryer.Query(fmt.Sprintf(`SELECT id, cycle, raw_time, agent_id, model, thinking, reasoning_effort, %s, %s, cron, content, response_schema, chat_id, task_type FROM task_meta WHERE id IN (%s)`, selectVerify, selectRouterDisable, placeholders(len(metaIDs))), intsToInterfaces(metaIDs)...)
+	rows, err := queryer.Query(fmt.Sprintf(`SELECT id, cycle, raw_time, agent_id, model, thinking, reasoning_effort, verify, router_disable, cron, content, response_schema, chat_id, task_type FROM task_meta WHERE id IN (%s)`, placeholders(len(metaIDs))), intsToInterfaces(metaIDs)...)
 	if err != nil {
 		return nil, err
 	}
@@ -6962,18 +6757,10 @@ func loadCronDetailsByMetaIDs(queryer interface {
 	if len(metaIDs) == 0 {
 		return []cronDetailResult{}, nil
 	}
-	selectRouterDisable := `1 AS router_disable`
-	if db, ok := queryer.(*sql.DB); ok {
-		selectRouterDisable = cronRouterDisableSelectExpr(db, "task_detail", "d.router_disable")
-	}
-	selectVerify := `0 AS verify`
-	if db, ok := queryer.(*sql.DB); ok {
-		selectVerify = cronVerifySelectExpr(db, "task_detail", "d.verify")
-	}
-	query := fmt.Sprintf(`SELECT d.id, d.meta_id, d.exec_time, d.agent_id, d.chat_id, d.task_type, d.model, d.thinking, d.reasoning_effort, %s, %s, d.content, d.response_schema, d.started, m.cycle, m.raw_time, m.cron
+	query := fmt.Sprintf(`SELECT d.id, d.meta_id, d.exec_time, d.agent_id, d.chat_id, d.task_type, d.model, d.thinking, d.reasoning_effort, d.verify, d.router_disable, d.content, d.response_schema, d.started, m.cycle, m.raw_time, m.cron
 		FROM task_detail d
 		LEFT JOIN task_meta m ON m.id = d.meta_id
-		WHERE d.meta_id IN (%s)`, selectVerify, selectRouterDisable, placeholders(len(metaIDs)))
+		WHERE d.meta_id IN (%s)`, placeholders(len(metaIDs)))
 	if unfinishedOnly {
 		query += ` AND d.started != 3`
 	}
@@ -7011,7 +6798,7 @@ func loadCronDetailLogMap(db *sql.DB, detailIDs []int) (map[int]cronDetailResult
 	rows, err := db.Query(fmt.Sprintf(`SELECT d.id, d.meta_id, d.exec_time, d.agent_id, d.chat_id, d.task_type, d.model, d.thinking, d.reasoning_effort, %s, %s, d.content, d.response_schema, d.started, m.cycle, m.raw_time, m.cron
 		FROM task_detail d
 		LEFT JOIN task_meta m ON m.id = d.meta_id
-		WHERE d.id IN (%s)`, cronVerifySelectExpr(db, "task_detail", "d.verify"), cronRouterDisableSelectExpr(db, "task_detail", "d.router_disable"), placeholders(len(detailIDs))), intsToInterfaces(detailIDs)...)
+		WHERE d.id IN (%s)`, "d.verify", "d.router_disable", placeholders(len(detailIDs))), intsToInterfaces(detailIDs)...)
 	if err != nil {
 		return nil, err
 	}
@@ -7273,9 +7060,9 @@ func escapeCronLikeContains(value string) string {
 }
 
 func queryCronMetas(db *sql.DB, filter cronMetaFilter) ([]cronMetaResult, error) {
-	query := fmt.Sprintf(`SELECT id, cycle, raw_time, agent_id, model, thinking, reasoning_effort, %s, %s, cron, content, response_schema, chat_id, task_type,
+	query := `SELECT id, cycle, raw_time, agent_id, model, thinking, reasoning_effort, verify, router_disable, cron, content, response_schema, chat_id, task_type,
 		COALESCE((SELECT GROUP_CONCAT(DISTINCT status_detail.started) FROM task_detail status_detail WHERE status_detail.meta_id = task_meta.id), '')
-		FROM task_meta WHERE 1=1`, cronVerifySelect(db, "task_meta"), cronRouterDisableSelect(db, "task_meta"))
+		FROM task_meta WHERE 1=1`
 	args := make([]interface{}, 0, 10)
 	if filter.AgentID != "" {
 		query += ` AND agent_id = ?`
@@ -7373,22 +7160,10 @@ func queryCronMetas(db *sql.DB, filter cronMetaFilter) ([]cronMetaResult, error)
 }
 
 func queryCronDetails(db *sql.DB, filter cronDetailFilter) ([]cronDetailResult, error) {
-	selectResponseSchema := `d.response_schema`
-	if !hasTableColumn(db, "task_detail", "response_schema") {
-		selectResponseSchema = `'' AS response_schema`
-	}
-	selectResultContent := `d.result_content`
-	if !hasTableColumn(db, "task_detail", "result_content") {
-		selectResultContent = `'' AS result_content`
-	}
-	selectRepliedAt := `d.replied_at`
-	if !hasTableColumn(db, "task_detail", "replied_at") {
-		selectRepliedAt = `'' AS replied_at`
-	}
-	query := fmt.Sprintf(`SELECT d.id, d.meta_id, d.exec_time, d.agent_id, d.chat_id, d.meta_ref, d.task_type, d.model, d.thinking, d.reasoning_effort, %s, %s, d.content, %s, %s, %s, d.started, m.cycle, m.raw_time, m.cron
+	query := `SELECT d.id, d.meta_id, d.exec_time, d.agent_id, d.chat_id, d.meta_ref, d.task_type, d.model, d.thinking, d.reasoning_effort, d.verify, d.router_disable, d.content, d.response_schema, d.result_content, d.replied_at, d.started, m.cycle, m.raw_time, m.cron
 		FROM task_detail d
 		INNER JOIN task_meta m ON m.id = d.meta_id
-		WHERE 1=1`, cronVerifySelectExpr(db, "task_detail", "d.verify"), cronRouterDisableSelectExpr(db, "task_detail", "d.router_disable"), selectResponseSchema, selectResultContent, selectRepliedAt)
+		WHERE 1=1`
 	args := make([]interface{}, 0, 12)
 	if filter.MetaID != nil {
 		query += ` AND d.meta_id = ?`
@@ -7497,73 +7272,11 @@ func cronLogTimestamp() string {
 	return time.Now().Format("2006-01-02T15:04:05.000")
 }
 
-func renameCronLogTables(db *sql.DB) {
-	rows, err := db.Query(`SELECT name FROM sqlite_master WHERE type='table'`)
-	if err != nil {
-		return
-	}
-	defer rows.Close()
-
-	foundMeta := false
-	foundDetail := false
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			continue
-		}
-		switch name {
-		case "cron_meta_log":
-			foundMeta = true
-		case "cron_detail_log":
-			foundDetail = true
-		case "task_meta_log":
-			if !foundMeta {
-				db.Exec(`ALTER TABLE task_meta_log RENAME TO cron_meta_log`)
-				foundMeta = true
-			}
-		case "task_detail_log":
-			if !foundDetail {
-				db.Exec(`ALTER TABLE task_detail_log RENAME TO cron_detail_log`)
-				foundDetail = true
-			}
-		}
-	}
-}
-
 func appendCronMetaLog(db *sql.DB, entry cronMetaLogEntry) {
 	if db == nil {
 		return
 	}
-	ensureCronVerifyColumn(db, "cron_meta_log")
-	ensureCronRouterDisableColumn(db, "cron_meta_log")
-	hasVerify := hasTableColumn(db, "cron_meta_log", "verify")
-	hasRouterDisable := hasTableColumn(db, "cron_meta_log", "router_disable")
-	hasResponseSchema := hasTableColumn(db, "cron_meta_log", "response_schema")
-	query := `INSERT INTO cron_meta_log (meta_id, agent_id, chat_id, action, cycle, raw_time, model, thinking, verify, router_disable, cron, content, response_schema, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
-	args := []any{entry.MetaID, entry.AgentID, entry.ChatID, entry.Action, entry.Cycle, entry.RawTime, entry.Model, boolToInt(entry.Thinking), boolToInt(entry.Verify), boolToInt(entry.RouterDisable), entry.Cron, entry.Content, entry.ResponseSchema, entry.CreatedAt}
-	switch {
-	case hasVerify && hasRouterDisable && hasResponseSchema:
-	case hasVerify && hasRouterDisable:
-		query = `INSERT INTO cron_meta_log (meta_id, agent_id, chat_id, action, cycle, raw_time, model, thinking, verify, router_disable, cron, content, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
-		args = []any{entry.MetaID, entry.AgentID, entry.ChatID, entry.Action, entry.Cycle, entry.RawTime, entry.Model, boolToInt(entry.Thinking), boolToInt(entry.Verify), boolToInt(entry.RouterDisable), entry.Cron, entry.Content, entry.CreatedAt}
-	case hasVerify && hasResponseSchema:
-		query = `INSERT INTO cron_meta_log (meta_id, agent_id, chat_id, action, cycle, raw_time, model, thinking, verify, cron, content, response_schema, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
-		args = []any{entry.MetaID, entry.AgentID, entry.ChatID, entry.Action, entry.Cycle, entry.RawTime, entry.Model, boolToInt(entry.Thinking), boolToInt(entry.Verify), entry.Cron, entry.Content, entry.ResponseSchema, entry.CreatedAt}
-	case hasVerify:
-		query = `INSERT INTO cron_meta_log (meta_id, agent_id, chat_id, action, cycle, raw_time, model, thinking, verify, cron, content, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
-		args = []any{entry.MetaID, entry.AgentID, entry.ChatID, entry.Action, entry.Cycle, entry.RawTime, entry.Model, boolToInt(entry.Thinking), boolToInt(entry.Verify), entry.Cron, entry.Content, entry.CreatedAt}
-	case hasRouterDisable && hasResponseSchema:
-	case hasRouterDisable:
-		query = `INSERT INTO cron_meta_log (meta_id, agent_id, chat_id, action, cycle, raw_time, model, thinking, router_disable, cron, content, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
-		args = []any{entry.MetaID, entry.AgentID, entry.ChatID, entry.Action, entry.Cycle, entry.RawTime, entry.Model, boolToInt(entry.Thinking), boolToInt(entry.RouterDisable), entry.Cron, entry.Content, entry.CreatedAt}
-	case hasResponseSchema:
-		query = `INSERT INTO cron_meta_log (meta_id, agent_id, chat_id, action, cycle, raw_time, model, thinking, cron, content, response_schema, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
-		args = []any{entry.MetaID, entry.AgentID, entry.ChatID, entry.Action, entry.Cycle, entry.RawTime, entry.Model, boolToInt(entry.Thinking), entry.Cron, entry.Content, entry.ResponseSchema, entry.CreatedAt}
-	default:
-		query = `INSERT INTO cron_meta_log (meta_id, agent_id, chat_id, action, cycle, raw_time, model, thinking, cron, content, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`
-		args = []any{entry.MetaID, entry.AgentID, entry.ChatID, entry.Action, entry.Cycle, entry.RawTime, entry.Model, boolToInt(entry.Thinking), entry.Cron, entry.Content, entry.CreatedAt}
-	}
-	_, err := db.Exec(query, args...)
+	_, err := db.Exec(`INSERT INTO cron_meta_log (meta_id, agent_id, chat_id, action, cycle, raw_time, model, thinking, verify, router_disable, cron, content, response_schema, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, entry.MetaID, entry.AgentID, entry.ChatID, entry.Action, entry.Cycle, entry.RawTime, entry.Model, boolToInt(entry.Thinking), boolToInt(entry.Verify), boolToInt(entry.RouterDisable), entry.Cron, entry.Content, entry.ResponseSchema, entry.CreatedAt)
 	if err != nil {
 		log.Printf("[cron] append meta log failed: %v", err)
 	}
@@ -7573,36 +7286,7 @@ func appendCronDetailLog(db *sql.DB, entry cronDetailLogEntry) {
 	if db == nil {
 		return
 	}
-	ensureCronVerifyColumn(db, "cron_detail_log")
-	ensureCronRouterDisableColumn(db, "cron_detail_log")
-	hasVerify := hasTableColumn(db, "cron_detail_log", "verify")
-	hasRouterDisable := hasTableColumn(db, "cron_detail_log", "router_disable")
-	hasResponseSchema := hasTableColumn(db, "cron_detail_log", "response_schema")
-	query := `INSERT INTO cron_detail_log (detail_id, meta_id, agent_id, chat_id, action, exec_time, model, thinking, verify, router_disable, content, response_schema, started, occurred_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
-	args := []any{entry.DetailID, entry.MetaID, entry.AgentID, entry.ChatID, entry.Action, entry.ExecTime, entry.Model, boolToInt(entry.Thinking), boolToInt(entry.Verify), boolToInt(entry.RouterDisable), entry.Content, entry.ResponseSchema, entry.Started, entry.OccurredAt}
-	switch {
-	case hasVerify && hasRouterDisable && hasResponseSchema:
-	case hasVerify && hasRouterDisable:
-		query = `INSERT INTO cron_detail_log (detail_id, meta_id, agent_id, chat_id, action, exec_time, model, thinking, verify, router_disable, content, started, occurred_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
-		args = []any{entry.DetailID, entry.MetaID, entry.AgentID, entry.ChatID, entry.Action, entry.ExecTime, entry.Model, boolToInt(entry.Thinking), boolToInt(entry.Verify), boolToInt(entry.RouterDisable), entry.Content, entry.Started, entry.OccurredAt}
-	case hasVerify && hasResponseSchema:
-		query = `INSERT INTO cron_detail_log (detail_id, meta_id, agent_id, chat_id, action, exec_time, model, thinking, verify, content, response_schema, started, occurred_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
-		args = []any{entry.DetailID, entry.MetaID, entry.AgentID, entry.ChatID, entry.Action, entry.ExecTime, entry.Model, boolToInt(entry.Thinking), boolToInt(entry.Verify), entry.Content, entry.ResponseSchema, entry.Started, entry.OccurredAt}
-	case hasVerify:
-		query = `INSERT INTO cron_detail_log (detail_id, meta_id, agent_id, chat_id, action, exec_time, model, thinking, verify, content, started, occurred_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
-		args = []any{entry.DetailID, entry.MetaID, entry.AgentID, entry.ChatID, entry.Action, entry.ExecTime, entry.Model, boolToInt(entry.Thinking), boolToInt(entry.Verify), entry.Content, entry.Started, entry.OccurredAt}
-	case hasRouterDisable && hasResponseSchema:
-	case hasRouterDisable:
-		query = `INSERT INTO cron_detail_log (detail_id, meta_id, agent_id, chat_id, action, exec_time, model, thinking, router_disable, content, started, occurred_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
-		args = []any{entry.DetailID, entry.MetaID, entry.AgentID, entry.ChatID, entry.Action, entry.ExecTime, entry.Model, boolToInt(entry.Thinking), boolToInt(entry.RouterDisable), entry.Content, entry.Started, entry.OccurredAt}
-	case hasResponseSchema:
-		query = `INSERT INTO cron_detail_log (detail_id, meta_id, agent_id, chat_id, action, exec_time, model, thinking, content, response_schema, started, occurred_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
-		args = []any{entry.DetailID, entry.MetaID, entry.AgentID, entry.ChatID, entry.Action, entry.ExecTime, entry.Model, boolToInt(entry.Thinking), entry.Content, entry.ResponseSchema, entry.Started, entry.OccurredAt}
-	default:
-		query = `INSERT INTO cron_detail_log (detail_id, meta_id, agent_id, chat_id, action, exec_time, model, thinking, content, started, occurred_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`
-		args = []any{entry.DetailID, entry.MetaID, entry.AgentID, entry.ChatID, entry.Action, entry.ExecTime, entry.Model, boolToInt(entry.Thinking), entry.Content, entry.Started, entry.OccurredAt}
-	}
-	_, err := db.Exec(query, args...)
+	_, err := db.Exec(`INSERT INTO cron_detail_log (detail_id, meta_id, agent_id, chat_id, action, exec_time, model, thinking, verify, router_disable, content, response_schema, started, occurred_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, entry.DetailID, entry.MetaID, entry.AgentID, entry.ChatID, entry.Action, entry.ExecTime, entry.Model, boolToInt(entry.Thinking), boolToInt(entry.Verify), boolToInt(entry.RouterDisable), entry.Content, entry.ResponseSchema, entry.Started, entry.OccurredAt)
 	if err != nil {
 		log.Printf("[cron] append detail log failed: %v", err)
 	}
@@ -7612,16 +7296,7 @@ func logCronDetailStatusByID(db *sql.DB, detailID int, action string) {
 	if db == nil {
 		return
 	}
-	selectMetaRef := `'' AS meta_ref`
-	if hasTableColumn(db, "task_detail", "meta_ref") {
-		selectMetaRef = `meta_ref`
-	}
-	selectResponseSchema := `'' AS response_schema`
-	if hasTableColumn(db, "task_detail", "response_schema") {
-		selectResponseSchema = `response_schema`
-	}
-	row := db.QueryRow(fmt.Sprintf(`SELECT id, meta_id, exec_time, agent_id, chat_id, %s, model, thinking, reasoning_effort, %s, %s, content, %s, started FROM task_detail WHERE id = ?`,
-		selectMetaRef, cronVerifySelect(db, "task_detail"), cronRouterDisableSelect(db, "task_detail"), selectResponseSchema), detailID)
+	row := db.QueryRow(`SELECT id, meta_id, exec_time, agent_id, chat_id, meta_ref, model, thinking, reasoning_effort, verify, router_disable, content, response_schema, started FROM task_detail WHERE id = ?`, detailID)
 	var d cronDetailResult
 	var th, verify, routerDisable int
 	if err := row.Scan(&d.ID, &d.MetaID, &d.ExecTime, &d.AgentID, &d.ChatID, &d.MetaRef, &d.Model, &th, &d.ReasoningEffort, &verify, &routerDisable, &d.Content, &d.ResponseSchema, &d.Started); err != nil {
@@ -7631,22 +7306,7 @@ func logCronDetailStatusByID(db *sql.DB, detailID int, action string) {
 	d.ReasoningEffort = normalizeReasoningEffort(d.ReasoningEffort)
 	d.Verify = verify != 0
 	d.RouterDisable = routerDisable != 0
-	appendCronDetailLog(db, cronDetailLogEntry{
-		DetailID:       d.ID,
-		MetaID:         d.MetaID,
-		AgentID:        d.AgentID,
-		ChatID:         d.ChatID,
-		Action:         action,
-		ExecTime:       d.ExecTime,
-		Model:          d.Model,
-		Thinking:       d.Thinking,
-		Verify:         d.Verify,
-		RouterDisable:  d.RouterDisable,
-		Content:        d.Content,
-		ResponseSchema: d.ResponseSchema,
-		Started:        d.Started,
-		OccurredAt:     cronLogTimestamp(),
-	})
+	appendCronDetailLog(db, cronDetailLogEntry{DetailID: d.ID, MetaID: d.MetaID, AgentID: d.AgentID, ChatID: d.ChatID, Action: action, ExecTime: d.ExecTime, Model: d.Model, Thinking: d.Thinking, Verify: d.Verify, RouterDisable: d.RouterDisable, Content: d.Content, ResponseSchema: d.ResponseSchema, Started: d.Started, OccurredAt: cronLogTimestamp()})
 }
 
 func boolToInt(b bool) int {
@@ -9441,8 +9101,6 @@ func initChatTable(db *sql.DB) {
 		content TEXT NOT NULL,
 		created_at TEXT NOT NULL
 	)`)
-	db.Exec(`ALTER TABLE chat_log ADD COLUMN chat_type TEXT NOT NULL DEFAULT 'page_session'`)
-	db.Exec(`ALTER TABLE chat_log ADD COLUMN response_type TEXT NOT NULL DEFAULT 'normal'`)
 	db.Exec(`CREATE INDEX IF NOT EXISTS idx_chat_agent_chat ON chat_log(agent_id, chat_id)`)
 	db.Exec(`CREATE INDEX IF NOT EXISTS idx_chat_agent_chat_time ON chat_log(agent_id, chat_id, created_at)`)
 	db.Exec(`CREATE INDEX IF NOT EXISTS idx_chat_chat_time_id ON chat_log(chat_id, created_at, id)`)
@@ -10237,7 +9895,7 @@ func cronExecuteOnce(p *ProxyServer) {
 	now := time.Now()
 	oneHourAgo := now.Add(-1 * time.Hour)
 	rows, err := db.Query(fmt.Sprintf(`SELECT id, meta_id, exec_time, agent_id, chat_id, meta_ref, task_type, model, thinking, reasoning_effort, %s, %s, content, response_schema FROM task_detail WHERE started = 0 AND exec_time <= ? AND exec_time >= ? ORDER BY exec_time, id`,
-		cronVerifySelect(db, "task_detail"), cronRouterDisableSelect(db, "task_detail")),
+		"verify", "router_disable"),
 		now.Unix(), oneHourAgo.Unix())
 	if err != nil {
 		return

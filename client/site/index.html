@@ -7946,7 +7946,7 @@ const MODEL_CURL_IMPORT_PROTOCOLS = Object.freeze({
   minimax: 'anthropic',
   seedream: 'seedream'
 });
-let modelProviderCatalog = { deepright: DEEPRIGHT_MODEL_PROVIDER_SPEC };
+let modelProviderCatalog = {};
 let modelProviderCatalogLoaded = false;
 let modelProviderCatalogRequest = null;
 const LEFT_SIDEBAR_COLLAPSED_KEY = 'deepright_left_sidebar_collapsed';
@@ -8247,14 +8247,18 @@ function getModelProviderDefaultValue(rawProvider, key) {
 }
 
 function buildModelProviderCatalog(runtimeConfig) {
-  const catalog = { deepright: DEEPRIGHT_MODEL_PROVIDER_SPEC };
   const providers = runtimeConfig && typeof runtimeConfig === 'object' && !Array.isArray(runtimeConfig)
     ? runtimeConfig.provider
     : null;
+  const catalog = {};
   if (!providers || typeof providers !== 'object' || Array.isArray(providers)) return catalog;
   Object.keys(providers).forEach(providerName => {
     const model = normalizeModelName(providerName);
-    if (!model || model === 'deepright') return;
+    if (!model) return;
+    if (model === 'deepright') {
+      catalog[model] = DEEPRIGHT_MODEL_PROVIDER_SPEC;
+      return;
+    }
     const rawProvider = providers[providerName];
     const spec = {
       configurable: true,
@@ -8622,7 +8626,6 @@ async function detectBrowserPerfProfile() {
 
 const BOOT_BROWSER_PERF_PROFILE = detectBrowserPerfProfileSync();
 const VOICE_INPUT_DEFAULT_SEGMENT_SECONDS = 15;
-const VOICE_INPUT_SETTINGS_VERSION = 2;
 const VOICE_INPUT_MIN_SEGMENT_SECONDS = 1;
 const VOICE_INPUT_MAX_SEGMENT_SECONDS = 60;
 const VOICE_SHORTCUT_MODIFIER_KEYS = new Set(['Control', 'Meta', 'Alt', 'Shift']);
@@ -28786,9 +28789,8 @@ function normalizeQuickPluginEntries(items) {
     const verify = !!(item && item.verify) && thinking;
     const stream = !!(item && item.stream);
     const routerDisableValue = readMetadataBoolean(item && item.router_disable);
-    const legacySwarmValue = readMetadataBoolean(item && item.swarm);
-    const routerDisableConfigured = routerDisableValue != null || legacySwarmValue != null;
-    const routerDisable = routerDisableValue != null ? routerDisableValue : legacySwarmValue != null ? !legacySwarmValue : true;
+    const routerDisableConfigured = routerDisableValue != null;
+    const routerDisable = routerDisableValue != null ? routerDisableValue : true;
     const callback = String(item && item.callback != null ? item.callback : '').trim();
     const createdAt = String(item && item.createdAt != null ? item.createdAt : '').trim();
     const updatedAt = String(item && item.updatedAt != null ? item.updatedAt : '').trim();
@@ -31042,13 +31044,7 @@ function restoreSettingsFromStorage() {
       state.settings.agentId = s.agentId || '';
       state.settings.knowledgeDisableByAgent = normalizeKnowledgeDisableByAgentMap(s.knowledge_disable_by_agent);
       const storedVoice = s.voice && typeof s.voice === 'object' && !Array.isArray(s.voice) ? s.voice : null;
-      const legacyDefaultVoice = storedVoice
-        && Number(s.voice_config_version || 0) < VOICE_INPUT_SETTINGS_VERSION
-        && Number(storedVoice.segmentSeconds) === 3;
-      state.settings.voice = normalizeVoiceSettings(legacyDefaultVoice
-        ? { ...storedVoice, segmentSeconds: VOICE_INPUT_DEFAULT_SEGMENT_SECONDS }
-        : storedVoice);
-      if (legacyDefaultVoice) saveSettingsToStorage();
+      state.settings.voice = normalizeVoiceSettings(storedVoice);
     }
   } catch {}
   ensureKnowledgeDisableSettings();
@@ -31071,8 +31067,7 @@ function saveSettingsToStorage() {
   localStorage.setItem(STORE_KEY, JSON.stringify({
     agentId: state.settings.agentId || '',
     knowledge_disable_by_agent: normalizeKnowledgeDisableByAgentMap(state.settings.knowledgeDisableByAgent),
-    voice: normalizeVoiceSettings(state.settings.voice),
-    voice_config_version: VOICE_INPUT_SETTINGS_VERSION
+    voice: normalizeVoiceSettings(state.settings.voice)
   }));
 }
 async function loadTokenSettings() {
@@ -48908,11 +48903,13 @@ function normalizeRouterRemoteList(input) {
 }
 
 function normalizeAgentPanelConfig(input) {
-  const swarm = normalizeSwarmConfig(input);
+  const source = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
+  const routerDisable = readMetadataBoolean(source.router_disable);
+  const swarm = normalizeSwarmConfig({ ...source, swarm: routerDisable == null ? false : !routerDisable });
   return {
     ...swarm,
-    routerRemote: normalizeRouterRemoteList(input && input.router_remote),
-    media: normalizeAgentMediaConfig(input && input.media)
+    routerRemote: normalizeRouterRemoteList(source.router_remote),
+    media: normalizeAgentMediaConfig(source.media)
   };
 }
 
@@ -48977,11 +48974,8 @@ function normalizeSwarmConfig(input) {
   base.description = typeof input.description === 'string' ? input.description : '';
   const thinking = readMetadataBoolean(input.thinking);
   const routerDisable = readMetadataBoolean(input.router_disable);
-  const legacySwarm = readMetadataBoolean(input.swarm);
   base.thinking = thinking == null ? !!input.thinking : thinking;
-  if (routerDisable != null) base.swarm = !routerDisable;
-  else if (legacySwarm != null) base.swarm = legacySwarm;
-  else base.swarm = !!input.swarm;
+  base.swarm = routerDisable == null ? !!input.swarm : !routerDisable;
   const provider = typeof input.provider === 'string' ? input.provider : '';
   const legacyModel = typeof input.model === 'string' ? input.model : '';
   base.model = normalizeModelName(provider || legacyModel);
@@ -50106,9 +50100,6 @@ function buildAvailableModelOptions(currentModel, currentEntry) {
     if (selectedModel) occupiedModels.add(selectedModel);
   });
   const optionModels = getAvailableModelNames().filter(modelName => modelName === currentModel || !occupiedModels.has(modelName));
-  if (currentModel && !optionModels.includes(currentModel)) {
-    optionModels.unshift(currentModel);
-  }
   return optionModels
     .map(modelName => `<option value="${modelName}"${modelName === currentModel ? ' selected' : ''}>${modelName}</option>`)
     .join('');

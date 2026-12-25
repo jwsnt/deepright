@@ -985,7 +985,7 @@ proxy --agent-dir ./agent
 - 任务元数据日志表：`cron_meta_log`
 - 任务明细日志表：`cron_detail_log`
 - cron 查询、创建、删除、状态更新都会写入审计日志
-- 历史日志表若仍是旧名称，会在启动时自动改名
+- 数据库按当前完整 schema 初始化，不会自动改名或迁移旧表
 
 ### CHAT_ID
 
@@ -1391,7 +1391,7 @@ POST /api/plugins/stop?name=feishu&pid-file=../plugins/feishu.pid
 - 每次保存都会额外写一条更新日志到 `proxy_agent_provider_log`
 - `POST /api/config` 也额外支持请求体 `{"action":"delete_model","model":"openai"}`，用于删除指定模型配置并写入一条 `delete` 审计日志
 - `proxy_agent_provider_log` 会按 `agent_id + chat_id + 时间` 建索引；当前 `/api/token` 写入时 `agent_id` 与 `chat_id` 为空字符串
-- 如果数据库里已有历史表 `token_store_log`，启动后会自动改名为 `proxy_agent_provider_log`
+- 数据库按当前完整 schema 初始化，不会自动改名或迁移旧表
 - 数据保存在当前模块目录下的 SQLite `data` 文件中的 `token_store` 和 `proxy_agent_provider_log` 表
 
 也兼容单条写入格式：

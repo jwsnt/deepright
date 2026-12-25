@@ -258,7 +258,7 @@ type pooledDB struct {
 
 其中：
 
-- `ensureCronSchema(db)` 负责 cron 相关 schema 以及一些迁移列补齐
+- `ensureCronSchema(db)` 负责声明当前完整 cron schema 和索引
 - 其它表大多按功能第一次访问时懒初始化
 
 ## `ProxyServer` 与运行时对象
@@ -554,7 +554,7 @@ connectsvc.NewService(connectsvc.Options{
 - `cron_meta_log`
 - `cron_detail_log`
 
-并补齐当前实现已经使用到的列，例如：
+当前完整结构包括：
 
 - `task_type`
 - `router_disable`

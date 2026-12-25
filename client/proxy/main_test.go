@@ -8705,7 +8705,7 @@ func TestHandleCronPersistsReuseChatIDToDetails(t *testing.T) {
 	}
 }
 
-func TestEnsureTokenStoreRenamesProviderLogTable(t *testing.T) {
+func TestEnsureTokenStoreDoesNotRenameLegacyProviderLogTable(t *testing.T) {
 	oldwd, err := os.Getwd()
 	if err != nil {
 		t.Fatalf("getwd: %v", err)
@@ -8728,12 +8728,15 @@ func TestEnsureTokenStoreRenamesProviderLogTable(t *testing.T) {
 		t.Fatalf("ensureTokenStore: %v", err)
 	}
 
-	var count int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='proxy_agent_provider_log'`).Scan(&count); err != nil {
-		t.Fatalf("query sqlite_master: %v", err)
+	var oldCount, currentCount int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='token_store_log'`).Scan(&oldCount); err != nil {
+		t.Fatalf("query old table: %v", err)
 	}
-	if count != 1 {
-		t.Fatalf("proxy_agent_provider_log count = %d, want 1", count)
+	if err := db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='proxy_agent_provider_log'`).Scan(&currentCount); err != nil {
+		t.Fatalf("query current table: %v", err)
+	}
+	if oldCount != 1 || currentCount != 1 {
+		t.Fatalf("old/current provider log tables = %d/%d, want 1/1", oldCount, currentCount)
 	}
 }
 
@@ -10198,11 +10201,7 @@ func TestHandleCronDeletePreservesCompletedDetails(t *testing.T) {
 	if err != nil {
 		t.Fatalf("getDataDB: %v", err)
 	}
-	renameCronLogTables(db)
-	db.Exec(`CREATE TABLE IF NOT EXISTS task_meta (id INTEGER PRIMARY KEY AUTOINCREMENT, cycle INTEGER NOT NULL, raw_time TEXT NOT NULL DEFAULT '', agent_id TEXT NOT NULL, model TEXT NOT NULL, thinking INTEGER NOT NULL DEFAULT 0, cron TEXT NOT NULL, content TEXT NOT NULL, chat_id TEXT NOT NULL DEFAULT '')`)
-	db.Exec(`CREATE TABLE IF NOT EXISTS task_detail (id INTEGER PRIMARY KEY AUTOINCREMENT, meta_id INTEGER NOT NULL, exec_time INTEGER NOT NULL, agent_id TEXT NOT NULL, chat_id TEXT NOT NULL DEFAULT '', model TEXT NOT NULL, thinking INTEGER NOT NULL DEFAULT 0, content TEXT NOT NULL, started INTEGER NOT NULL DEFAULT 0)`)
-	db.Exec(`CREATE TABLE IF NOT EXISTS cron_meta_log (id INTEGER PRIMARY KEY AUTOINCREMENT, meta_id INTEGER NOT NULL, agent_id TEXT NOT NULL, chat_id TEXT NOT NULL DEFAULT '', action TEXT NOT NULL, cycle INTEGER NOT NULL, raw_time TEXT NOT NULL DEFAULT '', model TEXT NOT NULL, thinking INTEGER NOT NULL DEFAULT 0, cron TEXT NOT NULL DEFAULT '', content TEXT NOT NULL, created_at TEXT NOT NULL)`)
-	db.Exec(`CREATE TABLE IF NOT EXISTS cron_detail_log (id INTEGER PRIMARY KEY AUTOINCREMENT, detail_id INTEGER NOT NULL, meta_id INTEGER NOT NULL, agent_id TEXT NOT NULL, chat_id TEXT NOT NULL DEFAULT '', action TEXT NOT NULL, exec_time INTEGER NOT NULL, model TEXT NOT NULL, thinking INTEGER NOT NULL DEFAULT 0, content TEXT NOT NULL, started INTEGER NOT NULL DEFAULT 0, occurred_at TEXT NOT NULL)`)
+	ensureCronSchema(db)
 
 	res, err := db.Exec(`INSERT INTO task_meta (cycle, raw_time, agent_id, model, thinking, cron, content, chat_id) VALUES (0, '', 'alpha', 'openai', 0, '', 'memo', 'chat-1')`)
 	if err != nil {
@@ -10253,11 +10252,7 @@ func TestHandleCronDetailListIncludesCompletedResultContent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("getDataDB: %v", err)
 	}
-	renameCronLogTables(db)
-	db.Exec(`CREATE TABLE IF NOT EXISTS task_meta (id INTEGER PRIMARY KEY AUTOINCREMENT, cycle INTEGER NOT NULL, raw_time TEXT NOT NULL DEFAULT '', agent_id TEXT NOT NULL, model TEXT NOT NULL, thinking INTEGER NOT NULL DEFAULT 0, cron TEXT NOT NULL, content TEXT NOT NULL, chat_id TEXT NOT NULL DEFAULT '')`)
-	db.Exec(`CREATE TABLE IF NOT EXISTS task_detail (id INTEGER PRIMARY KEY AUTOINCREMENT, meta_id INTEGER NOT NULL, exec_time INTEGER NOT NULL, agent_id TEXT NOT NULL, chat_id TEXT NOT NULL DEFAULT '', meta_ref TEXT NOT NULL DEFAULT '', task_type TEXT NOT NULL DEFAULT 'cron', model TEXT NOT NULL, thinking INTEGER NOT NULL DEFAULT 0, content TEXT NOT NULL, response_schema TEXT NOT NULL DEFAULT '', result_content TEXT NOT NULL DEFAULT '', replied_at TEXT NOT NULL DEFAULT '', started INTEGER NOT NULL DEFAULT 0)`)
-	db.Exec(`CREATE TABLE IF NOT EXISTS cron_meta_log (id INTEGER PRIMARY KEY AUTOINCREMENT, meta_id INTEGER NOT NULL, agent_id TEXT NOT NULL, chat_id TEXT NOT NULL DEFAULT '', action TEXT NOT NULL, cycle INTEGER NOT NULL, raw_time TEXT NOT NULL DEFAULT '', model TEXT NOT NULL, thinking INTEGER NOT NULL DEFAULT 0, cron TEXT NOT NULL DEFAULT '', content TEXT NOT NULL, response_schema TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)`)
-	db.Exec(`CREATE TABLE IF NOT EXISTS cron_detail_log (id INTEGER PRIMARY KEY AUTOINCREMENT, detail_id INTEGER NOT NULL, meta_id INTEGER NOT NULL, agent_id TEXT NOT NULL, chat_id TEXT NOT NULL DEFAULT '', action TEXT NOT NULL, exec_time INTEGER NOT NULL, model TEXT NOT NULL, thinking INTEGER NOT NULL DEFAULT 0, content TEXT NOT NULL, response_schema TEXT NOT NULL DEFAULT '', started INTEGER NOT NULL DEFAULT 0, occurred_at TEXT NOT NULL)`)
+	ensureCronSchema(db)
 
 	res, err := db.Exec(`INSERT INTO task_meta (cycle, raw_time, agent_id, model, thinking, cron, content, chat_id) VALUES (0, '', 'alpha', 'openai', 0, '', 'memo', 'chat-ja')`)
 	if err != nil {
