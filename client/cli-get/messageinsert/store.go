@@ -42,9 +42,6 @@ func EnsureSchema(db *sql.DB) error {
 	`); err != nil {
 		return err
 	}
-	if err := ensureMessageInsertColumn(db, "reported_at", "TEXT NOT NULL DEFAULT ''"); err != nil {
-		return err
-	}
 	_, err := db.Exec(`
 		CREATE INDEX IF NOT EXISTS idx_message_insert_chat_status_time
 			ON message_insert(chat_id, status, created_at);
@@ -191,34 +188,6 @@ func uniqueTIDs(tids []string) []string {
 		result = append(result, tid)
 	}
 	return result
-}
-
-func ensureMessageInsertColumn(db *sql.DB, name, definition string) error {
-	rows, err := db.Query(`PRAGMA table_info(message_insert)`)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var cid int
-		var columnName, columnType string
-		var notNull int
-		var defaultValue interface{}
-		var pk int
-		if err := rows.Scan(&cid, &columnName, &columnType, &notNull, &defaultValue, &pk); err != nil {
-			return err
-		}
-		if strings.EqualFold(strings.TrimSpace(columnName), strings.TrimSpace(name)) {
-			return nil
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-
-	_, err = db.Exec(`ALTER TABLE message_insert ADD COLUMN ` + name + ` ` + definition)
-	return err
 }
 
 func placeholders(count int) string {

@@ -1016,72 +1016,9 @@ func TestUpdateRequestStatus(t *testing.T) {
 	}
 }
 
-func TestServiceMigratesLegacyRepliedStatusToNewCode(t *testing.T) {
+func TestServiceReadsCurrentRepliedStatus(t *testing.T) {
 	agentDir, dbPath, _ := testPaths(t)
 	seedModelToken(t, dbPath, "OpenAI", "sk-test")
-
-	db, err := sql.Open("sqlite", dbPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-
-	if _, err := db.Exec(`
-		CREATE TABLE IF NOT EXISTS connect_meta (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			name TEXT NOT NULL,
-			meta TEXT NOT NULL,
-			stream INTEGER NOT NULL DEFAULT 0,
-			callback TEXT NOT NULL,
-			agent_id TEXT NOT NULL,
-			chat_id TEXT NOT NULL DEFAULT '',
-			model TEXT NOT NULL,
-			thinking INTEGER NOT NULL DEFAULT 0,
-			created_at TEXT NOT NULL,
-			updated_at TEXT NOT NULL,
-			deleted_at TEXT NOT NULL DEFAULT ''
-		)
-	`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(`
-		CREATE TABLE IF NOT EXISTS connect_request (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			name TEXT NOT NULL,
-			external_id TEXT NOT NULL DEFAULT '',
-			request TEXT NOT NULL,
-			artifacts TEXT NOT NULL DEFAULT '',
-			raw_request TEXT NOT NULL DEFAULT '',
-			response_schema TEXT NOT NULL DEFAULT '',
-			status INTEGER NOT NULL DEFAULT 0,
-			created_at TEXT NOT NULL
-		)
-	`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(`
-		CREATE TABLE IF NOT EXISTS connect_response (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			name TEXT NOT NULL,
-			request_id INTEGER NOT NULL,
-			response TEXT NOT NULL,
-			artifacts TEXT NOT NULL DEFAULT '',
-			created_at TEXT NOT NULL
-		)
-	`); err != nil {
-		t.Fatal(err)
-	}
-
-	now := time.Now().Format(time.RFC3339)
-	res, err := db.Exec(`INSERT INTO connect_request (name, request, status, created_at) VALUES (?,?,?,?)`, "legacy", "hello", 3, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	reqID64, _ := res.LastInsertId()
-	reqID := int(reqID64)
-	if _, err := db.Exec(`INSERT INTO connect_response (name, request_id, response, created_at) VALUES (?,?,?,?)`, "legacy", reqID, "world", now); err != nil {
-		t.Fatal(err)
-	}
 
 	svc, err := connectsvc.NewService(connectsvc.Options{
 		DBPath:   dbPath,
@@ -1093,7 +1030,24 @@ func TestServiceMigratesLegacyRepliedStatusToNewCode(t *testing.T) {
 	}
 	defer svc.Close()
 
-	requests, err := svc.ListRequests(connectsvc.RequestFilter{Key: "legacy", Limit: 10})
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	now := time.Now().Format(time.RFC3339)
+	res, err := db.Exec(`INSERT INTO connect_request (name, request, status, created_at) VALUES (?,?,?,?)`, "current", "hello", connectsvc.RequestStatusReplied, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reqID64, _ := res.LastInsertId()
+	reqID := int(reqID64)
+	if _, err := db.Exec(`INSERT INTO connect_response (name, request_id, response, created_at) VALUES (?,?,?,?)`, "current", reqID, "world", now); err != nil {
+		t.Fatal(err)
+	}
+
+	requests, err := svc.ListRequests(connectsvc.RequestFilter{Key: "current", Limit: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1101,7 +1055,7 @@ func TestServiceMigratesLegacyRepliedStatusToNewCode(t *testing.T) {
 		t.Fatalf("unexpected requests: %+v", requests)
 	}
 	if requests[0].Status != connectsvc.RequestStatusReplied {
-		t.Fatalf("legacy migrated status = %d, want replied(%d)", requests[0].Status, connectsvc.RequestStatusReplied)
+		t.Fatalf("replied status = %d, want %d", requests[0].Status, connectsvc.RequestStatusReplied)
 	}
 }
 

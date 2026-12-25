@@ -314,26 +314,9 @@ CREATE TABLE IF NOT EXISTS cron_detail_log (
 + `idx_cron_detail_log_detail_time`
     + `cron_detail_log(detail_id, occurred_at)`
 
-### 迁移策略
+### Schema 初始化
 
-`ensureSchema()` 采用轻量迁移策略：
-
-+ 若旧日志表存在：
-    + `task_meta_log -> cron_meta_log`
-    + `task_detail_log -> cron_detail_log`
-+ 通过一组 `ALTER TABLE` 补齐新增列：
-    + `chat_id`
-    + `task_type`
-    + `response_schema`
-    + `router_disable`
-    + `started`
-+ 删除旧索引并重建新索引
-+ 用 `routerDisableSelect()` 兼容缺少 `router_disable` 列的历史库
-
-设计目标：
-
-+ 保持本地 sqlite 数据可原地升级
-+ 不引入复杂迁移框架
+`ensureSchema()` 只声明当前完整表结构和索引，不包含旧表改名、补列或按列回退。旧结构数据库需先重建相关表，再由当前程序创建新表；历史记录不会迁入新表。
 
 ## 审计日志设计
 
@@ -668,11 +651,11 @@ CREATE TABLE IF NOT EXISTS cron_detail_log (
 + `router_disable` 持久化与继承
 + 高频任务生成大窗口 detail
 + CLI 布尔参数解析
-+ schema 迁移补列与重建索引
++ 当前完整 schema 的建表与索引
 这些测试共同验证：
 
 + 窗口化补齐逻辑是稳定且幂等的
-+ 历史数据库可以平滑升级
++ 新数据库始终从当前完整结构初始化
 + 新引入字段确实会从元数据继承到明细
 
 ## 已知约束

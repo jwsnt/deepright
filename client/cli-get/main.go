@@ -297,40 +297,7 @@ func ensureSandboxStateSchema(db *sql.DB) error {
 	if db == nil {
 		return nil
 	}
-	rows, err := db.Query(`PRAGMA table_info(cli_sandbox_state)`)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-
-	var cols []sandboxStateColumnInfo
-	for rows.Next() {
-		var (
-			cid        int
-			name       string
-			columnType string
-			notNull    int
-			defaultV   sql.NullString
-			pk         int
-		)
-		if err := rows.Scan(&cid, &name, &columnType, &notNull, &defaultV, &pk); err != nil {
-			return err
-		}
-		cols = append(cols, sandboxStateColumnInfo{
-			Name: strings.TrimSpace(name),
-			Type: strings.ToUpper(strings.TrimSpace(columnType)),
-			PK:   pk,
-		})
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	if needsSandboxStateRebuild(cols) {
-		if _, err := db.Exec(`DROP TABLE IF EXISTS cli_sandbox_state`); err != nil {
-			return err
-		}
-	}
-	_, err = db.Exec(`
+	_, err := db.Exec(`
 		CREATE TABLE IF NOT EXISTS cli_sandbox_state (
 			chat_id TEXT NOT NULL DEFAULT '',
 			sandbox_exe TEXT NOT NULL DEFAULT '',
@@ -344,41 +311,10 @@ func ensureSandboxStateSchema(db *sql.DB) error {
 	return err
 }
 
-type sandboxStateColumnInfo struct {
-	Name string
-	Type string
-	PK   int
-}
-
 type sandboxStateRecord struct {
 	Mode       string
 	AllowedDir string
 	UpdatedAt  string
-}
-
-func needsSandboxStateRebuild(cols []sandboxStateColumnInfo) bool {
-	if len(cols) == 0 {
-		return false
-	}
-	if len(cols) != 4 {
-		return true
-	}
-	expected := map[string]string{
-		"chat_id":     "TEXT",
-		"sandbox_exe": "TEXT",
-		"allowed_dir": "TEXT",
-		"updated_at":  "TEXT",
-	}
-	for _, col := range cols {
-		wantType, ok := expected[col.Name]
-		if !ok || col.Type != wantType {
-			return true
-		}
-		if col.Name == "chat_id" && col.PK != 1 {
-			return true
-		}
-	}
-	return false
 }
 
 func normalizeSandboxMode(value string) string {

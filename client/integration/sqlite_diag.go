@@ -6,10 +6,8 @@ package main
 import (
 	"database/sql"
 	"database/sql/driver"
+	"errors"
 	"log"
-	"runtime/debug"
-	"sort"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -30,8 +28,6 @@ type diagnosticSQLiteRowInfo struct {
 	id        uint64
 	connID    uint64
 	startedAt time.Time
-	query     string
-	stack     string
 }
 
 func init() {
@@ -61,14 +57,14 @@ func (c *diagnosticSQLiteConn) Query(query string, args []driver.Value) (driver.
 	}
 	rows, err := queryer.Query(query, args)
 	if err != nil {
-		logSlowDiagnosticSQLiteCall(c.id, "query_error", query, started, err)
+		logDiagnosticSQLiteError(c.id, "query", started, err)
 		return nil, err
 	}
 	if rows == nil {
 		return nil, nil
 	}
 	id := diagnosticSQLiteSeq.Add(1)
-	info := diagnosticSQLiteRowInfo{id: id, connID: c.id, startedAt: started, query: compactDiagnosticSQLiteQuery(query), stack: string(debug.Stack())}
+	info := diagnosticSQLiteRowInfo{id: id, connID: c.id, startedAt: started}
 	diagnosticSQLiteRowsMu.Lock()
 	diagnosticSQLiteRows[id] = info
 	diagnosticSQLiteRowsMu.Unlock()
@@ -82,7 +78,7 @@ func (c *diagnosticSQLiteConn) Exec(query string, args []driver.Value) (driver.R
 		return nil, driver.ErrSkip
 	}
 	result, err := execer.Exec(query, args)
-	logSlowDiagnosticSQLiteCall(c.id, "exec", query, started, err)
+	logDiagnosticSQLiteError(c.id, "exec", started, err)
 	return result, err
 }
 
@@ -92,7 +88,7 @@ func (c *diagnosticSQLiteConn) Begin() (driver.Tx, error) {
 		return nil, err
 	}
 	id := diagnosticSQLiteSeq.Add(1)
-	info := diagnosticSQLiteRowInfo{id: id, connID: c.id, startedAt: time.Now(), query: "<transaction>", stack: string(debug.Stack())}
+	info := diagnosticSQLiteRowInfo{id: id, connID: c.id, startedAt: time.Now()}
 	diagnosticSQLiteRowsMu.Lock()
 	diagnosticSQLiteTxs[id] = info
 	diagnosticSQLiteRowsMu.Unlock()
@@ -123,7 +119,7 @@ func (tx *diagnosticSQLiteTx) release() {
 		delete(diagnosticSQLiteTxs, tx.info.id)
 		diagnosticSQLiteRowsMu.Unlock()
 		if elapsed := time.Since(tx.info.startedAt); elapsed >= 5*time.Second {
-			log.Printf("[sqlite-diag] event=tx_released conn=%d tx=%d age_ms=%d", tx.info.connID, tx.info.id, elapsed.Milliseconds())
+			log.Printf("[resource] SQLite transaction released: conn=%d tx=%d age_ms=%d", tx.info.connID, tx.info.id, elapsed.Milliseconds())
 		}
 	})
 }
@@ -162,37 +158,14 @@ func (r *diagnosticSQLiteRowsWrapper) release() {
 		delete(diagnosticSQLiteRows, r.info.id)
 		diagnosticSQLiteRowsMu.Unlock()
 		if elapsed := time.Since(r.info.startedAt); elapsed >= 5*time.Second {
-			log.Printf("[sqlite-diag] event=rows_released conn=%d rows=%d age_ms=%d query=%q", r.info.connID, r.info.id, elapsed.Milliseconds(), r.info.query)
+			log.Printf("[resource] SQLite rows released: conn=%d rows=%d age_ms=%d", r.info.connID, r.info.id, elapsed.Milliseconds())
 		}
 	})
 }
 
-func logSlowDiagnosticSQLiteCall(connID uint64, event, query string, started time.Time, err error) {
-	if elapsed := time.Since(started); elapsed >= 5*time.Second {
-		log.Printf("[sqlite-diag] event=%s conn=%d elapsed_ms=%d err=%v query=%q", event, connID, elapsed.Milliseconds(), err, compactDiagnosticSQLiteQuery(query))
+func logDiagnosticSQLiteError(connID uint64, operation string, started time.Time, err error) {
+	if err == nil || errors.Is(err, driver.ErrSkip) {
+		return
 	}
-}
-
-func compactDiagnosticSQLiteQuery(query string) string {
-	return strings.Join(strings.Fields(query), " ")
-}
-
-func logDiagnosticSQLiteRows() {
-	diagnosticSQLiteRowsMu.Lock()
-	active := make([]diagnosticSQLiteRowInfo, 0, len(diagnosticSQLiteRows))
-	for _, row := range diagnosticSQLiteRows {
-		active = append(active, row)
-	}
-	for _, tx := range diagnosticSQLiteTxs {
-		active = append(active, tx)
-	}
-	diagnosticSQLiteRowsMu.Unlock()
-	sort.Slice(active, func(i, j int) bool { return active[i].startedAt.Before(active[j].startedAt) })
-	for _, row := range active {
-		event := "rows_in_use"
-		if row.query == "<transaction>" {
-			event = "tx_in_use"
-		}
-		log.Printf("[sqlite-diag] event=%s conn=%d id=%d age_ms=%d query=%q\n%s", event, row.connID, row.id, time.Since(row.startedAt).Milliseconds(), row.query, row.stack)
-	}
+	log.Printf("[storage] SQLite operation failed: operation=%s conn=%d elapsed_ms=%d err=%v", operation, connID, time.Since(started).Milliseconds(), err)
 }

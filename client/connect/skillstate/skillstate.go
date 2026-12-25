@@ -37,38 +37,7 @@ func EnsureSchema(db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	rows, err := db.Query(`PRAGMA table_info(chat_skill_dir_state)`)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	hasDisabled := false
-	for rows.Next() {
-		var cid int
-		var name, columnType string
-		var notNull, primaryKey int
-		var defaultValue interface{}
-		if err := rows.Scan(&cid, &name, &columnType, &notNull, &defaultValue, &primaryKey); err != nil {
-			return err
-		}
-		if name == "disabled" {
-			hasDisabled = true
-			break
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	if hasDisabled {
-		return nil
-	}
-	// Older installations only recorded disabled directories. Preserve those
-	// entries as disabled while adding explicit enabled-state support.
-	_, err = db.Exec(`ALTER TABLE chat_skill_dir_state ADD COLUMN disabled INTEGER NOT NULL DEFAULT 1`)
-	if err != nil && strings.Contains(strings.ToLower(err.Error()), "duplicate column name") {
-		return nil
-	}
-	return err
+	return nil
 }
 
 func NormalizePath(path string) string {

@@ -528,15 +528,9 @@ func (s *Service) GetMeta(key string, includeDeleted bool) (*Meta, error) {
 	err := s.cachedJSON(cacheKey, &meta, func() (any, error) {
 		var row *sql.Row
 		if includeDeleted {
-			row = s.db.QueryRow(fmt.Sprintf(`
-				SELECT id, name, meta, stream, callback, agent_id, chat_id, model, thinking, reasoning_effort, %s, %s, created_at, updated_at, deleted_at
-				FROM connect_meta WHERE name = ? ORDER BY id DESC LIMIT 1
-			`, connectMetaVerifySelect(s.db), connectMetaRouterDisableSelect(s.db)), key)
+			row = s.db.QueryRow(`SELECT id, name, meta, stream, callback, agent_id, chat_id, model, thinking, reasoning_effort, verify, router_disable, created_at, updated_at, deleted_at FROM connect_meta WHERE name = ? ORDER BY id DESC LIMIT 1`, key)
 		} else {
-			row = s.db.QueryRow(fmt.Sprintf(`
-				SELECT id, name, meta, stream, callback, agent_id, chat_id, model, thinking, reasoning_effort, %s, %s, created_at, updated_at, deleted_at
-				FROM connect_meta WHERE name = ? AND deleted_at = '' ORDER BY id DESC LIMIT 1
-			`, connectMetaVerifySelect(s.db), connectMetaRouterDisableSelect(s.db)), key)
+			row = s.db.QueryRow(`SELECT id, name, meta, stream, callback, agent_id, chat_id, model, thinking, reasoning_effort, verify, router_disable, created_at, updated_at, deleted_at FROM connect_meta WHERE name = ? AND deleted_at = '' ORDER BY id DESC LIMIT 1`, key)
 		}
 		item, err := scanMetaRow(row)
 		if err != nil {
@@ -573,10 +567,7 @@ func (s *Service) ListMeta(includeDeleted bool) ([]Meta, error) {
 	key := fmt.Sprintf("meta:list:%t", includeDeleted)
 	var metas []Meta
 	err := s.cachedJSON(key, &metas, func() (any, error) {
-		query := fmt.Sprintf(`
-			SELECT id, name, meta, stream, callback, agent_id, chat_id, model, thinking, reasoning_effort, %s, %s, created_at, updated_at, deleted_at
-			FROM connect_meta
-		`, connectMetaVerifySelect(s.db), connectMetaRouterDisableSelect(s.db))
+		query := `SELECT id, name, meta, stream, callback, agent_id, chat_id, model, thinking, reasoning_effort, verify, router_disable, created_at, updated_at, deleted_at FROM connect_meta`
 		if !includeDeleted {
 			query += ` WHERE deleted_at = ''`
 		}
@@ -911,8 +902,10 @@ func (s *Service) ListResponses(filter ResponseFilter) ([]Response, error) {
 func (s *Service) initDB() error {
 	statements := []string{
 		`PRAGMA journal_mode=WAL`,
-		`CREATE TABLE IF NOT EXISTS token_store (model TEXT PRIMARY KEY, token TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL)`,
-		`CREATE TABLE IF NOT EXISTS token_store_log (id INTEGER PRIMARY KEY AUTOINCREMENT, model TEXT NOT NULL, token TEXT NOT NULL DEFAULT '', action TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+		`CREATE TABLE IF NOT EXISTS token_store (model TEXT PRIMARY KEY, token TEXT NOT NULL DEFAULT '', __url TEXT NOT NULL DEFAULT '', __model TEXT NOT NULL DEFAULT '', __model_fast TEXT NOT NULL DEFAULT '', __model_thinking TEXT NOT NULL DEFAULT '', __model_multi_input TEXT NOT NULL DEFAULT '', __model_multi_output TEXT NOT NULL DEFAULT '', __custom_cleared INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)`,
+		`CREATE TABLE IF NOT EXISTS proxy_agent_provider_log (id INTEGER PRIMARY KEY AUTOINCREMENT, agent_id TEXT NOT NULL DEFAULT '', chat_id TEXT NOT NULL DEFAULT '', model TEXT NOT NULL, token TEXT NOT NULL DEFAULT '', action TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+		`CREATE INDEX IF NOT EXISTS idx_proxy_agent_provider_log_agent_chat_time ON proxy_agent_provider_log(agent_id, chat_id, updated_at)`,
+		`CREATE INDEX IF NOT EXISTS idx_proxy_agent_provider_log_model_time ON proxy_agent_provider_log(model, updated_at)`,
 		`
 			CREATE TABLE IF NOT EXISTS connect_meta (
 				id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -981,70 +974,8 @@ func (s *Service) initDB() error {
 			return err
 		}
 	}
-	_, _ = s.db.Exec(`ALTER TABLE connect_request ADD COLUMN external_id TEXT NOT NULL DEFAULT ''`)
-	_, _ = s.db.Exec(`ALTER TABLE connect_request ADD COLUMN raw_request TEXT NOT NULL DEFAULT ''`)
-	_, _ = s.db.Exec(`ALTER TABLE connect_request ADD COLUMN response_schema TEXT NOT NULL DEFAULT ''`)
-	_, _ = s.db.Exec(`ALTER TABLE connect_request ADD COLUMN status INTEGER NOT NULL DEFAULT 0`)
-	ensureConnectMetaVerifyColumn(s.db)
-	ensureConnectMetaRouterDisableColumn(s.db)
-	ensureConnectMetaReasoningEffortColumn(s.db)
-	_, _ = s.db.Exec(`UPDATE connect_request SET status = 0 WHERE status IS NULL`)
-	_, _ = s.db.Exec(`UPDATE connect_request SET status = 4 WHERE status = 3 AND EXISTS (SELECT 1 FROM connect_response WHERE connect_response.request_id = connect_request.id)`)
 	_, _ = s.db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_connect_request_name_external_id ON connect_request(name, external_id) WHERE external_id != ''`)
 	return nil
-}
-
-func ensureConnectMetaVerifyColumn(db *sql.DB) {
-	if db == nil || hasTableColumn(db, "connect_meta", "verify") {
-		return
-	}
-	_, _ = db.Exec(`ALTER TABLE connect_meta ADD COLUMN verify INTEGER NOT NULL DEFAULT 0`)
-}
-
-func ensureConnectMetaRouterDisableColumn(db *sql.DB) {
-	if db == nil || hasTableColumn(db, "connect_meta", "router_disable") {
-		return
-	}
-	_, _ = db.Exec(`ALTER TABLE connect_meta ADD COLUMN router_disable INTEGER NOT NULL DEFAULT 1`)
-}
-
-func ensureConnectMetaReasoningEffortColumn(db *sql.DB) {
-	if db == nil || hasTableColumn(db, "connect_meta", "reasoning_effort") {
-		return
-	}
-	_, _ = db.Exec(`ALTER TABLE connect_meta ADD COLUMN reasoning_effort TEXT NOT NULL DEFAULT 'medium'`)
-}
-
-func connectMetaVerifySelect(db *sql.DB) string {
-	if hasTableColumn(db, "connect_meta", "verify") {
-		return "verify"
-	}
-	return "0 AS verify"
-}
-
-func hasTableColumn(db *sql.DB, table, column string) bool {
-	if db == nil {
-		return false
-	}
-	rows, err := db.Query(fmt.Sprintf(`SELECT name FROM pragma_table_info('%s')`, strings.TrimSpace(table)))
-	if err != nil {
-		return false
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err == nil && strings.EqualFold(strings.TrimSpace(name), strings.TrimSpace(column)) {
-			return true
-		}
-	}
-	return false
-}
-
-func connectMetaRouterDisableSelect(db *sql.DB) string {
-	if hasTableColumn(db, "connect_meta", "router_disable") {
-		return "router_disable"
-	}
-	return "1 AS router_disable"
 }
 
 func (s *Service) validateMetaInput(input MetaInput) error {
@@ -1243,10 +1174,7 @@ func (s *Service) mustActiveMeta(key string) (*Meta, error) {
 }
 
 func (s *Service) getMetaByID(id int) (*Meta, error) {
-	row := s.db.QueryRow(fmt.Sprintf(`
-		SELECT id, name, meta, stream, callback, agent_id, chat_id, model, thinking, reasoning_effort, %s, %s, created_at, updated_at, deleted_at
-		FROM connect_meta WHERE id = ?
-	`, connectMetaVerifySelect(s.db), connectMetaRouterDisableSelect(s.db)), id)
+	row := s.db.QueryRow(`SELECT id, name, meta, stream, callback, agent_id, chat_id, model, thinking, reasoning_effort, verify, router_disable, created_at, updated_at, deleted_at FROM connect_meta WHERE id = ?`, id)
 	return scanMetaRow(row)
 }
 

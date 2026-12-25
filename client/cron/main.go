@@ -121,181 +121,50 @@ func (s *CronService) initDB() error {
 }
 
 func (s *CronService) ensureSchema() error {
-	s.renameCronLogTables()
 	_, err := s.db.Exec(`
 		CREATE TABLE IF NOT EXISTS task_meta (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			cycle INTEGER NOT NULL,
-			raw_time TEXT NOT NULL DEFAULT '',
-			agent_id TEXT NOT NULL,
-			chat_id TEXT NOT NULL DEFAULT '',
-			task_type TEXT NOT NULL DEFAULT 'cron',
-			model TEXT NOT NULL,
-			thinking INTEGER NOT NULL DEFAULT 0,
-			router_disable INTEGER NOT NULL DEFAULT 1,
-			cron TEXT NOT NULL,
-			content TEXT NOT NULL,
-			response_schema TEXT NOT NULL DEFAULT ''
+			id INTEGER PRIMARY KEY AUTOINCREMENT, cycle INTEGER NOT NULL, raw_time TEXT NOT NULL DEFAULT '', agent_id TEXT NOT NULL,
+			chat_id TEXT NOT NULL DEFAULT '', task_type TEXT NOT NULL DEFAULT 'cron', model TEXT NOT NULL,
+			thinking INTEGER NOT NULL DEFAULT 0, reasoning_effort TEXT NOT NULL DEFAULT 'medium', verify INTEGER NOT NULL DEFAULT 0,
+			router_disable INTEGER NOT NULL DEFAULT 1, cron TEXT NOT NULL, content TEXT NOT NULL, response_schema TEXT NOT NULL DEFAULT ''
 		);
 		CREATE TABLE IF NOT EXISTS task_detail (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			meta_id INTEGER NOT NULL,
-			exec_time INTEGER NOT NULL,
-			agent_id TEXT NOT NULL,
-			chat_id TEXT NOT NULL DEFAULT '',
-			task_type TEXT NOT NULL DEFAULT 'cron',
-			model TEXT NOT NULL,
-			thinking INTEGER NOT NULL DEFAULT 0,
-			router_disable INTEGER NOT NULL DEFAULT 1,
-			content TEXT NOT NULL,
-			response_schema TEXT NOT NULL DEFAULT '',
-			started INTEGER NOT NULL DEFAULT 0,
+			id INTEGER PRIMARY KEY AUTOINCREMENT, meta_id INTEGER NOT NULL, exec_time INTEGER NOT NULL, agent_id TEXT NOT NULL,
+			chat_id TEXT NOT NULL DEFAULT '', meta_ref TEXT NOT NULL DEFAULT '', task_type TEXT NOT NULL DEFAULT 'cron', model TEXT NOT NULL,
+			thinking INTEGER NOT NULL DEFAULT 0, reasoning_effort TEXT NOT NULL DEFAULT 'medium', verify INTEGER NOT NULL DEFAULT 0,
+			router_disable INTEGER NOT NULL DEFAULT 1, content TEXT NOT NULL, response_schema TEXT NOT NULL DEFAULT '',
+			result_content TEXT NOT NULL DEFAULT '', replied_at TEXT NOT NULL DEFAULT '', reply_state TEXT NOT NULL DEFAULT '',
+			reply_uuid TEXT NOT NULL DEFAULT '', reply_started_at INTEGER NOT NULL DEFAULT 0, started INTEGER NOT NULL DEFAULT 0,
 			UNIQUE(meta_id, exec_time)
 		);
 		CREATE TABLE IF NOT EXISTS cron_meta_log (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			meta_id INTEGER NOT NULL,
-			agent_id TEXT NOT NULL,
-			chat_id TEXT NOT NULL DEFAULT '',
-			task_type TEXT NOT NULL DEFAULT 'cron',
-			action TEXT NOT NULL,
-			cycle INTEGER NOT NULL,
-			raw_time TEXT NOT NULL DEFAULT '',
-			model TEXT NOT NULL,
-			thinking INTEGER NOT NULL DEFAULT 0,
-			router_disable INTEGER NOT NULL DEFAULT 1,
-			cron TEXT NOT NULL DEFAULT '',
-			content TEXT NOT NULL,
-			response_schema TEXT NOT NULL DEFAULT '',
-			created_at TEXT NOT NULL
+			id INTEGER PRIMARY KEY AUTOINCREMENT, meta_id INTEGER NOT NULL, agent_id TEXT NOT NULL,
+			chat_id TEXT NOT NULL DEFAULT '', task_type TEXT NOT NULL DEFAULT 'cron', action TEXT NOT NULL, cycle INTEGER NOT NULL,
+			raw_time TEXT NOT NULL DEFAULT '', model TEXT NOT NULL, thinking INTEGER NOT NULL DEFAULT 0,
+			reasoning_effort TEXT NOT NULL DEFAULT 'medium', verify INTEGER NOT NULL DEFAULT 0, router_disable INTEGER NOT NULL DEFAULT 1,
+			cron TEXT NOT NULL DEFAULT '', content TEXT NOT NULL, response_schema TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
 		);
 		CREATE TABLE IF NOT EXISTS cron_detail_log (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			detail_id INTEGER NOT NULL,
-			meta_id INTEGER NOT NULL,
-			agent_id TEXT NOT NULL,
-			chat_id TEXT NOT NULL DEFAULT '',
-			task_type TEXT NOT NULL DEFAULT 'cron',
-			action TEXT NOT NULL,
-			exec_time INTEGER NOT NULL,
-			model TEXT NOT NULL,
-			thinking INTEGER NOT NULL DEFAULT 0,
-			router_disable INTEGER NOT NULL DEFAULT 1,
-			content TEXT NOT NULL,
-			response_schema TEXT NOT NULL DEFAULT '',
-			started INTEGER NOT NULL DEFAULT 0,
-			occurred_at TEXT NOT NULL
+			id INTEGER PRIMARY KEY AUTOINCREMENT, detail_id INTEGER NOT NULL, meta_id INTEGER NOT NULL, agent_id TEXT NOT NULL,
+			chat_id TEXT NOT NULL DEFAULT '', task_type TEXT NOT NULL DEFAULT 'cron', action TEXT NOT NULL, exec_time INTEGER NOT NULL,
+			model TEXT NOT NULL, thinking INTEGER NOT NULL DEFAULT 0, reasoning_effort TEXT NOT NULL DEFAULT 'medium',
+			verify INTEGER NOT NULL DEFAULT 0, router_disable INTEGER NOT NULL DEFAULT 1, content TEXT NOT NULL,
+			response_schema TEXT NOT NULL DEFAULT '', started INTEGER NOT NULL DEFAULT 0, occurred_at TEXT NOT NULL
 		);
+		CREATE TABLE IF NOT EXISTS agent_cron_stop (
+			agent_id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0, stopped_at INTEGER NOT NULL DEFAULT 0,
+			resume_from INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0
+		);
+		CREATE INDEX IF NOT EXISTS idx_detail_agent_exec_status ON task_detail(agent_id, exec_time, started);
+		CREATE INDEX IF NOT EXISTS idx_detail_exec_status ON task_detail(exec_time, started);
+		CREATE INDEX IF NOT EXISTS idx_meta_agent ON task_meta(agent_id);
+		CREATE INDEX IF NOT EXISTS idx_cron_meta_log_agent_chat_time ON cron_meta_log(agent_id, chat_id, created_at);
+		CREATE INDEX IF NOT EXISTS idx_cron_meta_log_meta_time ON cron_meta_log(meta_id, created_at);
+		CREATE INDEX IF NOT EXISTS idx_cron_detail_log_agent_chat_time ON cron_detail_log(agent_id, chat_id, occurred_at);
+		CREATE INDEX IF NOT EXISTS idx_cron_detail_log_meta_time ON cron_detail_log(meta_id, occurred_at);
+		CREATE INDEX IF NOT EXISTS idx_cron_detail_log_detail_time ON cron_detail_log(detail_id, occurred_at);
 	`)
-	for _, stmt := range []string{
-		`ALTER TABLE task_meta ADD COLUMN chat_id TEXT NOT NULL DEFAULT ''`,
-		`ALTER TABLE task_meta ADD COLUMN task_type TEXT NOT NULL DEFAULT 'cron'`,
-		`ALTER TABLE task_meta ADD COLUMN response_schema TEXT NOT NULL DEFAULT ''`,
-		`ALTER TABLE task_meta ADD COLUMN router_disable INTEGER NOT NULL DEFAULT 1`,
-		`ALTER TABLE task_detail ADD COLUMN chat_id TEXT NOT NULL DEFAULT ''`,
-		`ALTER TABLE task_detail ADD COLUMN started INTEGER NOT NULL DEFAULT 0`,
-		`ALTER TABLE task_detail ADD COLUMN task_type TEXT NOT NULL DEFAULT 'cron'`,
-		`ALTER TABLE task_detail ADD COLUMN response_schema TEXT NOT NULL DEFAULT ''`,
-		`ALTER TABLE task_detail ADD COLUMN router_disable INTEGER NOT NULL DEFAULT 1`,
-		`ALTER TABLE cron_meta_log ADD COLUMN chat_id TEXT NOT NULL DEFAULT ''`,
-		`ALTER TABLE cron_meta_log ADD COLUMN task_type TEXT NOT NULL DEFAULT 'cron'`,
-		`ALTER TABLE cron_meta_log ADD COLUMN response_schema TEXT NOT NULL DEFAULT ''`,
-		`ALTER TABLE cron_meta_log ADD COLUMN router_disable INTEGER NOT NULL DEFAULT 1`,
-		`ALTER TABLE cron_detail_log ADD COLUMN chat_id TEXT NOT NULL DEFAULT ''`,
-		`ALTER TABLE cron_detail_log ADD COLUMN started INTEGER NOT NULL DEFAULT 0`,
-		`ALTER TABLE cron_detail_log ADD COLUMN task_type TEXT NOT NULL DEFAULT 'cron'`,
-		`ALTER TABLE cron_detail_log ADD COLUMN response_schema TEXT NOT NULL DEFAULT ''`,
-		`ALTER TABLE cron_detail_log ADD COLUMN router_disable INTEGER NOT NULL DEFAULT 1`,
-		`DROP INDEX IF EXISTS idx_detail_agent_time`,
-		`DROP INDEX IF EXISTS idx_detail_agent_chat_time`,
-		`DROP INDEX IF EXISTS idx_detail_agent_chat_time_type`,
-		`DROP INDEX IF EXISTS idx_detail_agent_exec_status`,
-		`DROP INDEX IF EXISTS idx_detail_exec_status`,
-		`CREATE INDEX IF NOT EXISTS idx_detail_agent_exec_status ON task_detail(agent_id, exec_time, started)`,
-		`CREATE INDEX IF NOT EXISTS idx_detail_exec_status ON task_detail(exec_time, started)`,
-		`CREATE INDEX IF NOT EXISTS idx_meta_agent ON task_meta(agent_id)`,
-		`CREATE INDEX IF NOT EXISTS idx_cron_meta_log_agent_chat_time ON cron_meta_log(agent_id, chat_id, created_at)`,
-		`CREATE INDEX IF NOT EXISTS idx_cron_meta_log_meta_time ON cron_meta_log(meta_id, created_at)`,
-		`CREATE INDEX IF NOT EXISTS idx_cron_detail_log_agent_chat_time ON cron_detail_log(agent_id, chat_id, occurred_at)`,
-		`CREATE INDEX IF NOT EXISTS idx_cron_detail_log_meta_time ON cron_detail_log(meta_id, occurred_at)`,
-		`CREATE INDEX IF NOT EXISTS idx_cron_detail_log_detail_time ON cron_detail_log(detail_id, occurred_at)`,
-	} {
-		if _, execErr := s.db.Exec(stmt); execErr != nil {
-			lower := strings.ToLower(execErr.Error())
-			if !strings.Contains(lower, "duplicate column name") {
-				log.Printf("[cron] schema statement failed: %s: %v", stmt, execErr)
-			}
-		}
-	}
-	for _, table := range []string{"task_meta", "task_detail", "cron_meta_log", "cron_detail_log"} {
-		s.ensureRouterDisableColumn(table)
-	}
 	return err
-}
-
-func (s *CronService) ensureRouterDisableColumn(table string) {
-	if s == nil || s.db == nil || hasTableColumn(s.db, table, "router_disable") {
-		return
-	}
-	_, _ = s.db.Exec(fmt.Sprintf(`ALTER TABLE %s ADD COLUMN router_disable INTEGER NOT NULL DEFAULT 1`, table))
-}
-
-func hasTableColumn(db *sql.DB, table, column string) bool {
-	if db == nil {
-		return false
-	}
-	rows, err := db.Query(fmt.Sprintf(`SELECT name FROM pragma_table_info('%s')`, strings.TrimSpace(table)))
-	if err != nil {
-		return false
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err == nil && strings.EqualFold(strings.TrimSpace(name), strings.TrimSpace(column)) {
-			return true
-		}
-	}
-	return false
-}
-
-func routerDisableSelect(db *sql.DB, table string) string {
-	if hasTableColumn(db, table, "router_disable") {
-		return "router_disable"
-	}
-	return "1 AS router_disable"
-}
-
-func (s *CronService) renameCronLogTables() {
-	rows, err := s.db.Query(`SELECT name FROM sqlite_master WHERE type='table'`)
-	if err != nil {
-		return
-	}
-	defer rows.Close()
-
-	foundMeta := false
-	foundDetail := false
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			continue
-		}
-		switch name {
-		case "cron_meta_log":
-			foundMeta = true
-		case "cron_detail_log":
-			foundDetail = true
-		case "task_meta_log":
-			if !foundMeta {
-				s.db.Exec(`ALTER TABLE task_meta_log RENAME TO cron_meta_log`)
-				foundMeta = true
-			}
-		case "task_detail_log":
-			if !foundDetail {
-				s.db.Exec(`ALTER TABLE task_detail_log RENAME TO cron_detail_log`)
-				foundDetail = true
-			}
-		}
-	}
 }
 
 func cronLogTimestamp() string {
@@ -463,7 +332,7 @@ func (s *CronService) CheckAndCreate() {
 	end := now.Add(5 * 24 * time.Hour)
 	s.LastCheckTime = now
 
-	rows, err := s.db.Query(fmt.Sprintf(`SELECT id, cycle, raw_time, agent_id, chat_id, task_type, model, thinking, %s, cron, content, response_schema FROM task_meta`, routerDisableSelect(s.db, "task_meta")))
+	rows, err := s.db.Query(`SELECT id, cycle, raw_time, agent_id, chat_id, task_type, model, thinking, router_disable, cron, content, response_schema FROM task_meta`)
 	if err != nil {
 		log.Printf("[cron] check error: %v", err)
 		return
@@ -595,7 +464,7 @@ func (s *CronService) GetMetas() []TaskMeta {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var metas []TaskMeta
-	rows, _ := s.db.Query(fmt.Sprintf(`SELECT id, cycle, raw_time, agent_id, chat_id, task_type, model, thinking, %s, cron, content, response_schema FROM task_meta ORDER BY id`, routerDisableSelect(s.db, "task_meta")))
+	rows, _ := s.db.Query(`SELECT id, cycle, raw_time, agent_id, chat_id, task_type, model, thinking, router_disable, cron, content, response_schema FROM task_meta ORDER BY id`)
 	if rows == nil {
 		return metas
 	}
@@ -632,7 +501,7 @@ func (s *CronService) GetDetails() []TaskDetail {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var details []TaskDetail
-	rows, _ := s.db.Query(fmt.Sprintf(`SELECT id, meta_id, exec_time, agent_id, chat_id, task_type, model, thinking, %s, content, response_schema, started FROM task_detail ORDER BY exec_time`, routerDisableSelect(s.db, "task_detail")))
+	rows, _ := s.db.Query(`SELECT id, meta_id, exec_time, agent_id, chat_id, task_type, model, thinking, router_disable, content, response_schema, started FROM task_detail ORDER BY exec_time`)
 	if rows == nil {
 		return details
 	}

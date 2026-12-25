@@ -318,94 +318,32 @@ func TestParseArgsSupportsRouterDisable(t *testing.T) {
 	}
 }
 
-func TestSchemaMigrationAddsTaskTypeAndRebuildsIndex(t *testing.T) {
-	path := t.TempDir() + "/cron_migration.db"
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(`
-		CREATE TABLE task_meta (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			cycle INTEGER NOT NULL,
-			raw_time TEXT NOT NULL DEFAULT '',
-			agent_id TEXT NOT NULL,
-			chat_id TEXT NOT NULL DEFAULT '',
-			model TEXT NOT NULL,
-			thinking INTEGER NOT NULL DEFAULT 0,
-			cron TEXT NOT NULL,
-			content TEXT NOT NULL
-		);
-		CREATE TABLE task_detail (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			meta_id INTEGER NOT NULL,
-			exec_time INTEGER NOT NULL,
-			agent_id TEXT NOT NULL,
-			chat_id TEXT NOT NULL DEFAULT '',
-			model TEXT NOT NULL,
-			thinking INTEGER NOT NULL DEFAULT 0,
-			content TEXT NOT NULL,
-			started INTEGER NOT NULL DEFAULT 0,
-			UNIQUE(meta_id, exec_time)
-		);
-		CREATE INDEX idx_detail_agent_time ON task_detail(agent_id, exec_time);
-	`); err != nil {
-		db.Close()
-		t.Fatal(err)
-	}
-	db.Close()
-
-	svc, err := NewCronService(path)
+func TestSchemaInitializationCreatesCurrentTablesAndIndexes(t *testing.T) {
+	svc, err := NewCronService(t.TempDir() + "/cron.db")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer svc.db.Close()
 
-	var taskType string
-	if err := svc.db.QueryRow(`SELECT name FROM pragma_table_info('task_detail') WHERE name = 'task_type'`).Scan(&taskType); err != nil {
-		t.Fatalf("expected task_detail.task_type column: %v", err)
+	var metaColumns, detailColumns int
+	if err := svc.db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('task_meta') WHERE name IN ('chat_id', 'task_type', 'reasoning_effort', 'router_disable', 'response_schema')`).Scan(&metaColumns); err != nil {
+		t.Fatalf("inspect task_meta: %v", err)
 	}
-	if taskType != "task_type" {
-		t.Fatalf("pragma task_type column name = %q, want task_type", taskType)
+	if err := svc.db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('task_detail') WHERE name IN ('chat_id', 'meta_ref', 'task_type', 'reasoning_effort', 'router_disable', 'response_schema', 'result_content', 'replied_at', 'reply_state', 'reply_uuid', 'reply_started_at')`).Scan(&detailColumns); err != nil {
+		t.Fatalf("inspect task_detail: %v", err)
 	}
-
-	var metaRouterDisableColumn string
-	if err := svc.db.QueryRow(`SELECT name FROM pragma_table_info('task_meta') WHERE name = 'router_disable'`).Scan(&metaRouterDisableColumn); err != nil {
-		t.Fatalf("expected task_meta.router_disable column: %v", err)
-	}
-	if metaRouterDisableColumn != "router_disable" {
-		t.Fatalf("pragma task_meta router_disable column name = %q, want router_disable", metaRouterDisableColumn)
+	if metaColumns != 5 || detailColumns != 11 {
+		t.Fatalf("current schema columns task_meta/task_detail = %d/%d, want 5/11", metaColumns, detailColumns)
 	}
 
-	var detailRouterDisableColumn string
-	if err := svc.db.QueryRow(`SELECT name FROM pragma_table_info('task_detail') WHERE name = 'router_disable'`).Scan(&detailRouterDisableColumn); err != nil {
-		t.Fatalf("expected task_detail.router_disable column: %v", err)
-	}
-	if detailRouterDisableColumn != "router_disable" {
-		t.Fatalf("pragma task_detail router_disable column name = %q, want router_disable", detailRouterDisableColumn)
-	}
-
-	var oldIndexCount int
-	if err := svc.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_detail_agent_time'`).Scan(&oldIndexCount); err != nil {
-		t.Fatal(err)
-	}
-	if oldIndexCount != 0 {
-		t.Fatalf("old index still exists: %d", oldIndexCount)
-	}
-
-	var agentStatusIndexCount int
+	var agentStatusIndexCount, execStatusIndexCount int
 	if err := svc.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_detail_agent_exec_status'`).Scan(&agentStatusIndexCount); err != nil {
 		t.Fatal(err)
 	}
-	if agentStatusIndexCount != 1 {
-		t.Fatalf("agent status index count = %d, want 1", agentStatusIndexCount)
-	}
-
-	var execStatusIndexCount int
 	if err := svc.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_detail_exec_status'`).Scan(&execStatusIndexCount); err != nil {
 		t.Fatal(err)
 	}
-	if execStatusIndexCount != 1 {
-		t.Fatalf("exec status index count = %d, want 1", execStatusIndexCount)
+	if agentStatusIndexCount != 1 || execStatusIndexCount != 1 {
+		t.Fatalf("current detail indexes agent/exec = %d/%d, want 1/1", agentStatusIndexCount, execStatusIndexCount)
 	}
 }

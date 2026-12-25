@@ -308,19 +308,9 @@ CREATE TABLE IF NOT EXISTS connect_response (
 + `(name, id)`
 + `(request_id, id)`
 
-### 迁移策略
+### Schema 初始化
 
-`initDB()` 采用轻量在线迁移：
-
-+ `ALTER TABLE` 补齐缺失列。
-+ 自动补齐 `router_disable` 列。
-+ 将旧状态规范化。
-+ 创建缺失索引。
-
-设计目标：
-
-+ 避免复杂迁移框架。
-+ 保证已有本地数据库可以平滑升级。
+`initDB()` 使用当前完整表定义创建 Connect 表，不包含旧列补迁移或按旧结构回退。旧结构数据库需要重建相关表后再由当前程序创建；旧表数据不会迁入。
 
 ## 服务内核设计
 

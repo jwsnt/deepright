@@ -265,100 +265,17 @@ func EnsureSchema(db *sql.DB) error {
 }
 
 func ensureKnowledgeRuntimeSchema(db *sql.DB) error {
-	hasTable, err := tableExists(db, "knowledge_runtime")
-	if err != nil {
-		return err
-	}
-	if !hasTable {
-		if _, err := db.Exec(`
-			CREATE TABLE knowledge_runtime (
-				id INTEGER PRIMARY KEY AUTOINCREMENT,
-				agent_id TEXT NOT NULL UNIQUE,
-				last_update INTEGER NOT NULL DEFAULT 0,
-				knowledge_commit INTEGER NOT NULL DEFAULT 0
-			)
-		`); err != nil {
-			return fmt.Errorf("create knowledge_runtime: %w", err)
-		}
-		return nil
-	}
-	hasAgentID, err := tableHasColumn(db, "knowledge_runtime", "agent_id")
-	if err != nil {
-		return err
-	}
-	hasKnowledgeCommit, err := tableHasColumn(db, "knowledge_runtime", "knowledge_commit")
-	if err != nil {
-		return err
-	}
-	if hasAgentID && hasKnowledgeCommit {
-		return nil
-	}
-	if hasAgentID && !hasKnowledgeCommit {
-		if _, err := db.Exec(`ALTER TABLE knowledge_runtime ADD COLUMN knowledge_commit INTEGER NOT NULL DEFAULT 0`); err != nil {
-			return fmt.Errorf("add knowledge_commit to knowledge_runtime: %w", err)
-		}
-		return nil
-	}
 	if _, err := db.Exec(`
-		CREATE TABLE knowledge_runtime_migrated (
+		CREATE TABLE IF NOT EXISTS knowledge_runtime (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			agent_id TEXT NOT NULL UNIQUE,
 			last_update INTEGER NOT NULL DEFAULT 0,
 			knowledge_commit INTEGER NOT NULL DEFAULT 0
 		)
 	`); err != nil {
-		return fmt.Errorf("create migrated knowledge_runtime: %w", err)
-	}
-	if _, err := db.Exec(`
-		INSERT INTO knowledge_runtime_migrated(agent_id, last_update, knowledge_commit)
-		SELECT '', COALESCE(last_update, 0), 0 FROM knowledge_runtime
-	`); err != nil {
-		return fmt.Errorf("migrate knowledge_runtime data: %w", err)
-	}
-	if _, err := db.Exec(`DROP TABLE knowledge_runtime`); err != nil {
-		return fmt.Errorf("drop legacy knowledge_runtime: %w", err)
-	}
-	if _, err := db.Exec(`ALTER TABLE knowledge_runtime_migrated RENAME TO knowledge_runtime`); err != nil {
-		return fmt.Errorf("rename migrated knowledge_runtime: %w", err)
+		return fmt.Errorf("create knowledge_runtime: %w", err)
 	}
 	return nil
-}
-
-func tableExists(db *sql.DB, table string) (bool, error) {
-	var count int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, table).Scan(&count); err != nil {
-		return false, fmt.Errorf("query sqlite_master for %s: %w", table, err)
-	}
-	return count > 0, nil
-}
-
-func tableHasColumn(db *sql.DB, table string, column string) (bool, error) {
-	rows, err := db.Query(fmt.Sprintf(`PRAGMA table_info(%s)`, table))
-	if err != nil {
-		return false, fmt.Errorf("query table_info for %s: %w", table, err)
-	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var (
-			cid        int
-			name       string
-			colType    string
-			notNull    int
-			defaultVal sql.NullString
-			pk         int
-		)
-		if err := rows.Scan(&cid, &name, &colType, &notNull, &defaultVal, &pk); err != nil {
-			return false, fmt.Errorf("scan table_info for %s: %w", table, err)
-		}
-		if strings.EqualFold(strings.TrimSpace(name), strings.TrimSpace(column)) {
-			return true, nil
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return false, fmt.Errorf("iterate table_info for %s: %w", table, err)
-	}
-	return false, nil
 }
 
 func ensureKnowledgeRuntimeRow(db *sql.DB, agentID string) error {
