@@ -34,7 +34,7 @@ public class MemoryRecall {
     }
 
     public String buildKeywords() throws Exception {
-        StringBuilder buffer = new StringBuilder();
+        StringBuffer buffer = new StringBuffer();
         if (!CollectionUtils.isEmpty(this.keywords)) {
             for (String each : this.keywords) {
                 if (this.isValidKeyword(each)) {

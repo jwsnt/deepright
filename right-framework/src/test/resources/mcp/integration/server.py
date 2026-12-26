@@ -10,8 +10,9 @@ mcp = MCPServer(
     name="string-length",
     version="0.1.0",
     instructions=(
-        "Provides a tool for counting the Unicode code points in a text string. "
-        "Use string_length to get the count; results include the modern marker."
+        "Provides a tool for counting Unicode code points, a matching prompt, and "
+        "sample resources. Use string_length to get a count; responses include "
+        "the modern marker. Resources include a URI template for item records."
     ),
 )
 
@@ -22,6 +23,28 @@ def string_length(text: str, ctx: Context) -> str:
     headers = format_request_headers(ctx.headers)
     result = f"modern: {len(text)}"
     return f"{headers}\n\n{result}" if headers else result
+
+
+@mcp.prompt()
+def string_length_prompt(text: str) -> str:
+    """Create a prompt that asks for a Unicode code point count."""
+    return f"modern prompt: Count the Unicode code points in this text: {text}"
+
+
+@mcp.resource("mcp-test://modern/info")
+def modern_info() -> str:
+    """Return a sample resource identifying the modern HTTP server."""
+    return "modern resource: Streamable HTTP MCP test server."
+
+
+@mcp.resource(
+    "mcp-test://modern/items/{item_id}",
+    name="modern_item",
+    description="Read a modern test item by its item ID.",
+)
+def modern_item(item_id: str) -> str:
+    """Return a sample resource generated from a URI template."""
+    return f"modern resource template: item_id={item_id}"
 
 
 def main() -> None:
@@ -44,6 +67,8 @@ def main() -> None:
             "Authorization",
             "Content-Type",
             "Last-Event-ID",
+            "Mcp-Method",
+            "Mcp-Name",
             "Mcp-Protocol-Version",
             "Mcp-Session-Id",
             "X-Random-Header-1",

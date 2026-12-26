@@ -53,10 +53,10 @@ description: 使用受控浏览器访问用户指定的网站，在用户授权�
   eval 'new Promise(function(resolve) {
     var startedAt = Date.now();
     var check = function() {
-      var app = document.querySelector("#app");
-      var ready = app && app.children.length > 0 && app.innerText.trim().length > 0;
+      var root = document.getElementById("app");
+      var ready = root && root.children.length > 0 && root.innerText.trim().length > 0;
       if (ready) {
-        resolve({ found: true, text: app.innerText.slice(0, 1500) });
+        resolve({ found: true, text: root.innerText.slice(0, 1500) });
         return;
       }
       if (Date.now() - startedAt >= 10000) {

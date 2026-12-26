@@ -267,7 +267,7 @@ public class GitMemoryService extends BaseFunction implements GitPath, MemorySer
         List<Line> hits = Unix4j.fromStrings(lines)
                 .grep(Grep.Options.n, recall.buildKeywords())
                 .toLineList();
-        StringBuilder buffer = new StringBuilder();
+        StringBuffer buffer = new StringBuffer();
         Set<Integer> keep = new TreeSet<Integer>();
         for (Line hit : hits) {
             String content = hit.getContent();
@@ -319,7 +319,7 @@ public class GitMemoryService extends BaseFunction implements GitPath, MemorySer
 
     // 构建Grep部分
     protected String buildRecallGrep(WorkflowTask workTask, MemoryRecall recall) throws Exception {
-        StringBuilder grep = new StringBuilder();
+        StringBuffer grep = new StringBuffer();
         if (!CollectionUtils.isEmpty(recall.getKeywords())) {
             grep.append(" --fixed-strings");
             for (String each : recall.getKeywords()) {

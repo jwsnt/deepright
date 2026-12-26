@@ -11,6 +11,8 @@ public class TemplateChecker {
     public static final String[] PLACEHOLDER = Arrays.asList(
             "#browser_hint",
             "#skill_usage",
+            "#mcp_list",
+            "#mcp",
             "#browser",
             "#remote",
             "#image",

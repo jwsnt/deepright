@@ -1,6 +1,16 @@
 # MCP Test Services
 
-This directory contains Modern (`2026-07-28`) and Legacy (`2025-11-25` era) MCP Streamable HTTP test servers, plus a Modern stdio test server. All expose `string_length`. The HTTP servers prefix `content[].text` with the incoming request headers, followed by a blank line and the result (`modern: 2` or `legacy: 2`). The stdio server has no HTTP headers and returns a result such as `stdio: 2`.
+This directory contains Modern (`2026-07-28`) and Legacy (`2025-11-25` era) MCP Streamable HTTP test servers, plus a Modern stdio test server. All three expose the `string_length` tool, a `string_length_prompt` prompt, a server-specific static resource, and a parameterized resource template. The HTTP tools prefix `content[].text` with incoming request headers, followed by a blank line and the result (`modern: 2` or `legacy: 2`). The stdio tool has no HTTP headers and returns a result such as `stdio: 2`.
+
+Each server's `prompts/list` shows `string_length_prompt`; call `prompts/get` with `{"name":"string_length_prompt","arguments":{"text":"你好"}}` to see a prompt marked `modern`, `legacy`, or `stdio`. Each server's `resources/list` shows its static resource URI; call `resources/read` with that URI to get the corresponding marked resource text. Resource templates are returned separately by `resources/templates/list`:
+
+| Server | Static resource URI | Static resource text | Resource URI template | Example `resources/read` URI and text |
+| --- | --- | --- | --- | --- |
+| Modern Streamable HTTP | `mcp-test://modern/info` | `modern resource: Streamable HTTP MCP test server.` | `mcp-test://modern/items/{item_id}` | `mcp-test://modern/items/42` → `modern resource template: item_id=42` |
+| Legacy Streamable HTTP | `mcp-test://legacy/info` | `legacy resource: Streamable HTTP MCP test server.` | `mcp-test://legacy/items/{item_id}` | `mcp-test://legacy/items/42` → `legacy resource template: item_id=42` |
+| Modern stdio | `mcp-test://stdio/info` | `stdio resource: stdio MCP test server.` | `mcp-test://stdio/items/{item_id}` | `mcp-test://stdio/items/42` → `stdio resource template: item_id=42` |
+
+Use `resources/templates/list` to discover each server's URI template. Substitute a value for `{item_id}` and call `resources/read` with the resulting URI to read a generated resource. The resource template is available over both HTTP protocol eras and stdio.
 
 ## Start, inspect, test, and stop
 

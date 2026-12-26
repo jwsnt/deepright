@@ -12,6 +12,7 @@ import (
 	"io"
 	"log"
 	"math/rand"
+	"net"
 	"net/http"
 	"net/textproto"
 	"net/url"
@@ -36,6 +37,46 @@ const (
 )
 
 var ErrServerNotConnected = errors.New("MCP server does not have an active connection")
+var ErrReadTimeout = errors.New("MCP response read timed out due to inactivity")
+var ErrConnectTimeout = errors.New("MCP connection establishment timed out")
+
+type requestHeadersContextKey struct{}
+
+// WithRequestHeaders adds per-call HTTP headers to the context. Stdio
+// transports do not use HTTP and therefore ignore these values.
+func WithRequestHeaders(ctx context.Context, headers map[string]string) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if len(headers) == 0 {
+		return ctx
+	}
+	cloned := make(map[string]string, len(headers))
+	for name, value := range headers {
+		if strings.TrimSpace(name) != "" && strings.TrimSpace(value) != "" {
+			cloned[name] = value
+		}
+	}
+	if len(cloned) == 0 {
+		return ctx
+	}
+	return context.WithValue(ctx, requestHeadersContextKey{}, cloned)
+}
+
+func requestHeadersFromContext(ctx context.Context) map[string]string {
+	if ctx == nil {
+		return nil
+	}
+	headers, _ := ctx.Value(requestHeadersContextKey{}).(map[string]string)
+	return headers
+}
+
+// Timeout contains MCP timeout values in milliseconds. A nil field means the
+// value must be inherited from Integration's mcp.timeout defaults.
+type Timeout struct {
+	Connect *int64 `json:"connect,omitempty"`
+	Read    *int64 `json:"read,omitempty"`
+}
 
 // Server describes one configured HTTP or stdio MCP server.
 type Server struct {
@@ -43,6 +84,8 @@ type Server struct {
 	URL          string            `json:"url"`
 	Headers      map[string]string `json:"headers,omitempty"`
 	Instructions string            `json:"instructions,omitempty"`
+	Timeout      Timeout           `json:"timeout,omitempty"`
+	TimeoutError string            `json:"-"`
 	Command      string            `json:"command,omitempty"`
 	Args         []string          `json:"args,omitempty"`
 	Env          map[string]string `json:"env,omitempty"`
@@ -64,6 +107,16 @@ func LoadConfig(path string) (Config, error) {
 
 // ParseConfig parses the JSON representation of an MCP client configuration.
 func ParseConfig(data []byte) (Config, error) {
+	return ParseConfigWithEnvironment(data, os.LookupEnv)
+}
+
+// ParseConfigWithEnvironment parses MCP server configuration and resolves
+// complete HTTP header placeholders through lookupEnv. Callers may use this to
+// provide exported user shell variables that are not inherited by a GUI app.
+func ParseConfigWithEnvironment(data []byte, lookupEnv func(string) (string, bool)) (Config, error) {
+	if lookupEnv == nil {
+		lookupEnv = os.LookupEnv
+	}
 	var root map[string]json.RawMessage
 	if err := json.Unmarshal(data, &root); err != nil {
 		return Config{}, fmt.Errorf("parse MCP server config: %w", err)
@@ -87,9 +140,30 @@ func ParseConfig(data []byte) (Config, error) {
 		if strings.TrimSpace(name) == "" || strings.TrimSpace(name) != name {
 			return Config{}, errors.New("MCP server names must be non-empty and have no surrounding whitespace")
 		}
-		var server Server
-		if err := json.Unmarshal(raw, &server); err != nil {
+		var definition struct {
+			Type         string            `json:"type"`
+			URL          string            `json:"url"`
+			Headers      map[string]string `json:"headers,omitempty"`
+			Instructions string            `json:"instructions,omitempty"`
+			Timeout      json.RawMessage   `json:"timeout,omitempty"`
+			Command      string            `json:"command,omitempty"`
+			Args         []string          `json:"args,omitempty"`
+			Env          map[string]string `json:"env,omitempty"`
+		}
+		if err := json.Unmarshal(raw, &definition); err != nil {
 			return Config{}, fmt.Errorf("parse MCP server %q: %w", name, err)
+		}
+		server := Server{
+			Type:         definition.Type,
+			URL:          definition.URL,
+			Headers:      definition.Headers,
+			Instructions: definition.Instructions,
+			Command:      definition.Command,
+			Args:         definition.Args,
+			Env:          definition.Env,
+		}
+		if len(definition.Timeout) > 0 && string(definition.Timeout) != "null" {
+			server.Timeout, server.TimeoutError = parseTimeout(definition.Timeout)
 		}
 		server.Type = strings.ToLower(strings.TrimSpace(server.Type))
 		if server.Type == "" && strings.TrimSpace(server.Command) != "" {
@@ -105,6 +179,11 @@ func ParseConfig(data []byte) (Config, error) {
 			if err := validateEndpoint(server.URL); err != nil {
 				return Config{}, fmt.Errorf("MCP server %q has an invalid URL", name)
 			}
+			resolvedHeaders, err := resolveHeaderPlaceholders(server.Headers, lookupEnv)
+			if err != nil {
+				return Config{}, fmt.Errorf("MCP server %q has invalid headers: %w", name, err)
+			}
+			server.Headers = resolvedHeaders
 			if err := validateHeaders(server.Headers); err != nil {
 				return Config{}, fmt.Errorf("MCP server %q has invalid headers: %w", name, err)
 			}
@@ -129,6 +208,84 @@ func ParseConfig(data []byte) (Config, error) {
 		servers[name] = server
 	}
 	return Config{Servers: servers}, nil
+}
+
+func validateTimeout(timeout Timeout) error {
+	if err := validateTimeoutValue(timeout.Connect, "connect"); err != nil {
+		return err
+	}
+	return validateTimeoutValue(timeout.Read, "read")
+}
+
+func parseTimeout(raw json.RawMessage) (Timeout, string) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {
+		return Timeout{}, "timeout must be an object with positive integer millisecond values"
+	}
+	var timeout Timeout
+	var invalidFields []string
+	for _, field := range []struct {
+		name   string
+		target **int64
+	}{{"connect", &timeout.Connect}, {"read", &timeout.Read}} {
+		name, target := field.name, field.target
+		value, ok := fields[name]
+		if !ok || string(value) == "null" {
+			continue
+		}
+		var milliseconds int64
+		if err := json.Unmarshal(value, &milliseconds); err != nil {
+			invalidFields = append(invalidFields, fmt.Sprintf("timeout.%s must be an integer number of milliseconds: %v", name, err))
+			continue
+		}
+		*target = &milliseconds
+		if err := validateTimeoutValue(&milliseconds, name); err != nil {
+			invalidFields = append(invalidFields, err.Error())
+		}
+	}
+	return timeout, strings.Join(invalidFields, "; ")
+}
+
+// Validate checks every explicitly configured timeout value. Missing fields
+// are allowed here because callers may fill them from Integration defaults.
+func (timeout Timeout) Validate() error {
+	return validateTimeout(timeout)
+}
+
+func validateTimeoutValue(value *int64, name string) error {
+	if value == nil {
+		return nil
+	}
+	if *value <= 0 {
+		return fmt.Errorf("timeout.%s must be a positive integer number of milliseconds", name)
+	}
+	if *value > int64((1<<63-1)/int64(time.Millisecond)) {
+		return fmt.Errorf("timeout.%s exceeds the supported duration", name)
+	}
+	return nil
+}
+
+func timeoutDuration(value *int64, name string) (time.Duration, error) {
+	if value == nil {
+		return 0, fmt.Errorf("timeout.%s is not configured", name)
+	}
+	if err := validateTimeoutValue(value, name); err != nil {
+		return 0, err
+	}
+	return time.Duration(*value) * time.Millisecond, nil
+}
+
+func configuredTimeoutError(server Server) error {
+	if server.TimeoutError != "" {
+		return errors.New(server.TimeoutError)
+	}
+	if _, err := timeoutDuration(server.Timeout.Connect, "connect"); err != nil {
+		return err
+	}
+	if _, err := timeoutDuration(server.Timeout.Read, "read"); err != nil {
+		return err
+	}
+	return nil
 }
 
 func validateEnvironment(environment map[string]string) error {
@@ -216,6 +373,41 @@ func validateHeaders(headers map[string]string) error {
 	return nil
 }
 
+func resolveHeaderPlaceholders(headers map[string]string, lookupEnv func(string) (string, bool)) (map[string]string, error) {
+	if headers == nil {
+		return nil, nil
+	}
+	keys := make([]string, 0, len(headers))
+	for name := range headers {
+		keys = append(keys, name)
+	}
+	sort.Strings(keys)
+
+	resolved := make(map[string]string, len(headers))
+	seen := make(map[string]string, len(headers))
+	for _, originalName := range keys {
+		name := resolveHeaderPlaceholder(originalName, lookupEnv)
+		value := resolveHeaderPlaceholder(headers[originalName], lookupEnv)
+		canonical := strings.ToLower(textproto.CanonicalMIMEHeaderKey(name))
+		if previous, exists := seen[canonical]; exists {
+			return nil, fmt.Errorf("header %q and header %q resolve to the same field name", previous, originalName)
+		}
+		seen[canonical] = originalName
+		resolved[name] = value
+	}
+	return resolved, nil
+}
+
+func resolveHeaderPlaceholder(value string, lookupEnv func(string) (string, bool)) string {
+	if len(value) < 2 || value[0] != '$' {
+		return value
+	}
+	if replacement, exists := lookupEnv(value[1:]); exists {
+		return replacement
+	}
+	return value
+}
+
 func isTransportHeader(name string) bool {
 	switch strings.ToLower(name) {
 	case "accept", "connection", "content-length", "content-type", "host", "last-event-id", "mcp-protocol-version", "mcp-session-id", "origin", "transfer-encoding":
@@ -228,20 +420,49 @@ func isTransportHeader(name string) bool {
 // Proxy routes supported MCP methods to named remote servers and caches list
 // results in a local JSON file for the configured interval.
 type Proxy struct {
-	config      Config
-	interval    time.Duration
-	connections int
-	cachePath   string
-	agentName   string
-	mu          sync.RWMutex
-	cacheMu     sync.Mutex
-	sessions    map[string][]*remoteSession
-	closed      bool
+	config           Config
+	interval         time.Duration
+	connections      int
+	cachePath        string
+	agentName        string
+	deviceIDProvider func() string
+	mu               sync.RWMutex
+	cacheMu          sync.Mutex
+	sessions         map[string][]*remoteSession
+	closed           bool
 }
 
 type remoteSession struct {
-	session    *mcp.ClientSession
-	httpClient *http.Client
+	session     *mcp.ClientSession
+	httpClient  *http.Client
+	stdioReader *idleTimeoutReader
+	done        chan struct{}
+}
+
+func (r *remoteSession) beginReadTimeout() func() {
+	if r == nil || r.stdioReader == nil {
+		return func() {}
+	}
+	return r.stdioReader.begin()
+}
+
+func (r *remoteSession) readTimedOut() bool {
+	return r != nil && r.stdioReader != nil && r.stdioReader.hasTimedOut()
+}
+
+func (r *remoteSession) isDone() bool {
+	if r == nil || r.session == nil {
+		return true
+	}
+	if r.done == nil {
+		return false
+	}
+	select {
+	case <-r.done:
+		return true
+	default:
+		return false
+	}
 }
 
 // ServerDescription reports a configured server's local name and description.
@@ -263,6 +484,14 @@ func New(config Config, interval time.Duration, cachePath string) (*Proxy, error
 // Agent. HTTP services get the requested number of sessions; stdio always gets
 // exactly one child process and session per configured service.
 func NewForAgent(config Config, interval time.Duration, cachePath, agentName string, connections int) (*Proxy, error) {
+	return NewForAgentWithDeviceIDProvider(config, interval, cachePath, agentName, connections, nil)
+}
+
+// NewForAgentWithDeviceIDProvider creates a proxy that injects the current
+// device ID into every Streamable HTTP request. The provider is evaluated for
+// each outbound HTTP request so a refreshed Integration device ID is used by
+// existing sessions as well as newly connected sessions.
+func NewForAgentWithDeviceIDProvider(config Config, interval time.Duration, cachePath, agentName string, connections int, deviceIDProvider func() string) (*Proxy, error) {
 	if interval <= 0 {
 		return nil, errors.New("MCP cache interval must be positive")
 	}
@@ -277,12 +506,13 @@ func NewForAgent(config Config, interval time.Duration, cachePath, agentName str
 		agentName = "global"
 	}
 	proxy := &Proxy{
-		config:      cloneConfig(config),
-		interval:    interval,
-		connections: connections,
-		cachePath:   cachePath,
-		agentName:   agentName,
-		sessions:    make(map[string][]*remoteSession, len(config.Servers)),
+		config:           cloneConfig(config),
+		interval:         interval,
+		connections:      connections,
+		cachePath:        cachePath,
+		agentName:        agentName,
+		deviceIDProvider: deviceIDProvider,
+		sessions:         make(map[string][]*remoteSession, len(config.Servers)),
 	}
 	return proxy, nil
 }
@@ -293,9 +523,19 @@ func cloneConfig(config Config) Config {
 		server.Headers = cloneStringMap(server.Headers)
 		server.Env = cloneStringMap(server.Env)
 		server.Args = append([]string(nil), server.Args...)
+		server.Timeout.Connect = cloneInt64(server.Timeout.Connect)
+		server.Timeout.Read = cloneInt64(server.Timeout.Read)
 		servers[name] = server
 	}
 	return Config{Servers: servers}
+}
+
+func cloneInt64(value *int64) *int64 {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	return &copy
 }
 
 func cloneStringMap(input map[string]string) map[string]string {
@@ -321,6 +561,24 @@ func (p *Proxy) Connect(ctx context.Context) map[string]error {
 	if p.closed {
 		return map[string]error{"": errors.New("MCP proxy is closed")}
 	}
+	for name, pool := range p.sessions {
+		live := make([]*remoteSession, 0, len(pool))
+		var ended []*remoteSession
+		for _, remote := range pool {
+			if remote == nil || remote.session == nil || remote.isDone() {
+				ended = append(ended, remote)
+				continue
+			}
+			live = append(live, remote)
+		}
+		if len(ended) == 0 {
+			continue
+		}
+		p.sessions[name] = live
+		if err := p.closeServerSessionsLocked(name, ended); err != nil {
+			log.Printf("[mcp] agent=%q server=%q close ended session warning: %v", p.agentName, name, err)
+		}
+	}
 
 	names := make([]string, 0, len(p.config.Servers))
 	for name := range p.config.Servers {
@@ -337,6 +595,10 @@ func (p *Proxy) Connect(ctx context.Context) map[string]error {
 	pending := 0
 	for _, name := range names {
 		server := p.config.Servers[name]
+		if err := configuredTimeoutError(server); err != nil {
+			connectErrors[name] = err
+			continue
+		}
 		if missing := p.desiredConnections(server) - len(p.sessions[name]); missing > 0 {
 			pending += missing
 		}
@@ -345,14 +607,22 @@ func (p *Proxy) Connect(ctx context.Context) map[string]error {
 	var wg sync.WaitGroup
 	for _, name := range names {
 		server := p.config.Servers[name]
+		if connectErrors[name] != nil {
+			continue
+		}
 		target := p.desiredConnections(server)
 		missing := target - len(p.sessions[name])
 		for range missing {
 			wg.Add(1)
 			go func(name string, server Server, target int) {
 				defer wg.Done()
-				connectCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
-				remote, err := connectRemote(connectCtx, server)
+				connectTimeout, err := timeoutDuration(server.Timeout.Connect, "connect")
+				if err != nil {
+					results <- connectResult{name: name, err: err}
+					return
+				}
+				connectCtx, cancel := context.WithTimeout(ctx, connectTimeout)
+				remote, err := connectRemoteWithDeviceIDProvider(connectCtx, server, p.deviceIDProvider)
 				cancel()
 				results <- connectResult{name: name, remote: remote, err: err}
 			}(name, server, target)
@@ -469,27 +739,43 @@ func (p *Proxy) closeServerSessionsLocked(name string, sessions []*remoteSession
 		}
 	}
 	serverType := "unknown"
+	desired := len(sessions)
 	if server, ok := p.config.Servers[name]; ok {
 		serverType = server.Type
+		desired = p.desiredConnections(server)
 	}
-	logMCPPoolEvent(p.agentName, name, serverType, "closed", len(sessions), len(sessions))
+	logMCPPoolEvent(p.agentName, name, serverType, "closed", len(sessions), desired)
 	return closeErrors
 }
 
 func connectRemote(ctx context.Context, server Server) (*remoteSession, error) {
+	return connectRemoteWithDeviceIDProvider(ctx, server, nil)
+}
+
+func connectRemoteWithDeviceIDProvider(ctx context.Context, server Server, deviceIDProvider func() string) (*remoteSession, error) {
+	connectTimeout, err := timeoutDuration(server.Timeout.Connect, "connect")
+	if err != nil {
+		return nil, fmt.Errorf("MCP server timeout configuration: %w", err)
+	}
+	readTimeout, err := timeoutDuration(server.Timeout.Read, "read")
+	if err != nil {
+		return nil, fmt.Errorf("MCP server timeout configuration: %w", err)
+	}
 	client := mcp.NewClient(
 		&mcp.Implementation{Name: "deepright-integration", Version: "1.0.0"},
 		&mcp.ClientOptions{KeepAlive: 30 * time.Second},
 	)
 	var transport mcp.Transport
 	var httpClient *http.Client
+	var commandTransport *managedCommandTransport
 	switch server.Type {
 	case serverTypeHTTP:
 		base, ok := http.DefaultTransport.(*http.Transport)
 		if !ok {
 			return nil, errors.New("default HTTP transport does not support keep-alive")
 		}
-		httpClient = &http.Client{Transport: headerTransport{base: base.Clone(), headers: server.Headers}}
+		httpTransport := configuredHTTPTransport(base, connectTimeout, readTimeout)
+		httpClient = &http.Client{Transport: headerTransport{base: httpTransport, headers: server.Headers, readTimeout: readTimeout, deviceIDProvider: deviceIDProvider}}
 		transport = &mcp.StreamableClientTransport{
 			Endpoint:             server.URL,
 			HTTPClient:           httpClient,
@@ -499,18 +785,42 @@ func connectRemote(ctx context.Context, server Server) (*remoteSession, error) {
 		command := exec.Command(server.Command, server.Args...)
 		command.Env = commandEnvironment(server.Env)
 		command.Stderr = os.Stderr
-		transport = &mcp.CommandTransport{Command: command}
+		commandTransport = &managedCommandTransport{command: command, readTimeout: readTimeout}
+		transport = commandTransport
 	default:
 		return nil, fmt.Errorf("unsupported MCP transport type %q", server.Type)
 	}
 	session, err := client.Connect(ctx, transport, nil)
+	if commandTransport != nil {
+		commandTransport.endConnectRead()
+	}
 	if err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			err = errors.Join(ErrConnectTimeout, err)
+		}
+		if commandTransport != nil {
+			_ = commandTransport.abort()
+		}
 		if httpClient != nil {
 			httpClient.CloseIdleConnections()
 		}
 		return nil, fmt.Errorf("connect using %s transport: %w", server.Type, err)
 	}
-	return &remoteSession{session: session, httpClient: httpClient}, nil
+	var stdioReader *idleTimeoutReader
+	if commandTransport != nil {
+		stdioReader = commandTransport.readController()
+	}
+	remote := &remoteSession{
+		session:     session,
+		httpClient:  httpClient,
+		done:        make(chan struct{}),
+		stdioReader: stdioReader,
+	}
+	go func() {
+		_ = session.Wait()
+		close(remote.done)
+	}()
+	return remote, nil
 }
 
 // DescribeServers returns cached handshake instructions when valid; otherwise
@@ -526,21 +836,30 @@ func (p *Proxy) DescribeServers(ctx context.Context) ([]ServerDescription, error
 		return nil, errors.New("MCP proxy is closed")
 	}
 	config := cloneConfig(p.config)
+	cacheable := true
+	for _, server := range config.Servers {
+		if configuredTimeoutError(server) != nil {
+			cacheable = false
+			break
+		}
+	}
 	key, err := makeServerDescriptionsCacheKey(config)
 	if err != nil {
 		p.mu.RUnlock()
 		return nil, err
 	}
-	p.cacheMu.Lock()
-	if cached, ok := p.cached(key, time.Now()); ok {
-		var descriptions []ServerDescription
-		if json.Unmarshal(cached, &descriptions) == nil && validServerDescriptions(descriptions, config) {
-			p.cacheMu.Unlock()
-			p.mu.RUnlock()
-			return descriptions, nil
+	if cacheable {
+		p.cacheMu.Lock()
+		if cached, ok := p.cached(key, time.Now()); ok {
+			var descriptions []ServerDescription
+			if json.Unmarshal(cached, &descriptions) == nil && validServerDescriptions(descriptions, config) {
+				p.cacheMu.Unlock()
+				p.mu.RUnlock()
+				return descriptions, nil
+			}
 		}
+		p.cacheMu.Unlock()
 	}
-	p.cacheMu.Unlock()
 	p.mu.RUnlock()
 
 	connectErrors := p.Connect(ctx)
@@ -690,63 +1009,103 @@ type cacheFile struct {
 }
 
 type cacheKeyData struct {
-	Server string          `json:"server"`
-	Config Server          `json:"config"`
-	Method string          `json:"method"`
-	Params json.RawMessage `json:"params"`
+	Server        string            `json:"server"`
+	Config        Server            `json:"config"`
+	Method        string            `json:"method"`
+	Params        json.RawMessage   `json:"params"`
+	RequestHeader map[string]string `json:"requestHeaders,omitempty"`
 }
 
-// Call invokes one of tools/list, prompts/list, resources/list, or tools/call.
-// The params argument must be a JSON object. List-method results are cached.
+// Call invokes a supported MCP method. The params argument must be a JSON
+// object. List-method results are cached.
 func (p *Proxy) Call(ctx context.Context, serverName, method string, params json.RawMessage) (json.RawMessage, error) {
 	if p == nil {
 		return nil, errors.New("MCP proxy is not initialized")
 	}
-	p.mu.RLock()
-	defer p.mu.RUnlock()
 	serverName = strings.TrimSpace(serverName)
 	method = strings.TrimSpace(method)
-	server, ok := p.config.Servers[serverName]
-	if !ok {
-		return nil, fmt.Errorf("MCP server %q is not configured", serverName)
-	}
-	if p.closed {
-		return nil, errors.New("MCP proxy is closed")
-	}
 	normalizedParams, err := normalizeParams(params)
 	if err != nil {
 		return nil, err
 	}
-	if method != "tools/list" && method != "prompts/list" && method != "resources/list" && method != "tools/call" {
+	if method != "tools/list" && method != "prompts/list" && method != "resources/list" && method != "resources/templates/list" && method != "tools/call" && method != "prompts/get" && method != "resources/read" {
 		return nil, fmt.Errorf("unsupported MCP method %q", method)
 	}
 
-	cacheable := method == "tools/list" || method == "prompts/list" || method == "resources/list"
-	key, err := makeCacheKey(serverName, server, method, normalizedParams)
-	if err != nil {
-		return nil, err
-	}
-	if cacheable {
-		p.cacheMu.Lock()
-		if result, ok := p.cached(key, time.Now()); ok {
-			p.cacheMu.Unlock()
-			return result, nil
+	var (
+		server    Server
+		remote    *remoteSession
+		cacheable bool
+		key       string
+		result    json.RawMessage
+		callErr   error
+		cacheHit  bool
+	)
+	func() {
+		p.mu.RLock()
+		defer p.mu.RUnlock()
+		if p.closed {
+			callErr = errors.New("MCP proxy is closed")
+			return
 		}
-		p.cacheMu.Unlock()
+		var ok bool
+		server, ok = p.config.Servers[serverName]
+		if !ok {
+			callErr = fmt.Errorf("MCP server %q is not configured", serverName)
+			return
+		}
+		if err := configuredTimeoutError(server); err != nil {
+			callErr = fmt.Errorf("MCP server %q timeout configuration: %w", serverName, err)
+			return
+		}
+		cacheable = method == "tools/list" || method == "prompts/list" || method == "resources/list" || method == "resources/templates/list"
+		key, callErr = makeCacheKey(serverName, server, method, normalizedParams, requestHeadersFromContext(ctx))
+		if callErr != nil {
+			return
+		}
+		if cacheable {
+			p.cacheMu.Lock()
+			result, cacheHit = p.cached(key, time.Now())
+			p.cacheMu.Unlock()
+			if cacheHit {
+				return
+			}
+		}
+		pool := p.sessions[serverName]
+		if len(pool) == 0 {
+			callErr = fmt.Errorf("MCP server %q: %w", serverName, ErrServerNotConnected)
+			return
+		}
+		remote = pool[rand.Intn(len(pool))]
+		if remote == nil || remote.session == nil {
+			callErr = fmt.Errorf("MCP server %q: %w", serverName, ErrServerNotConnected)
+			return
+		}
+		result, callErr = callRemoteWithReadTimeout(ctx, remote, method, normalizedParams)
+	}()
+	if cacheHit {
+		return result, nil
 	}
-	pool := p.sessions[serverName]
-	if len(pool) == 0 {
-		return nil, fmt.Errorf("MCP server %q: %w", serverName, ErrServerNotConnected)
+	if callErr != nil && (isStaleSessionError(callErr) || remote != nil && remote.readTimedOut()) {
+		replacement, rebuildErr := p.rebuildServerSession(ctx, serverName, server, remote)
+		if rebuildErr != nil {
+			return nil, fmt.Errorf("MCP server %q method %q failed and its session could not be rebuilt: %w", serverName, method, errors.Join(callErr, rebuildErr))
+		}
+		if !isSafeToRetry(method) {
+			return nil, fmt.Errorf("MCP server %q method %q failed; its session was rebuilt, but the request was not replayed: %w", serverName, method, callErr)
+		}
+		result, callErr = p.callOnSession(ctx, serverName, server, replacement, method, normalizedParams)
+		if callErr != nil {
+			if isStaleSessionError(callErr) {
+				if _, rebuildErr := p.rebuildServerSession(ctx, serverName, server, replacement); rebuildErr != nil {
+					callErr = errors.Join(callErr, rebuildErr)
+				}
+			}
+			return nil, fmt.Errorf("MCP server %q method %q retry failed: %w", serverName, method, callErr)
+		}
 	}
-	index := rand.Intn(len(pool))
-	remote := pool[index]
-	if remote == nil || remote.session == nil {
-		return nil, fmt.Errorf("MCP server %q: %w", serverName, ErrServerNotConnected)
-	}
-
-	result, err := callRemote(ctx, remote.session, method, normalizedParams)
-	if err != nil {
-		return nil, fmt.Errorf("MCP server %q method %q failed: %w", serverName, method, err)
+	if callErr != nil {
+		return nil, fmt.Errorf("MCP server %q method %q failed: %w", serverName, method, callErr)
 	}
 	if cacheable {
 		p.cacheMu.Lock()
@@ -757,6 +1116,101 @@ func (p *Proxy) Call(ctx context.Context, serverName, method string, params json
 		}
 	}
 	return result, nil
+}
+
+func isStaleSessionError(err error) bool {
+	return errors.Is(err, mcp.ErrConnectionClosed) || errors.Is(err, mcp.ErrSessionMissing) || errors.Is(err, ErrReadTimeout)
+}
+
+func isSafeToRetry(method string) bool {
+	return method == "tools/list" || method == "prompts/list" || method == "resources/list" || method == "resources/templates/list" || method == "prompts/get" || method == "resources/read"
+}
+
+func (p *Proxy) callOnSession(ctx context.Context, serverName string, server Server, remote *remoteSession, method string, params json.RawMessage) (json.RawMessage, error) {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	if p.closed {
+		return nil, errors.New("MCP proxy is closed")
+	}
+	currentServer, ok := p.config.Servers[serverName]
+	if !ok || !sameTransportConfig(currentServer, server) {
+		return nil, fmt.Errorf("MCP server %q configuration changed during session recovery: %w", serverName, ErrServerNotConnected)
+	}
+	if remote == nil || remote.session == nil || remote.isDone() {
+		return nil, fmt.Errorf("MCP server %q: %w", serverName, ErrServerNotConnected)
+	}
+	current := false
+	for _, candidate := range p.sessions[serverName] {
+		if candidate == remote {
+			current = true
+			break
+		}
+	}
+	if !current {
+		return nil, fmt.Errorf("MCP server %q session was replaced during recovery: %w", serverName, ErrServerNotConnected)
+	}
+	return callRemoteWithReadTimeout(ctx, remote, method, params)
+}
+
+func (p *Proxy) rebuildServerSession(ctx context.Context, serverName string, expected Server, failed *remoteSession) (*remoteSession, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return nil, errors.New("MCP proxy is closed")
+	}
+	server, ok := p.config.Servers[serverName]
+	if !ok {
+		return nil, fmt.Errorf("MCP server %q is no longer configured", serverName)
+	}
+	if !sameTransportConfig(server, expected) {
+		return nil, fmt.Errorf("MCP server %q configuration changed during session recovery", serverName)
+	}
+
+	pool := p.sessions[serverName]
+	live := make([]*remoteSession, 0, len(pool))
+	var ended []*remoteSession
+	failedFound := false
+	for _, remote := range pool {
+		if remote == failed {
+			failedFound = true
+			ended = append(ended, remote)
+			continue
+		}
+		if remote == nil || remote.session == nil || remote.isDone() {
+			ended = append(ended, remote)
+			continue
+		}
+		live = append(live, remote)
+	}
+	if len(ended) > 0 {
+		p.sessions[serverName] = live
+		if err := p.closeServerSessionsLocked(serverName, ended); err != nil {
+			log.Printf("[mcp] agent=%q server=%q close stale session warning: %v", p.agentName, serverName, err)
+		}
+	}
+	if !failedFound && len(live) > 0 {
+		return live[rand.Intn(len(live))], nil
+	}
+	if len(live) >= p.desiredConnections(server) {
+		return live[rand.Intn(len(live))], nil
+	}
+
+	connectTimeout, err := timeoutDuration(server.Timeout.Connect, "connect")
+	if err != nil {
+		return nil, fmt.Errorf("MCP server %q timeout configuration: %w", serverName, err)
+	}
+	connectCtx, cancel := context.WithTimeout(ctx, connectTimeout)
+	remote, err := connectRemoteWithDeviceIDProvider(connectCtx, server, p.deviceIDProvider)
+	cancel()
+	if err != nil {
+		return nil, fmt.Errorf("reconnect using %s transport: %w", server.Type, err)
+	}
+	if remote == nil || remote.session == nil {
+		return nil, errors.New("MCP handshake returned an empty session")
+	}
+	p.sessions[serverName] = append(live, remote)
+	logMCPPoolEvent(p.agentName, serverName, server.Type, "opened", len(p.sessions[serverName]), p.desiredConnections(server))
+	return remote, nil
 }
 
 func normalizeParams(params json.RawMessage) (json.RawMessage, error) {
@@ -792,8 +1246,8 @@ func ensureJSONEOF(decoder *json.Decoder) error {
 	return errors.New("unexpected data after JSON value")
 }
 
-func makeCacheKey(serverName string, server Server, method string, params json.RawMessage) (string, error) {
-	data, err := json.Marshal(cacheKeyData{Server: serverName, Config: server, Method: method, Params: params})
+func makeCacheKey(serverName string, server Server, method string, params json.RawMessage, requestHeaders map[string]string) (string, error) {
+	data, err := json.Marshal(cacheKeyData{Server: serverName, Config: server, Method: method, Params: params, RequestHeader: requestHeaders})
 	if err != nil {
 		return "", fmt.Errorf("build MCP cache key: %w", err)
 	}
@@ -900,6 +1354,12 @@ func callRemote(ctx context.Context, session *mcp.ClientSession, method string, 
 			return nil, err
 		}
 		result, err = session.ListResources(ctx, request)
+	case "resources/templates/list":
+		var request *mcp.ListResourceTemplatesParams
+		if err := decodeParams(params, &request); err != nil {
+			return nil, err
+		}
+		result, err = session.ListResourceTemplates(ctx, request)
 	case "tools/call":
 		var request *mcp.CallToolParams
 		if err := decodeParams(params, &request); err != nil {
@@ -909,6 +1369,24 @@ func callRemote(ctx context.Context, session *mcp.ClientSession, method string, 
 			return nil, errors.New("tools/call params.name is required")
 		}
 		result, err = session.CallTool(ctx, request)
+	case "prompts/get":
+		var request *mcp.GetPromptParams
+		if err := decodeParams(params, &request); err != nil {
+			return nil, err
+		}
+		if request == nil || strings.TrimSpace(request.Name) == "" {
+			return nil, errors.New("prompts/get params.name is required")
+		}
+		result, err = session.GetPrompt(ctx, request)
+	case "resources/read":
+		var request *mcp.ReadResourceParams
+		if err := decodeParams(params, &request); err != nil {
+			return nil, err
+		}
+		if request == nil || strings.TrimSpace(request.URI) == "" {
+			return nil, errors.New("resources/read params.uri is required")
+		}
+		result, err = session.ReadResource(ctx, request)
 	default:
 		return nil, fmt.Errorf("unsupported MCP method %q", method)
 	}
@@ -922,6 +1400,52 @@ func callRemote(ctx context.Context, session *mcp.ClientSession, method string, 
 	return encoded, nil
 }
 
+func callRemoteWithReadTimeout(ctx context.Context, remote *remoteSession, method string, params json.RawMessage) (json.RawMessage, error) {
+	if remote == nil || remote.session == nil {
+		return nil, ErrServerNotConnected
+	}
+	if remote.readTimedOut() {
+		return nil, ErrReadTimeout
+	}
+	if remote.isDone() {
+		return nil, ErrServerNotConnected
+	}
+	stopCancellation := func() bool { return true }
+	if remote.stdioReader != nil {
+		stopCancellation = context.AfterFunc(ctx, func() { _ = remote.stdioReader.Close() })
+	}
+	defer stopCancellation()
+	endRead := remote.beginReadTimeout()
+	defer endRead()
+	return callRemote(ctx, remote.session, method, params)
+}
+
+func configuredHTTPTransport(base *http.Transport, connectTimeout, readTimeout time.Duration) *http.Transport {
+	transport := base.Clone()
+	transport.ResponseHeaderTimeout = readTimeout
+	if transport.TLSHandshakeTimeout <= 0 || transport.TLSHandshakeTimeout > connectTimeout {
+		transport.TLSHandshakeTimeout = connectTimeout
+	}
+	originalDialContext := transport.DialContext
+	dialer := &net.Dialer{KeepAlive: 30 * time.Second}
+	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		dialCtx, cancel := context.WithTimeout(ctx, connectTimeout)
+		defer cancel()
+		var conn net.Conn
+		var err error
+		if originalDialContext != nil {
+			conn, err = originalDialContext(dialCtx, network, address)
+		} else {
+			conn, err = dialer.DialContext(dialCtx, network, address)
+		}
+		if errors.Is(dialCtx.Err(), context.DeadlineExceeded) {
+			return nil, errors.Join(ErrConnectTimeout, err)
+		}
+		return conn, err
+	}
+	return transport
+}
+
 func decodeParams(params json.RawMessage, out any) error {
 	decoder := json.NewDecoder(bytes.NewReader(params))
 	decoder.UseNumber()
@@ -932,8 +1456,10 @@ func decodeParams(params json.RawMessage, out any) error {
 }
 
 type headerTransport struct {
-	base    http.RoundTripper
-	headers map[string]string
+	base             http.RoundTripper
+	headers          map[string]string
+	readTimeout      time.Duration
+	deviceIDProvider func() string
 }
 
 func (t headerTransport) CloseIdleConnections() {
@@ -955,6 +1481,16 @@ func (t headerTransport) RoundTrip(request *http.Request) (*http.Response, error
 	for name, value := range t.headers {
 		canonical := textproto.CanonicalMIMEHeaderKey(name)
 		clone.Header.Set(canonical, value)
+	}
+	for name, value := range requestHeadersFromContext(request.Context()) {
+		canonical := textproto.CanonicalMIMEHeaderKey(name)
+		clone.Header.Set(canonical, value)
+	}
+	if t.deviceIDProvider != nil {
+		clone.Header.Set("mcp-device", strings.TrimSpace(t.deviceIDProvider()))
+	}
+	if t.readTimeout > 0 {
+		return t.roundTripWithReadTimeout(clone, base)
 	}
 	return base.RoundTrip(clone)
 }

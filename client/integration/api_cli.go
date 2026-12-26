@@ -74,11 +74,9 @@ type integrationAPIGenericRequestSpec struct {
 func printIntegrationAPIHelp() {
 	fmt.Println("Usage:")
 	fmt.Println("  integration api <command> [options]")
-	fmt.Println("  integration service <command> [options]")
 	fmt.Println("")
 	fmt.Println("Description:")
 	fmt.Println("  统一把 integration HTTP 接口收口成 CLI 命令。")
-	fmt.Println("  `integration service ...` 是 `integration api ...` 的兼容别名。")
 	fmt.Println("  其中已存在的本地 CLI 会优先复用；其余命令通过本机 integration HTTP 服务调用。")
 	fmt.Println("")
 	fmt.Println("Common options:")
@@ -150,7 +148,6 @@ func printIntegrationAPIHelp() {
 	fmt.Println("  integration api voxcpm create --agentId demo-agent --textPath scripts/intro.txt --outputName intro.wav")
 	fmt.Println("  integration api wav2lip create --agentId demo-agent --videoPath videos/person.mp4 --audioPath audios/line.wav")
 	fmt.Println("  integration api rvm create --agentId demo-agent --path videos/source.mp4 --scenario quality")
-	fmt.Println("  integration service cancel --chat chat-001")
 }
 
 func resolveIntegrationAPIBase(addr string, port int) (string, error) {

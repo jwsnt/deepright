@@ -75,16 +75,32 @@ cd /path/to/deepright/cli/module/integration
 
 指定 `integration mcp --agent NAME` 时，命令先确认 Agent 根目录下 `<NAME>` 目录存在。目录不存在会报错；目录存在且没有 `mcp.json` 时回退全局默认文件。可用 `--agent-dir DIR` 显式指定 Agent 根目录；相对路径以执行 CLI 时的当前目录解析，并在发给常驻服务前转成绝对路径。未指定时，Agent 根目录依次取启动配置 `agent-dir`、`AGENT_DIR` 环境变量和平台默认值：macOS `~/Library/Containers/cn.deepright.integration/Data/Library/Application Support/deepright/agent`，WSL `~/deepright/agent`，原生 Linux Integration 应用目录下的 `agent`，Windows 当前工作目录下的 `agent`。Agent 元数据中的 `metadata.mcp` 仍按 Agent 自己的 `mcp.json` 优先、缺失时回退全局配置的规则处理。
 
-应用资源目录的 `config/config.json` 可设置 `mcp.interval` 和 `mcp.connections`。`interval` 的单位是秒，同时作为列表缓存有效期和常驻服务配置检查周期；缺省或无效时使用一分钟。常驻服务中的 `connections` 控制每个 Agent 的每个 HTTP MCP 服务使用多少个独立 MCP session，缺省为 1，允许范围为 1 到 64。stdio 服务始终只使用一个 session 和一个子进程。Integration 未运行时，一次性 CLI 对每个被调用服务只建立一个 session。
+应用资源目录的 `config/config.json` 可设置 `mcp.interval`、`mcp.connections` 和 `env.interval`。`interval` 的单位是秒，同时作为列表缓存有效期和常驻服务配置检查周期；缺省或无效时使用一分钟。常驻服务中的 `connections` 控制每个 Agent 的每个 HTTP MCP 服务使用多少个独立 MCP session，缺省为 1，允许范围为 1 到 64。stdio 服务始终只使用一个 session 和一个子进程。`env.interval` 控制 shell 导出环境的定时刷新周期，缺省为 30 秒；变量变化后，命令读取新快照，MCP 配置中引用这些变量的服务会刷新 session。Integration 未运行时，一次性 CLI 对每个被调用服务只建立一个 session。
 
 ```json
 {
   "mcp": {
     "interval": 30,
-    "connections": 1
+    "connections": 1,
+    "timeout": {
+      "connect": 1000,
+      "read": 60000
+    }
   }
 }
 ```
+
+用户 shell 环境的定时刷新使用同一应用资源目录中的顶层 `env.interval`，单位为秒，默认值为 30：
+
+```json
+{
+  "env": {
+    "interval": 30
+  }
+}
+```
+
+`mcp.timeout.connect` 和 `mcp.timeout.read` 是所有 MCP 服务的默认超时，单位为毫秒。服务自己的 `mcp.json` 项可分别覆盖这两个字段；缺少或为 `null` 的字段逐个从 `config/config.json` 的 `mcp.timeout` 回退，服务项显式提供的无效值会直接报错，不由默认值掩盖。`connect` 限制 HTTP/stdio 建连、stdio 子进程启动和完整 MCP 握手；`read` 限制连续无响应数据的时间，每次收到新数据后重新计时。任一字段在服务配置和应用默认配置中都没有有效正整数值时，该服务不会建立连接或执行请求，并返回指出服务及字段的错误。该规则对 HTTP 和 stdio 服务相同。
 
 用户运行目录中的 `mcp.json` 使用 `mcpServers` 对象声明 Streamable HTTP 或 stdio MCP 服务：
 
@@ -94,11 +110,23 @@ cd /path/to/deepright/cli/module/integration
     "remote-name": {
       "type": "http",
       "url": "https://mcp.example.com/mcp",
+      "timeout": {
+        "connect": 1000,
+        "read": 60000
+      },
       "headers": {
         "Authorization": "Bearer YOUR_TOKEN"
       }
     }
   }
+}
+```
+
+HTTP `headers` 的 key 和 value 均可使用完整字段占位符 `$NAME`：先从 Integration 进程环境读取，缺少时再读取当前用户配置的登录 shell 导出的环境。macOS/Linux 优先使用账户记录中的登录 shell，无法读取时再使用 `$SHELL`；Integration 以交互式登录模式读取 zsh、bash、fish 等 shell 的启动环境；Bash 还会显式读取 `~/.bashrc`。Linux 上以 root 运行时会按运行用户读取。Windows 使用 Integration 继承的进程环境。未设置时保留原字符串（包括 `$`）；不支持字段内部插值。Integration 按 `config/config.json` 的 `env.interval` 定期重读 shell 环境，单位为秒，缺省为 30 秒。新变量会供后续 `cli/get`、`/api/cmd` 命令使用；MCP header 占位符变化时会重新加载对应 session。相同环境快照也会传给 `cli/get`、`/api/cmd` 等 Integration 启动的外部命令：进程已有变量优先，shell 导出的变量补缺；PATH 优先使用用户 shell 的目录并保留 Integration 系统目录。只导入已导出的环境变量，不导入 shell 函数或别名；依赖启动文件的变量如果受终端检测等条件控制，也可能不会被导出。stdio 配置不使用 HTTP header 占位符功能。Integration 会在每个 Streamable HTTP 请求中自动添加 `mcp-device`，值与网页 `GET /api/deviceId` 返回的有效 device ID 相同，并覆盖 `mcp.json` 中同名配置头。HTTP header 名称不区分大小写，客户端或服务端显示为 `Mcp-Device` 时仍是同一字段。stdio 没有 HTTP headers，因此不会发送该字段。
+
+```json
+"headers": {
+  "$MCP_HEADER_NAME": "$MCP_HEADER_VALUE"
 }
 ```
 
@@ -127,23 +155,36 @@ Integration 常驻服务运行时，`integration mcp` CLI 通过 Integration 已
 ```bash
 ./integration mcp
 ./integration mcp help
+./integration mcp help --agent cfg
 ./integration mcp help list
 ./integration mcp list
 ./integration mcp list --agent demo-agent --agent-dir ./agent
-./integration mcp --method "tools/list" --server remote-name
+./integration mcp --method "tools/list" --server remote-name --agent demo-agent
 ./integration mcp --method "tools/list" --server remote-name --agent demo-agent --agent-dir ./agent
-./integration mcp --method "tools/call" --param '{"name":"search","arguments":{"query":"Go MCP"}}' --server remote-name
-./integration mcp --method "prompts/list" --server remote-name
-./integration mcp --method "resources/list" --server remote-name
+./integration mcp --method "tools/call" --param '{"name":"search","arguments":{"query":"Go MCP"}}' --server remote-name --agent demo-agent
+./integration mcp --method "prompts/list" --server remote-name --agent demo-agent
+./integration mcp --method "resources/list" --server remote-name --agent demo-agent
+./integration mcp --method "resources/templates/list" --server remote-name --agent demo-agent
+./integration mcp --method "prompts/get" --server remote-name --agent demo-agent --param '{"name":"code_review","arguments":{"language":"Go"}}'
+./integration mcp --method "resources/read" --server remote-name --agent demo-agent --param '{"uri":"file:///workspace/README.md"}'
+./integration mcp --method "tools/list" --server remote-name --agent demo-agent --chat chat-123 --conversation conversation-456 --language zh-CN --system macOS --region us-west --brand DeepRight --model gpt-4o
 ```
+
+`integration mcp help --agent NAME` 会将通用帮助案例中的 `--agent CURRENT_AGENT` 替换为 NAME；不指定时保留 `CURRENT_AGENT` 占位符。此用法只生成帮助文本，不读取 Agent 配置。
+
+`--method` 映射到 MCP JSON-RPC `method`，`--param` 映射到 MCP JSON-RPC `params`。MCP prompt 模板通过 `prompts/list` 列出、通过 `prompts/get` 按 `name` 和可选的 `arguments` 获取；没有单独的 prompt-template RPC 方法。资源模板通过 `resources/templates/list` 列出，`params.cursor` 可用于分页；将模板变量展开为 URI 后，使用 `resources/read` 读取，参数为 `uri`。
+
+`--chat`、`--conversation`、`--language`、`--system`、`--region`、`--brand` 和 `--model` 分别映射到 Streamable HTTP 请求头 `mcp-chat`、`mcp-conversation`、`mcp-language`、`mcp-system`、`mcp-region`、`mcp-brand` 和 `mcp-model`。空值不发送对应请求头；目标服务使用 stdio 时忽略这些选项。
 
 `integration mcp list` 返回 JSON 数组，按配置中的服务名称排序。`name` 是 `mcpServers` 中的别名；`description` 优先使用服务配置中非空的 `instructions`，否则使用握手响应的 `instructions`。Go SDK 对 Modern `2026-07-28` 服务从 `server/discover` 获取握手说明，对 Legacy 服务从 `initialize` 获取。该结果按 `mcp.interval` 缓存。常驻服务中的 Agent 连接池首次创建时会连接配置中的服务；已有连接池命中缓存时不重复握手。常驻服务未运行时，命中缓存可直接返回而不连接远端，缓存过期后才握手所有服务。某个服务无法连接时，其条目保留已配置的非空 `instructions`（如有）并带 `error`，其它服务仍会返回；部分失败时命令退出码为 1，部分结果不缓存。
 
-常驻服务按 Agent 和服务名维持 session：每个 HTTP 服务建立 `mcp.connections` 个独立 session，每次实际发往远端的请求从对应池中等概率随机选择一个 session；每个 stdio 服务保持一个 session 和子进程。缓存命中的列表请求不会访问远端，因此不选择 session。`mcp.interval` 周期性检查配置，CLI 请求也会检查配置变化。服务被删除或连接配置变化时，Integration 关闭受影响服务的连接；未变化服务继续复用原连接。调整 HTTP pool 数量时按新数量扩容或缩容。Integration 退出时关闭全部 session 和 stdio 子进程。连接池建立和关闭日志包含时间、Agent、服务名、传输类型及连接数。
+常驻服务按 Agent 和服务名维持 session：每个 HTTP 服务建立 `mcp.connections` 个独立 session，每次实际发往远端的请求从对应池中等概率随机选择一个 session；每个 stdio 服务保持一个 session 和子进程。缓存命中的列表请求不会访问远端，因此不选择 session。`mcp.interval` 周期性检查配置，CLI 请求也会检查配置变化。服务被删除或连接配置变化时，Integration 关闭受影响服务的连接；未变化服务继续复用原连接。调整 HTTP pool 数量时按新数量扩容或缩容。
+
+SDK 对支持 ping 的 session 每 30 秒发送 keep-alive，并监视 MCP session 的结束状态。远端服务关闭或重启后，检测到 `connection closed` 或 `session not found` 时会关闭该 Agent、该服务的失效 session 并重新握手；后台配置刷新也会移除已结束的 session 并补建连接。安全的列表、prompt 获取和资源读取请求在重建后最多重试一次；`tools/call` 不自动重放，避免重复执行可能有副作用的操作。Integration 退出时关闭全部 session 和 stdio 子进程。连接池建立和关闭日志包含时间、Agent、服务名、传输类型及连接数。
 
 Integration 未运行时，命令为本次调用建立 MCP session 并在结束时关闭；有效期内的列表缓存仍可直接返回，不要求连接服务或启动 stdio 子进程。
 
-`tools/list`、`prompts/list`、`resources/list` 的成功结果以及握手完整成功的 `mcp list` 结果按 `mcp.interval` 秒缓存；缓存键区分完整服务配置（包括传输类型、command/args/env、URL/headers 和 `instructions`）、方法和请求参数，`mcp list` 使用完整服务配置作为缓存键。缓存与实际选中的 `mcp.json` 分开放在同目录的 `mcp-cache/` 子目录，可跨命令调用保留。全局调用使用 `mcp-cache/global.json`；Agent 调用使用 `mcp-cache/agent-<Agent根目录与名称摘要>.json`，即使回退到全局配置，也不会与全局或其他 Agent 共用缓存。配置变化时缓存会清空，包括服务 `instructions` 的修改。配置源指纹也保存在 `mcp-cache/` 中。缓存项的 `result` 对 MCP 方法是服务响应经 Go SDK 解码后重新编码的 JSON，对 `mcp list` 是按配置优先级汇总的服务说明 JSON；`cachedAt` 是程序写入缓存时记录的时间。过期后在下一次相应请求时连接 HTTP 服务或启动 stdio 子进程并更新缓存；`tools/call` 每次请求 MCP 服务、不缓存。
+`tools/list`、`prompts/list`、`resources/list`、`resources/templates/list` 的成功结果以及握手完整成功的 `mcp list` 结果按 `mcp.interval` 秒缓存；缓存键区分完整服务配置（包括传输类型、command/args/env、URL/headers 和 `instructions`）、方法和请求参数，`mcp list` 使用完整服务配置作为缓存键。缓存与实际选中的 `mcp.json` 分开放在同目录的 `mcp-cache/` 子目录，可跨命令调用保留。全局调用使用 `mcp-cache/global.json`；Agent 调用使用 `mcp-cache/agent-<Agent根目录与名称摘要>.json`，即使回退到全局配置，也不会与全局或其他 Agent 共用缓存。配置变化时缓存会清空，包括服务 `instructions` 的修改。配置源指纹也保存在 `mcp-cache/` 中。缓存项的 `result` 对 MCP 方法是服务响应经 Go SDK 解码后重新编码的 JSON，对 `mcp list` 是按配置优先级汇总的服务说明 JSON；`cachedAt` 是程序写入缓存时记录的时间。过期后在下一次相应请求时连接 HTTP 服务或启动 stdio 子进程并更新缓存；`tools/call` 每次请求 MCP 服务、不缓存。
 
 目录形式的发布包支持在应用目录下的 `config/config.json` 作为启动配置，也就是与 `integration` 同目录的 `config` 文件夹内读取。macOS `.app` 的配置位置和读写规则见后文“macOS `.app` 配置与代码签名保护”。
 

@@ -28,7 +28,6 @@ import ai.open.right.workflow.notify.NotifierService;
 import ai.open.right.workflow.sync.SyncConfig;
 import ai.open.right.workflow.sync.SyncWorkflowTask;
 import ai.open.right.workflow.sync.impl.BaseCallable;
-import com.google.common.collect.ImmutableMap;
 import jakarta.annotation.PostConstruct;
 import lombok.Builder;
 import lombok.Getter;
@@ -116,7 +115,7 @@ public class KnowledgeService implements MemoryService {
             this.updateTime(workTask);
             return this.buildQuery(workTask);
         } else {
-            return this.template4init.replace("#knowledge", this.buildPath(workTask));
+            return this.template4init.replace("#app", FeatureUtils.buildApp(workTask)).replace("#agentId", FeatureUtils.buildAgentId(workTask)).replace("#knowledge", this.buildPath(workTask));
         }
     }
 
@@ -138,7 +137,7 @@ public class KnowledgeService implements MemoryService {
                 .build(), buffer.toString(), "");
         WorkflowException.checkCondition(!(pubData.isOk()), pubData.getCmd());
         if (!StringUtils.isEmpty(pubData.getCmd())) {
-            String query = this.template4recall.replace("#init", this.template4init.replace("#knowledge", this.buildPath(workTask, knowledge))).replace("#recall", pubData.getCmd());
+            String query = this.template4recall.replace("#init", this.template4init.replace("#app", FeatureUtils.buildApp(workTask)).replace("#agentId", FeatureUtils.buildAgentId(workTask)).replace("#knowledge", this.buildPath(workTask, knowledge))).replace("#recall", pubData.getCmd());
             if (log.isWarnEnabled() && !TemplateChecker.check(query)) {
                 log.warn("The recall template contains unexpected characters, please check: {}", query);
             }
@@ -213,7 +212,7 @@ public class KnowledgeService implements MemoryService {
 
     protected String buildQuery(WorkflowTask workTask) throws Exception {
         Knowledge knowledge = this.buildKnowledge(workTask);
-        String prefix = this.template4prefix.replace("#init", this.template4init);
+        String prefix = this.template4prefix.replace("#init", this.template4init.replace("#app", FeatureUtils.buildApp(workTask)).replace("#agentId", FeatureUtils.buildAgentId(workTask)));
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern(KnowledgeService.DATE_FORMAT);
         ZoneId zoneId = this.buildZoneId(workTask);
         // lastUpdate使用客户端时间，如果不存在则使用请求创建时间-days

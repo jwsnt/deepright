@@ -49,10 +49,6 @@ public class MixedSkillFetcher extends FileSystemFetcher {
 
     protected SysStore sysStore;
 
-    protected String template4mcpJson;
-
-    protected String template4mcpDef;
-
     protected String template4load;
 
     protected Integer oversize;
@@ -64,11 +60,7 @@ public class MixedSkillFetcher extends FileSystemFetcher {
     @PostConstruct
     public void init() throws Exception {
         super.init();
-        this.template4mcpJson = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4mcpJson).openStream()), StandardCharsets.UTF_8);
-        this.template4mcpDef = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4mcpDef).openStream()), StandardCharsets.UTF_8);
         this.template4load = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4load).openStream()), StandardCharsets.UTF_8);
-        WorkflowException.checkCondition(StringUtils.isEmpty(this.template4mcpJson), "The template mcp json must not be empty");
-        WorkflowException.checkCondition(StringUtils.isEmpty(this.template4mcpDef), "The template mcp def must not be empty");
         WorkflowException.checkCondition(StringUtils.isEmpty(this.template4load), "The template load must not be empty");
     }
 
@@ -185,7 +177,6 @@ public class MixedSkillFetcher extends FileSystemFetcher {
         data = this.updateApp(workTask, name, path, data);
         data = this.updateDir(workTask, name, path, data);
         data = this.updateGit(workTask, name, path, data);
-        data = this.updateMcp(workTask, name, path, data);
         return data;
     }
 
@@ -251,11 +242,6 @@ public class MixedSkillFetcher extends FileSystemFetcher {
         return data.replace("#git", StringUtils.defaultIfEmpty(FeatureUtils.buildGit(workTask), ""));
     }
 
-    protected String updateMcp(WorkflowTask workTask, String name, String path, String data) throws Exception {
-        String mcp = FeatureUtils.buildMcp(workTask);
-        return data.replace("#mcp", !StringUtils.isEmpty(mcp) ? this.template4mcpJson.replace("#mcp", FeatureUtils.escapeShell(workTask, mcp)) : this.template4mcpDef);
-    }
-
     protected String buildDir(WorkflowTask workTask) throws Exception {
         // @see CliRag
         String dir = FeatureUtils.buildPluginsDir(workTask);
@@ -281,12 +267,6 @@ public class MixedSkillFetcher extends FileSystemFetcher {
 
         @Autowired
         protected SysStore sysStore;
-
-        @Value("${skills.fetcher.template.mcp.json:classpath:config/skills/mcp_json.md}")
-        protected String template4mcpJson;
-
-        @Value("${skills.fetcher.template.mcp.def:classpath:config/skills/mcp_def.md}")
-        protected String template4mcpDef;
 
         @Value("${skills.fetcher.template.load:classpath:config/skills/load.md}")
         protected String template4load;

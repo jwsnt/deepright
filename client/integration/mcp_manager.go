@@ -27,35 +27,59 @@ const (
 type integrationMCPProxySettings struct {
 	interval    time.Duration
 	connections int
+	timeout     mcpproxy.Timeout
+}
+
+func sameMCPTimeout(left, right mcpproxy.Timeout) bool {
+	return sameMCPTimeoutValue(left.Connect, right.Connect) && sameMCPTimeoutValue(left.Read, right.Read)
+}
+
+func sameMCPTimeoutValue(left, right *int64) bool {
+	if left == nil || right == nil {
+		return left == nil && right == nil
+	}
+	return *left == *right
+}
+
+func cloneMCPTimeout(timeout mcpproxy.Timeout) mcpproxy.Timeout {
+	return mcpproxy.Timeout{
+		Connect: cloneMCPTimeoutValue(timeout.Connect),
+		Read:    cloneMCPTimeoutValue(timeout.Read),
+	}
 }
 
 type integrationMCPProxySource struct {
-	path    string
-	modTime int64
-	size    int64
-	digest  [sha256.Size]byte
-	present bool
-	err     string
+	path           string
+	modTime        int64
+	size           int64
+	digest         [sha256.Size]byte
+	resolvedDigest [sha256.Size]byte
+	present        bool
+	err            string
 }
 
 type integrationMCPProxySourceState struct {
-	Path    string `json:"path"`
-	ModTime int64  `json:"modTime"`
-	Size    int64  `json:"size"`
-	Digest  string `json:"digest"`
-	Present bool   `json:"present"`
-	Error   string `json:"error,omitempty"`
+	Path           string `json:"path"`
+	ModTime        int64  `json:"modTime"`
+	Size           int64  `json:"size"`
+	Digest         string `json:"digest"`
+	ResolvedDigest string `json:"resolvedDigest,omitempty"`
+	Present        bool   `json:"present"`
+	Error          string `json:"error,omitempty"`
 }
 
 type integrationMCPProxyManager struct {
 	mu               sync.RWMutex
+	deviceIDProvider func() string
 	cachePath        string
 	sourcePath       string
 	proxy            *mcpproxy.Proxy
 	interval         time.Duration
 	connections      int
+	timeout          mcpproxy.Timeout
 	proxyInterval    time.Duration
 	proxyConnections int
+	proxyTimeout     mcpproxy.Timeout
 	source           integrationMCPProxySource
 	hasSource        bool
 	agentScopes      map[string]*integrationMCPProxyScope
@@ -63,15 +87,45 @@ type integrationMCPProxyManager struct {
 }
 
 type integrationMCPCallRequest struct {
-	Method   string          `json:"method"`
-	Server   string          `json:"server"`
-	Params   json.RawMessage `json:"params,omitempty"`
-	Agent    string          `json:"agent,omitempty"`
-	AgentDir string          `json:"agentDir,omitempty"`
+	Method          string          `json:"method"`
+	Server          string          `json:"server"`
+	Params          json.RawMessage `json:"params,omitempty"`
+	Agent           string          `json:"agent,omitempty"`
+	AgentDir        string          `json:"agentDir,omitempty"`
+	MCPChat         string          `json:"mcpChat,omitempty"`
+	MCPConversation string          `json:"mcpConversation,omitempty"`
+	MCPLanguage     string          `json:"mcpLanguage,omitempty"`
+	MCPSystem       string          `json:"mcpSystem,omitempty"`
+	MCPRegion       string          `json:"mcpRegion,omitempty"`
+	MCPBrand        string          `json:"mcpBrand,omitempty"`
+	MCPModel        string          `json:"mcpModel,omitempty"`
+}
+
+func (request integrationMCPCallRequest) requestHeaders() map[string]string {
+	values := []struct {
+		name  string
+		value string
+	}{
+		{name: "mcp-chat", value: request.MCPChat},
+		{name: "mcp-conversation", value: request.MCPConversation},
+		{name: "mcp-language", value: request.MCPLanguage},
+		{name: "mcp-system", value: request.MCPSystem},
+		{name: "mcp-region", value: request.MCPRegion},
+		{name: "mcp-brand", value: request.MCPBrand},
+		{name: "mcp-model", value: request.MCPModel},
+	}
+	headers := make(map[string]string, len(values))
+	for _, item := range values {
+		if strings.TrimSpace(item.value) != "" {
+			headers[item.name] = item.value
+		}
+	}
+	return headers
 }
 
 type integrationMCPProxyScope struct {
 	mu               sync.RWMutex
+	deviceIDProvider func() string
 	agentName        string
 	agentDir         string
 	cachePath        string
@@ -79,24 +133,27 @@ type integrationMCPProxyScope struct {
 	proxy            *mcpproxy.Proxy
 	interval         time.Duration
 	connections      int
+	timeout          mcpproxy.Timeout
 	proxyInterval    time.Duration
 	proxyConnections int
+	proxyTimeout     mcpproxy.Timeout
 	source           integrationMCPProxySource
 	hasSource        bool
 	closed           bool
 }
 
-func newIntegrationMCPProxyManager() (*integrationMCPProxyManager, error) {
+func newIntegrationMCPProxyManager(deviceIDProvider func() string) (*integrationMCPProxyManager, error) {
 	_, cachePath, sourcePath, err := integrationMCPProxyPaths()
 	if err != nil {
 		return nil, err
 	}
 	manager := &integrationMCPProxyManager{
-		cachePath:   cachePath,
-		sourcePath:  sourcePath,
-		interval:    integrationMCPDefaultInterval,
-		connections: 1,
-		agentScopes: make(map[string]*integrationMCPProxyScope),
+		deviceIDProvider: deviceIDProvider,
+		cachePath:        cachePath,
+		sourcePath:       sourcePath,
+		interval:         integrationMCPDefaultInterval,
+		connections:      1,
+		agentScopes:      make(map[string]*integrationMCPProxyScope),
 	}
 	if source, ok := readIntegrationMCPProxySourceState(manager.sourcePath); ok {
 		manager.source = source
@@ -119,24 +176,34 @@ func readIntegrationMCPProxySourceState(path string) (integrationMCPProxySource,
 		}
 		copy(digest[:], decoded)
 	}
+	var resolvedDigest [sha256.Size]byte
+	if state.ResolvedDigest != "" {
+		decoded, err := hex.DecodeString(state.ResolvedDigest)
+		if err != nil || len(decoded) != len(resolvedDigest) {
+			return integrationMCPProxySource{}, false
+		}
+		copy(resolvedDigest[:], decoded)
+	}
 	return integrationMCPProxySource{
-		path:    state.Path,
-		modTime: state.ModTime,
-		size:    state.Size,
-		digest:  digest,
-		present: state.Present,
-		err:     state.Error,
+		path:           state.Path,
+		modTime:        state.ModTime,
+		size:           state.Size,
+		digest:         digest,
+		resolvedDigest: resolvedDigest,
+		present:        state.Present,
+		err:            state.Error,
 	}, true
 }
 
 func writeIntegrationMCPProxySourceState(path string, source integrationMCPProxySource) error {
 	state := integrationMCPProxySourceState{
-		Path:    source.path,
-		ModTime: source.modTime,
-		Size:    source.size,
-		Digest:  hex.EncodeToString(source.digest[:]),
-		Present: source.present,
-		Error:   source.err,
+		Path:           source.path,
+		ModTime:        source.modTime,
+		Size:           source.size,
+		Digest:         hex.EncodeToString(source.digest[:]),
+		ResolvedDigest: hex.EncodeToString(source.resolvedDigest[:]),
+		Present:        source.present,
+		Error:          source.err,
 	}
 	data, err := json.Marshal(state)
 	if err != nil {
@@ -200,7 +267,39 @@ func readIntegrationMCPProxySettings() (integrationMCPProxySettings, error) {
 		}
 		settings.connections = int(count)
 	}
+	if timeoutRaw, exists := mcpSettings["timeout"]; exists {
+		settings.timeout = parseIntegrationMCPTimeoutDefaults(timeoutRaw)
+	}
 	return settings, nil
+}
+
+func parseIntegrationMCPTimeoutDefaults(raw any) mcpproxy.Timeout {
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		invalid := int64(-1)
+		return mcpproxy.Timeout{Connect: &invalid, Read: cloneMCPTimeoutValue(&invalid)}
+	}
+	if string(encoded) == "null" {
+		return mcpproxy.Timeout{}
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(encoded, &fields); err != nil || fields == nil {
+		invalidConnect, invalidRead := int64(-1), int64(-1)
+		return mcpproxy.Timeout{Connect: &invalidConnect, Read: &invalidRead}
+	}
+	var timeout mcpproxy.Timeout
+	for name, target := range map[string]**int64{"connect": &timeout.Connect, "read": &timeout.Read} {
+		value, ok := fields[name]
+		if !ok || string(value) == "null" {
+			continue
+		}
+		var milliseconds int64
+		if err := json.Unmarshal(value, &milliseconds); err != nil {
+			milliseconds = -1
+		}
+		*target = &milliseconds
+	}
+	return timeout
 }
 
 func integrationMCPDataDir() (string, error) {
@@ -368,12 +467,42 @@ func loadIntegrationMCPProxyConfigAt(settings integrationMCPProxySettings, confi
 	source.modTime = info.ModTime().UnixNano()
 	source.size = info.Size()
 	source.digest = sha256.Sum256(data)
-	config, err := mcpproxy.ParseConfig(data)
+	config, err := mcpproxy.ParseConfigWithEnvironment(data, integrationUserEnvironmentLookup)
 	if err != nil {
 		// Treat an unreadable MCP definition as no configured services so refresh
 		// closes stale sessions instead of retaining connections from old data.
 		source = integrationMCPProxySource{path: configPath, err: err.Error()}
 		return settings, source, emptyConfig, nil
+	}
+	for name, server := range config.Servers {
+		if server.TimeoutError != "" {
+			server.TimeoutError = fmt.Sprintf("mcpServers.%s: %s", name, server.TimeoutError)
+		} else {
+			if server.Timeout.Connect == nil {
+				server.Timeout.Connect = cloneMCPTimeoutValue(settings.timeout.Connect)
+			}
+			if server.Timeout.Read == nil {
+				server.Timeout.Read = cloneMCPTimeoutValue(settings.timeout.Read)
+			}
+			var problems []string
+			if err := server.Timeout.Validate(); err != nil {
+				problems = append(problems, fmt.Sprintf("resolved service/config timeout: %v", err))
+			}
+			var missing []string
+			if server.Timeout.Connect == nil {
+				missing = append(missing, "timeout.connect")
+			}
+			if server.Timeout.Read == nil {
+				missing = append(missing, "timeout.read")
+			}
+			if len(missing) > 0 {
+				problems = append(problems, fmt.Sprintf("%s is missing from service mcp.json and config/config.json mcp.timeout", strings.Join(missing, " and ")))
+			}
+			if len(problems) > 0 {
+				server.TimeoutError = strings.Join(problems, "; ")
+			}
+		}
+		config.Servers[name] = server
 	}
 	for name, server := range config.Servers {
 		if server.Type != "stdio" {
@@ -384,7 +513,20 @@ func loadIntegrationMCPProxyConfigAt(settings integrationMCPProxySettings, confi
 			config.Servers[name] = server
 		}
 	}
+	resolvedConfig, err := json.Marshal(config)
+	if err != nil {
+		return settings, source, emptyConfig, fmt.Errorf("fingerprint resolved MCP configuration: %w", err)
+	}
+	source.resolvedDigest = sha256.Sum256(resolvedConfig)
 	return settings, source, config, nil
+}
+
+func cloneMCPTimeoutValue(value *int64) *int64 {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	return &copy
 }
 
 func prepareIntegrationMCPProxyCache(source integrationMCPProxySource, agentName, agentDir string) (string, error) {
@@ -433,7 +575,11 @@ func callIntegrationMCPDirect(ctx context.Context, agentName, agentDir, serverNa
 		return nil, fmt.Errorf("MCP server %q is not configured", serverName)
 	}
 	selectedConfig := mcpproxy.Config{Servers: map[string]mcpproxy.Server{serverName: server}}
-	proxy, err := mcpproxy.NewForAgent(selectedConfig, settings.interval, cachePath, agentName, 1)
+	deviceIDProvider, err := currentIntegrationMCPDeviceIDProvider()
+	if err != nil {
+		return nil, err
+	}
+	proxy, err := mcpproxy.NewForAgentWithDeviceIDProvider(selectedConfig, settings.interval, cachePath, agentName, 1, deviceIDProvider)
 	if err != nil {
 		return nil, fmt.Errorf("initialize MCP client: %w", err)
 	}
@@ -461,12 +607,32 @@ func listIntegrationMCPDirect(ctx context.Context, agentName, agentDir string) (
 	if loadErr != nil {
 		return nil, loadErr
 	}
-	proxy, err := mcpproxy.NewForAgent(config, settings.interval, cachePath, agentName, 1)
+	deviceIDProvider, err := currentIntegrationMCPDeviceIDProvider()
+	if err != nil {
+		return nil, err
+	}
+	proxy, err := mcpproxy.NewForAgentWithDeviceIDProvider(config, settings.interval, cachePath, agentName, 1, deviceIDProvider)
 	if err != nil {
 		return nil, fmt.Errorf("initialize MCP client: %w", err)
 	}
 	defer proxy.Close()
 	return proxy.DescribeServers(ctx)
+}
+
+// currentIntegrationMCPDeviceIDProvider resolves the device ID exposed by
+// GET /api/deviceId: config/config.json's device value, or the generated
+// system ID when that value is empty.
+func currentIntegrationMCPDeviceIDProvider() (func() string, error) {
+	configuredDevice, err := readIntegrationConfiguredDevice()
+	if err != nil {
+		return nil, fmt.Errorf("read Integration device configuration: %w", err)
+	}
+	state := newIntegrationDeviceState("", configuredDevice, integrationGenerateDeviceID())
+	deviceID := strings.TrimSpace(state.effectiveDeviceID())
+	if deviceID == "" {
+		return nil, errors.New("Integration device ID is empty")
+	}
+	return func() string { return deviceID }, nil
 }
 
 func integrationMCPListJSONForAgent(ctx context.Context, agentName, agentDir string) string {
@@ -489,7 +655,7 @@ func (m *integrationMCPProxyManager) Run(ctx context.Context) {
 	if m == nil {
 		return
 	}
-	m.refresh(ctx)
+	_ = m.refresh(ctx)
 	m.refreshAgentScopes(ctx)
 	timer := time.NewTimer(m.currentInterval())
 	defer timer.Stop()
@@ -499,7 +665,7 @@ func (m *integrationMCPProxyManager) Run(ctx context.Context) {
 			_ = m.Close()
 			return
 		case <-timer.C:
-			m.refresh(ctx)
+			_ = m.refresh(ctx)
 			m.refreshAgentScopes(ctx)
 			timer.Reset(m.currentInterval())
 		}
@@ -523,19 +689,19 @@ func (m *integrationMCPProxyManager) currentInterval() time.Duration {
 	return interval
 }
 
-func (m *integrationMCPProxyManager) refresh(ctx context.Context) {
+func (m *integrationMCPProxyManager) refresh(ctx context.Context) error {
 	if m == nil {
-		return
+		return nil
 	}
 	settings, source, config, loadErr := loadIntegrationMCPProxyConfig()
 	if loadErr != nil {
 		log.Printf("[mcp] global config reload failed; retaining existing connections: %v", loadErr)
-		return
+		return loadErr
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.closed {
-		return
+		return errors.New("MCP proxy manager is closed")
 	}
 	m.interval = settings.interval
 	if m.interval <= 0 {
@@ -545,6 +711,7 @@ func (m *integrationMCPProxyManager) refresh(ctx context.Context) {
 	if m.connections <= 0 {
 		m.connections = 1
 	}
+	m.timeout = cloneMCPTimeout(settings.timeout)
 	changed := !m.hasSource || source != m.source
 	if source.err != "" && (changed || m.proxy == nil) {
 		log.Printf("[mcp] global MCP config unavailable; using no services: path=%s reason=%q", source.path, source.err)
@@ -558,12 +725,14 @@ func (m *integrationMCPProxyManager) refresh(ctx context.Context) {
 		m.proxy = m.newProxy(ctx, config)
 		m.proxyInterval = m.interval
 		m.proxyConnections = m.connections
+		m.proxyTimeout = cloneMCPTimeout(m.timeout)
 	} else {
-		if changed || m.proxyConnections != m.connections {
+		if changed || m.proxyConnections != m.connections || !sameMCPTimeout(m.proxyTimeout, m.timeout) {
 			if err := m.proxy.Reconfigure(config, m.connections); err != nil {
 				log.Printf("[mcp] reconcile global MCP services failed: %v", err)
 			}
 			m.proxyConnections = m.connections
+			m.proxyTimeout = cloneMCPTimeout(m.timeout)
 		}
 		if m.proxyInterval != m.interval {
 			if err := m.proxy.SetInterval(m.interval); err != nil {
@@ -587,27 +756,31 @@ func (m *integrationMCPProxyManager) refresh(ctx context.Context) {
 			log.Printf("[mcp] loaded %d global remote service(s) from %s", len(config.Servers), source.path)
 		}
 	}
+	return nil
 }
 
-func (m *integrationMCPProxyManager) refreshForRequest(ctx context.Context) {
+func (m *integrationMCPProxyManager) refreshForRequest(ctx context.Context) error {
 	if m == nil {
-		return
+		return errors.New("MCP proxy manager is not initialized")
 	}
 	settings, source, _, err := loadIntegrationMCPProxyConfig()
 	if err != nil {
 		log.Printf("[mcp] global config check failed; retaining existing connections: %v", err)
-		return
+		return err
 	}
 	m.mu.RLock()
-	needsRefresh := !m.closed && (!m.hasSource || m.proxy == nil || source != m.source || settings.interval != m.interval || settings.connections != m.connections)
+	needsRefresh := !m.closed && (!m.hasSource || m.proxy == nil || source != m.source || settings.interval != m.interval || settings.connections != m.connections || !sameMCPTimeout(settings.timeout, m.timeout))
 	m.mu.RUnlock()
 	if needsRefresh {
-		m.refresh(ctx)
+		if err := m.refresh(ctx); err != nil {
+			return err
+		}
 	}
+	return nil
 }
 
 func (m *integrationMCPProxyManager) newProxy(ctx context.Context, config mcpproxy.Config) *mcpproxy.Proxy {
-	proxy, err := mcpproxy.NewForAgent(config, m.interval, m.cachePath, "global", m.connections)
+	proxy, err := mcpproxy.NewForAgentWithDeviceIDProvider(config, m.interval, m.cachePath, "global", m.connections, m.deviceIDProvider)
 	if err != nil {
 		log.Printf("[mcp] initialize proxy failed: %v", err)
 		return nil
@@ -622,7 +795,9 @@ func (m *integrationMCPProxyManager) Call(ctx context.Context, server, method st
 	if m == nil {
 		return nil, errors.New("MCP proxy manager is not initialized")
 	}
-	m.refreshForRequest(ctx)
+	if err := m.refreshForRequest(ctx); err != nil {
+		return nil, err
+	}
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.closed {
@@ -666,7 +841,9 @@ func (m *integrationMCPProxyManager) DescribeServersForAgent(ctx context.Context
 		return nil, errors.New("MCP proxy manager is not initialized")
 	}
 	if strings.TrimSpace(agentName) == "" {
-		m.refreshForRequest(ctx)
+		if err := m.refreshForRequest(ctx); err != nil {
+			return nil, err
+		}
 		m.mu.RLock()
 		defer m.mu.RUnlock()
 		if m.closed {
@@ -715,10 +892,11 @@ func (m *integrationMCPProxyManager) agentScope(agentName, agentDir string) (*in
 	scope := m.agentScopes[key]
 	if scope == nil {
 		scope = &integrationMCPProxyScope{
-			agentName:   agentName,
-			agentDir:    root,
-			interval:    integrationMCPDefaultInterval,
-			connections: 1,
+			deviceIDProvider: m.deviceIDProvider,
+			agentName:        agentName,
+			agentDir:         root,
+			interval:         integrationMCPDefaultInterval,
+			connections:      1,
 		}
 		m.agentScopes[key] = scope
 	}
@@ -780,21 +958,24 @@ func (s *integrationMCPProxyScope) refresh(ctx context.Context) error {
 	if s.connections <= 0 {
 		s.connections = 1
 	}
+	s.timeout = cloneMCPTimeout(settings.timeout)
 	changed := !s.hasSource || source != s.source
 	if source.err != "" && (changed || s.proxy == nil) {
 		log.Printf("[mcp] Agent %q MCP config unavailable; using no services: path=%s reason=%q", s.agentName, source.path, source.err)
 	}
 	if s.proxy == nil {
-		s.proxy = mcpproxyForScope(config, s.interval, s.connections, cachePath, s.agentName, ctx)
+		s.proxy = mcpproxyForScope(config, s.interval, s.connections, cachePath, s.agentName, s.deviceIDProvider, ctx)
 		s.proxyInterval = s.interval
 		s.proxyConnections = s.connections
+		s.proxyTimeout = cloneMCPTimeout(s.timeout)
 	} else {
 		needsConnect := false
-		if changed || s.proxyConnections != s.connections {
+		if changed || s.proxyConnections != s.connections || !sameMCPTimeout(s.proxyTimeout, s.timeout) {
 			if err := s.proxy.Reconfigure(config, s.connections); err != nil {
 				log.Printf("[mcp] Agent %q service reconciliation failed: %v", s.agentName, err)
 			}
 			s.proxyConnections = s.connections
+			s.proxyTimeout = cloneMCPTimeout(s.timeout)
 			needsConnect = true
 		}
 		if s.proxyInterval != s.interval {
@@ -816,8 +997,8 @@ func (s *integrationMCPProxyScope) refresh(ctx context.Context) error {
 	return nil
 }
 
-func mcpproxyForScope(config mcpproxy.Config, interval time.Duration, connections int, cachePath, agentName string, ctx context.Context) *mcpproxy.Proxy {
-	proxy, err := mcpproxy.NewForAgent(config, interval, cachePath, agentName, connections)
+func mcpproxyForScope(config mcpproxy.Config, interval time.Duration, connections int, cachePath, agentName string, deviceIDProvider func() string, ctx context.Context) *mcpproxy.Proxy {
+	proxy, err := mcpproxy.NewForAgentWithDeviceIDProvider(config, interval, cachePath, agentName, connections, deviceIDProvider)
 	if err != nil {
 		log.Printf("[mcp] Agent %q initialize proxy failed: %v", agentName, err)
 		return nil
@@ -971,7 +1152,8 @@ func handleIntegrationMCPCall(manager *integrationMCPProxyManager) http.HandlerF
 				return
 			}
 		} else {
-			result, err = manager.CallForAgent(r.Context(), request.Agent, request.AgentDir, request.Server, request.Method, request.Params)
+			callCtx := mcpproxy.WithRequestHeaders(r.Context(), request.requestHeaders())
+			result, err = manager.CallForAgent(callCtx, request.Agent, request.AgentDir, request.Server, request.Method, request.Params)
 		}
 		if err != nil {
 			w.Header().Set("Content-Type", "application/json")

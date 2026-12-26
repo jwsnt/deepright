@@ -10312,6 +10312,8 @@ func (p *ProxyServer) HandleChatCompletions(w http.ResponseWriter, r *http.Reque
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	injectProxySystemMetadata(metaMap)
+	reqData["metadata"] = metaMap
 
 	// Cancel any existing connection for this chat, even if the bound agent changed.
 	key := connKey(chatID)
@@ -10899,6 +10901,7 @@ func runServe(opts serveOptions) {
 		"reply":                     opts.reply,
 		"plugin_exec_timeout":       opts.pluginExecTimeoutMs,
 	})
+	warmProxySystemEnvironment()
 
 	site := strings.TrimSpace(opts.siteDir)
 	if site == "" {
@@ -10963,6 +10966,7 @@ func runServe(opts serveOptions) {
 	mux.HandleFunc("/api/agentId", proxy.HandleAgentIDs)
 	mux.HandleFunc("/api/swarm_agent", proxy.HandleSwarmAgents)
 	mux.HandleFunc("/api/deviceId", proxy.HandleDeviceID)
+	mux.HandleFunc("/api/system_environment", handleProxySystemEnvironmentSettings())
 	mux.HandleFunc("/api/plugins/meta", proxy.HandlePluginsMeta)
 	mux.HandleFunc("/api/plugins/status", proxy.HandlePluginsStatus)
 	mux.HandleFunc("/api/plugins/config", proxy.HandlePluginsConfig)

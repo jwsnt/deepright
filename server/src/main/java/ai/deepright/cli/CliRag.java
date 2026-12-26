@@ -7,6 +7,7 @@ import ai.deepright.router.RouterAgent;
 import ai.deepright.utils.SecurityTruncater;
 import ai.open.right.WorkflowException;
 import ai.open.right.resouce.ResourceService;
+import ai.open.right.utils.JsonUtils;
 import ai.open.right.workflow.flow.WorkflowTask;
 import ai.open.right.workflow.flow.llm.provider.ProviderRequestService;
 import ai.open.right.workflow.flow.llm.rag.RagCondition;
@@ -32,6 +33,8 @@ import org.springframework.context.annotation.Configuration;
 
 import java.io.BufferedInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
 
 @Getter
 @Setter
@@ -54,19 +57,27 @@ public class CliRag extends RagCondition implements RagService {
 
     protected String template4mainWsl;
 
+    protected String template4mcpList;
+
+    protected String template4mcp;
+
     protected Integer truncate4soul;
 
     protected Integer truncate4user;
 
+    protected Integer truncate4mcp;
 
     @PostConstruct
     public void init() throws Exception {
         this.template4workspace = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4workspace).openStream()), StandardCharsets.UTF_8);
         this.template4sandbox = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4sandbox).openStream()), StandardCharsets.UTF_8);
         this.template4mainWsl = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4mainWsl).openStream()), StandardCharsets.UTF_8);
+        this.template4mcpList = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4mcpList).openStream()), StandardCharsets.UTF_8);
+        this.template4mcp = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4mcp).openStream()), StandardCharsets.UTF_8);
         WorkflowException.checkCondition(StringUtils.isEmpty(this.template4workspace), "The template workspace must not be empty");
+        WorkflowException.checkCondition(StringUtils.isEmpty(this.template4mcpList), "The template mcp list must not be empty");
         WorkflowException.checkCondition(StringUtils.isEmpty(this.template4sandbox), "The template sandbox must not be empty");
-        WorkflowException.checkCondition(StringUtils.isEmpty(this.template4mainWsl), "The template mainWsl must not be empty");
+        WorkflowException.checkCondition(StringUtils.isEmpty(this.template4mcp), "The template mcp must not be empty");
     }
 
     @Override
@@ -78,6 +89,8 @@ public class CliRag extends RagCondition implements RagService {
         this.fetchAgentFromId(ragConfig, ragData);
         this.updateFileSystem(ragConfig, ragData);
         this.updateWorkspace(ragConfig, ragData);
+        // MCP需要在APP之前
+        this.updateMcpConfig(ragConfig, ragData);
         this.updateTerminal(ragConfig, ragData);
         this.updateProvider(ragConfig, ragData);
         this.updateSandbox(ragConfig, ragData);
@@ -145,6 +158,28 @@ public class CliRag extends RagCondition implements RagService {
         }
     }
 
+    protected void updateMcpConfig(RagConfig ragConfig, RagData ragData) throws Exception {
+        String replace = MapUtils.getString(ragConfig.getGlobalConfig(), FeatureField.KEY_MCP);
+        if (!StringUtils.isEmpty(replace)) {
+            String mcpList = FeatureUtils.buildMcpList(ragData.getQuery());
+            String template4mcp = this.template4mcp.replace("#mcp_path", FeatureUtils.buildMcpPath(ragData.getQuery()));
+            StringBuffer servers = new StringBuffer();
+            if (!StringUtils.isEmpty(mcpList)) {
+                for (Map<String, Object> each : (List<Map<String, Object>>) (JsonUtils.read(mcpList, List.class))) {
+                    String desc = MapUtils.getString(each, "description");
+                    String name = MapUtils.getString(each, "name");
+                    if (!StringUtils.isEmpty(name) && !StringUtils.isEmpty(desc)) {
+                        servers.append(this.template4mcpList.replace("#name", name).replace("#description", SecurityTruncater.truncate(desc, this.truncate4mcp))).append(System.lineSeparator());
+                    } else if (log.isDebugEnabled()) {
+                        log.debug("Mcp server is error:{}-{}", name, desc);
+                    }
+                }
+            }
+            template4mcp = template4mcp.replace("#mcp_list", servers);
+            RagService.updatePrompt(ragConfig, ragData, replace, template4mcp);
+        }
+    }
+
     protected void updateSandbox(RagConfig ragConfig, RagData ragData) throws Exception {
         String replace = MapUtils.getString(ragConfig.getGlobalConfig(), FeatureField.KEY_SANDBOX_PATH);
         if (!StringUtils.isEmpty(replace) && FeatureFlag.isSandbox(ragData.getQuery())) {
@@ -208,6 +243,7 @@ public class CliRag extends RagCondition implements RagService {
             RagService.updatePrompt(ragConfig, ragData, replace, FeatureUtils.buildOrigin(ragData.getQuery()));
         }
     }
+
 
     protected void updateDevice(RagConfig ragConfig, RagData ragData) throws Exception {
         String replace = MapUtils.getString(ragConfig.getGlobalConfig(), CliRag.KEY_DEVICE);
@@ -279,7 +315,6 @@ public class CliRag extends RagCondition implements RagService {
         }
     }
 
-
     protected void updateDir(RagConfig ragConfig, RagData ragData) throws Exception {
         String replace = MapUtils.getString(ragConfig.getGlobalConfig(), FeatureField.KEY_DIR);
         if (!StringUtils.isEmpty(replace)) {
@@ -333,11 +368,20 @@ public class CliRag extends RagCondition implements RagService {
         @Value("${cli.rag.template.mainWsl:classpath:config/main/main_wsl.md}")
         protected String template4mainWsl;
 
+        @Value("${cli.rag.template.mcpList:classpath:config/main/mcp_list.md}")
+        protected String template4mcpList;
+
+        @Value("${cli.rag.template.mcp:classpath:config/main/mcp.md}")
+        protected String template4mcp;
+
         @Value("${cli.truncate.soul:5120}")
         protected Integer truncate4soul;
 
         @Value("${cli.truncate.user:5120}")
         protected Integer truncate4user;
+
+        @Value("${cli.truncate.mcp:256}")
+        protected Integer truncate4mcp;
 
         @Bean(CliRag.RAG_KEY)
         @ConditionalOnMissingBean(name = CliRag.RAG_KEY)

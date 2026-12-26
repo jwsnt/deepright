@@ -3154,6 +3154,7 @@ func setDeviceIDHeader(req *http.Request, deviceID string) {
 
 func heartbeat(client *http.Client, host string, metadata *AgentOutput, cfg *Config) (*TaskContent, error) {
 	metaMap := buildCLIRequestMetadataMap(metadata)
+	injectIntegrationSystemMetadata(metaMap)
 	if cfg != nil {
 		injectApplicationDataDirMetadata(metaMap, cfg.AgentDir)
 	}
@@ -3981,7 +3982,7 @@ func executeExternalCommand(binary string, args []string, rawCmd string, timeout
 	}
 	// Complete the one-time environment probe before the requested command
 	// timeout starts, so dependency discovery cannot consume task runtime.
-	env := sharedutil.CurrentEnvironmentWithSystemPath()
+	env := integrationEnvironmentWithUserShell()
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	c := exec.CommandContext(ctx, binary, args...)
@@ -12002,6 +12003,7 @@ func handleModelTest(cfg *Config, proxyClient *http.Client) http.HandlerFunc {
 			writeModelTestJSONError(w, http.StatusInternalServerError, "创建测试请求失败")
 			return
 		}
+		injectIntegrationSystemMetadata(metadata)
 		if err := injectIntegrationConfigPathMetadata(metadata, cfg); err != nil {
 			writeModelTestJSONError(w, http.StatusInternalServerError, "配置错误：Integration 主配置不可用")
 			return
@@ -18120,6 +18122,10 @@ func handleChatCompletions(cfg *Config, proxyClient *http.Client) http.HandlerFu
 		currentHistoryUserContent, hasCurrentHistoryUser := latestChatUserContent(reqData["messages"])
 		currentHistoryUserCreated := time.Now().UnixMilli()
 		injectChatHistoryMessages(reqData, chatID)
+		// Inject host metadata immediately before serialization so later
+		// request normalization cannot remove or replace the detected values.
+		injectIntegrationSystemMetadata(metaMap)
+		reqData["metadata"] = metaMap
 
 		// Cancel any existing connection for this chat, even if the bound agent changed.
 		key := connKey(chatID)
@@ -20427,8 +20433,12 @@ func printCLIHelp() {
 	fmt.Println("  integration api wav2lip <check|list|create|cancel|restart|delete|log> [options]")
 	fmt.Println("  integration api rvm <check|list|create|cancel|restart|delete|log> [options]")
 	fmt.Println("  integration connect <subcommand> [options]")
-	fmt.Println("  integration mcp list [--agent NAME]")
-	fmt.Println("  integration mcp --method METHOD --server NAME [--param JSON] [--agent NAME]")
+	fmt.Println("  integration mcp list [--agent NAME] [--agent-dir DIR]")
+	fmt.Println("  integration mcp --method METHOD --server NAME [--param JSON] [--agent NAME] [--agent-dir DIR]")
+	fmt.Println("    [--chat VALUE] [--conversation VALUE] [--language VALUE] [--system VALUE]")
+	fmt.Println("    [--region VALUE] [--brand VALUE] [--model VALUE]")
+	fmt.Println("  integration mcp help [--agent NAME]")
+	fmt.Println("  integration env --agent NAME [--name KEY]")
 	fmt.Println("  integration help")
 	fmt.Println("")
 	fmt.Println("Commands:")
@@ -20451,6 +20461,7 @@ func printCLIHelp() {
 	fmt.Println("  token             Print saved model tokens, query token consume details, or record token consume details")
 	fmt.Println("  connect            Manage third-party connect metadata, requests and responses")
 	fmt.Println("  mcp                Call configured MCP servers over Streamable HTTP or stdio")
+	fmt.Println("  env                Print Agent workspace, origin, MCP path, and effective system values")
 	fmt.Println("  plugins            Plugin helper commands")
 	fmt.Println("  notify             Trigger one local macOS notification")
 	fmt.Println("  log-round          Export the latest N rounds of chat and cli logs to agent tmp")
@@ -20475,13 +20486,13 @@ func printCLIHelp() {
 	fmt.Println("  integration plugins --help")
 	fmt.Println("  integration connect --help")
 	fmt.Println("  integration mcp --help")
+	fmt.Println("  integration env --help")
 	fmt.Println("  integration api --help")
 	fmt.Println("  integration api whisper --help")
 	fmt.Println("  integration api rembg --help")
 	fmt.Println("  integration api voxcpm --help")
 	fmt.Println("  integration api wav2lip --help")
 	fmt.Println("  integration api rvm --help")
-	fmt.Println("  integration service --help")
 	fmt.Println("  integration notify --help")
 	fmt.Println("  integration skills-warning --refresh")
 	fmt.Println("  integration file-last-update --agent A --file USER.md")
@@ -21805,6 +21816,7 @@ func runIntegrationForeground(args []string, stderr io.Writer) int {
 	if err := initializeIntegrationDeviceState(&cfg, explicitDevice); err != nil {
 		return reportStartupFailure("error: initialize device: %v", err)
 	}
+	warmIntegrationSystemEnvironment()
 
 	cfg.Reply = resolveServeReply(cfg.Reply)
 
@@ -21870,7 +21882,7 @@ func runIntegrationForeground(args []string, stderr io.Writer) int {
 		return reportStartupFailure("connect init failed: %v", err)
 	}
 	defer connectSvc.Close()
-	mcpProxyManager, err := newIntegrationMCPProxyManager()
+	mcpProxyManager, err := newIntegrationMCPProxyManager(func() string { return cfg.effectiveDeviceID() })
 	if err != nil {
 		return reportStartupFailure("MCP proxy init failed: %v", err)
 	}
@@ -21882,6 +21894,8 @@ func runIntegrationForeground(args []string, stderr io.Writer) int {
 	mux.HandleFunc("/api/agentId", handleAgentIDs(&cfg))
 	mux.HandleFunc("/api/swarm_agent", handleSwarmAgents(&cfg))
 	mux.HandleFunc("/api/deviceId", handleDeviceID(&cfg))
+	mux.HandleFunc("/api/system_environment", handleIntegrationSystemEnvironmentSettings())
+	mux.HandleFunc("/api/integration/env", handleIntegrationEnvironmentCLI())
 	mux.HandleFunc("/api/plugins/meta", handlePluginsMeta(&cfg))
 	mux.HandleFunc("/api/plugins/status", handlePluginsStatus(&cfg))
 	mux.HandleFunc("/api/plugins/config", handlePluginsConfig(&cfg))
@@ -22050,6 +22064,12 @@ func runIntegrationForeground(args []string, stderr io.Writer) int {
 	ctx, stop := signalContext()
 	defer stop()
 	go mcpProxyManager.Run(ctx)
+	startIntegrationUserEnvironmentRefresh(ctx, func() {
+		if err := mcpProxyManager.refresh(ctx); err != nil {
+			log.Printf("[env] refresh global MCP configuration after shell environment change failed: %v", err)
+		}
+		mcpProxyManager.refreshAgentScopes(ctx)
+	})
 	associatedStartCtx, cancelAssociatedStart := context.WithCancel(context.Background())
 	defer cancelAssociatedStart()
 	associatedStartDone := make(chan struct{})
@@ -24997,6 +25017,7 @@ func cronExecuteOnce(cfg *Config, proxyClient *http.Client, connectSvc *connects
 		// Scheduled and Connect-triggered tasks bypass handleChatCompletions, so
 		// apply the same current model configuration used by centered chat here.
 		injectConfiguredModelMetadata(metaMap, modelCfg)
+		injectIntegrationSystemMetadata(metaMap)
 
 		reqData := map[string]interface{}{
 			"model":    t.Model,
@@ -25328,7 +25349,9 @@ func main() {
 			return
 		case "mcp":
 			os.Exit(runIntegrationMCPCLI(args[1:], os.Stdout, os.Stderr))
-		case "api", "service":
+		case "env":
+			os.Exit(runIntegrationEnvironmentCLI(args[1:], os.Stdout, os.Stderr))
+		case "api":
 			os.Exit(runIntegrationAPICLI(args[1:], os.Stdout, os.Stderr))
 		case "plugins":
 			runIntegrationPluginCLI(args[1:])
@@ -25389,7 +25412,7 @@ func shouldPrepareIntegrationRuntimeLayout(args []string) bool {
 		return true
 	}
 	switch strings.TrimSpace(args[0]) {
-	case "--help", "-h", "help", "backup-clean", "file-last-update", "mcp":
+	case "--help", "-h", "help", "backup-clean", "file-last-update", "mcp", "env":
 		return false
 	default:
 		return true

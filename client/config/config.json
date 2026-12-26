@@ -211,6 +211,13 @@
   },
   "mcp": {
     "connections": 1,
+    "interval": 30,
+    "timeout": {
+      "connect": 1000,
+      "read": 60000
+    }
+  },
+  "env": {
     "interval": 30
   },
   "shortcut": [

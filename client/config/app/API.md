@@ -5,7 +5,6 @@
 主要接口统一提供 CLI 收口：
 
 - 主入口：`integration api ...`
-- 兼容别名：`integration service ...`
 - 已有成熟本地 CLI 的能力优先复用原 CLI；其余命令通过 integration HTTP 服务调用
 - `/api/shutdown` 只保留 HTTP 文档，不提供 `integration api shutdown` 包装
 
@@ -37,7 +36,7 @@ integration api rembg create --agentId demo --path images/product.jpg --model u2
 integration api voxcpm create --agentId demo --textPath scripts/intro.txt --outputName intro.wav
 integration api wav2lip create --agentId demo --videoPath videos/person.mp4 --audioPath audios/line.wav --scenario quality
 integration api rvm create --agentId demo --path videos/product.mp4 --scenario quality
-integration service cancel --chat chat-001
+integration api cancel --chat chat-001
 ```
 
 ## 本地页面 URL 约定
@@ -1087,5 +1086,5 @@ curl 'http://localhost:#port/api/shutdown'
 ## 备注
 
 - `/mapping/...` 与 `server.Register(mux, cfg.Site)` 提供的是静态资源/页面服务，不额外包装为 CLI。
-- `integration api ...` 是主命令；`integration service ...` 为兼容别名。
+- `integration api ...` 是 Integration HTTP API 的 CLI 入口。
 - 对于 `cron / connect / plugins / agent / sandbox / message-insert / host / standalone` 这类已有成熟 CLI 的能力，`integration api ...` 会尽量复用原命令行为，以保证帮助信息和输出语义稳定。

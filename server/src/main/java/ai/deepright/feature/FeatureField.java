@@ -31,6 +31,8 @@ public interface FeatureField {
 
     public static final String KEY_WORKSPACE = "workspace";
 
+    public static final String KEY_LANGUAGE = "language";
+
     public static final String KEY_TERMINAL = "terminal";
 
     public static final String KEY_TIMEZONE = "timezone";
@@ -60,6 +62,12 @@ public interface FeatureField {
 
     public static final String KEY_LOGIC = "logic";
 
+    public static final String KEY_REGION = "region";
+
+    public static final String KEY_BRAND = "brand";
+
+    public static final String KEY_MODEL = "model";
+
     public static final String KEY_MEDIA = "media";
 
     // 是否开启了TASK模式
@@ -79,4 +87,5 @@ public interface FeatureField {
 
     public static final String KEY_WSL = "wsl";
 
+    public static final String KEY_MCP = "mcp";
 }

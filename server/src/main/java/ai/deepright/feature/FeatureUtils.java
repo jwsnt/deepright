@@ -26,7 +26,7 @@ public class FeatureUtils {
 
     public static final String KEY_PORT = "port";
 
-    public static final String KEY_MCP = "mcp";
+    public static final String KEY_MCP_LIST = "mcp_list";
 
     public static String escapePath(WorkflowTask workTask, String path) throws Exception {
         return FeatureUtils.escapePath(FeatureFlag.isWindows(workTask), path);
@@ -124,6 +124,14 @@ public class FeatureUtils {
         return MapUtils.getLong(workTask.getMetadata(), FeatureField.KEY_LAST_RESPONSE);
     }
 
+    public static String buildLanguage(WorkflowTask workTask) throws Exception {
+        return FeatureUtils.buildLanguage(workTask.getMetadata());
+    }
+
+    public static String buildLanguage(Map<String, Object> metadata) throws Exception {
+        return MapUtils.getString(metadata, FeatureField.KEY_LANGUAGE);
+    }
+
     public static String buildWorkspace(WorkflowTask workTask) throws Exception {
         return MapUtils.getString(workTask.getMetadata(), FeatureField.KEY_WORKSPACE);
     }
@@ -160,8 +168,40 @@ public class FeatureUtils {
         return MapUtils.getString(metadata, FeatureField.KEY_CONFIG);
     }
 
+    public static String buildMcpList(WorkflowTask workTask) throws Exception {
+        return MapUtils.getString(workTask.getMetadata(), FeatureUtils.KEY_MCP_LIST, "");
+    }
+
+    public static String buildMcpPath(WorkflowTask workTask) throws Exception {
+        return MapUtils.getString(workTask.getMetadata(), FeatureField.KEY_MCP, "");
+    }
+
     public static String buildConfig(WorkflowTask workTask) throws Exception {
         return FeatureUtils.buildConfig(workTask.getMetadata());
+    }
+
+    public static String buildRegion(Map<String, Object> metadata) throws Exception {
+        return MapUtils.getString(metadata, FeatureField.KEY_REGION, "");
+    }
+
+    public static String buildRegion(WorkflowTask workTask) throws Exception {
+        return FeatureUtils.buildRegion(workTask.getMetadata());
+    }
+
+    public static String buildBrand(WorkflowTask workTask) throws Exception {
+        return FeatureUtils.buildBrand(workTask.getMetadata());
+    }
+
+    public static String buildBrand(Map<String, Object> metadata) throws Exception {
+        return MapUtils.getString(metadata, FeatureField.KEY_BRAND, FeatureFlag.isWindows(metadata) ? "windows" : FeatureFlag.isMacOs(metadata) ? "mac" : "linux");
+    }
+
+    public static String buildModel(WorkflowTask workTask) throws Exception {
+        return FeatureUtils.buildModel(workTask.getMetadata());
+    }
+
+    public static String buildModel(Map<String, Object> metadata) throws Exception {
+        return MapUtils.getString(metadata, FeatureField.KEY_MODEL);
     }
 
     public static String buildHost(WorkflowTask workTask) throws Exception {
@@ -200,12 +240,12 @@ public class FeatureUtils {
         return FeatureUtils.buildGit(workTask.getMetadata());
     }
 
-    public static String buildSys(WorkflowTask workTask) throws Exception {
-        return StringUtils.defaultIfEmpty(MapUtils.getString(workTask.getMetadata(), FeatureField.KEY_SYS), "darwin");
+    public static String buildSys(Map<String, Object> metadata) throws Exception {
+        return StringUtils.defaultIfEmpty(MapUtils.getString(metadata, FeatureField.KEY_SYS), "darwin");
     }
 
-    public static String buildMcp(WorkflowTask workTask) throws Exception {
-        return MapUtils.getString(workTask.getMetadata(), FeatureUtils.KEY_MCP);
+    public static String buildSys(WorkflowTask workTask) throws Exception {
+        return FeatureUtils.buildSys(workTask.getMetadata());
     }
 
     public static String buildDir(WorkflowTask workTask) throws Exception {

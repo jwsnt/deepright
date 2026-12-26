@@ -1,7 +1,5 @@
 package ai.deepright.memory.git;
 
-import static org.springframework.util.ObjectUtils.isEmpty;
-
 import ai.deepright.lang.XmlResourceLang;
 import ai.open.right.workflow.flow.WorkflowTask;
 import org.apache.commons.lang3.StringUtils;
@@ -13,7 +11,7 @@ public class GitMemoryUtils {
 
     public static String buildMarkdown(WorkflowTask workTask, String content) throws Exception {
         StringBuffer title = new StringBuffer().append("|").append(XmlResourceLang.get(GitMemoryService.LANG_KEY_DATETIME)).append("|").append(XmlResourceLang.get(GitMemoryService.LANG_KEY_IMPORTANT)).append("|").append(XmlResourceLang.get(GitMemoryService.LANG_KEY_DIGEST)).append("|").append(XmlResourceLang.get(GitMemoryService.LANG_KEY_NEEDS)).append("|");
-        StringBuilder buffer = new StringBuilder(title.toString()).append(System.lineSeparator()).append("|---|---|---|---|");
+        StringBuffer buffer = new StringBuffer(title.toString()).append(System.lineSeparator()).append("|---|---|---|---|");
         for (String raw : StringUtils.defaultString(content).split("\\R")) {
             String line = StringUtils.trimToEmpty(raw);
             if (StringUtils.isBlank(line)) {
@@ -35,11 +33,11 @@ public class GitMemoryUtils {
 
     protected static List<String> parseBracketSections(String line) {
         List<String> sections = new ArrayList<String>();
-        StringBuilder current = null;
+        StringBuffer current = null;
         for (int i = 0; i < line.length(); i++) {
             char each = line.charAt(i);
             if (each == '[' && current == null) {
-                current = new StringBuilder();
+                current = new StringBuffer();
                 continue;
             }
             if (each == ']' && current != null) {

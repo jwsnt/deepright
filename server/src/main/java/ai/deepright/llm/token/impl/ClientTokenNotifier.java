@@ -106,8 +106,8 @@ public class ClientTokenNotifier implements TokenNotifier, TokenSource {
         public void run() {
             try {
                 String agentId = !FeatureFlag.isTest(this.providerRequest.getMessage()) ? FeatureUtils.buildAgentId(this.providerRequest.getMessage()) : ClientTokenNotifier.TEST;
+                String app = FeatureUtils.escapeShell(this.providerRequest.getMessage(), FeatureUtils.buildApp(this.providerRequest.getMessage()));
                 String function = this.tokenSource.source(this.providerRequest.getMessage());
-                String app = FeatureUtils.buildApp(this.providerRequest.getMessage());
                 Integer thinking = this.tokenData.getThinking();
                 String model = this.providerRequest.getModel();
                 Integer cache = this.tokenData.getCache();
@@ -120,7 +120,7 @@ public class ClientTokenNotifier implements TokenNotifier, TokenSource {
                 WorkflowException.checkCondition(thinking == null, "The thinking can not be empty");
                 WorkflowException.checkCondition(input == null, "The input can not be empty");
                 WorkflowException.checkCondition(total == null, "The total can not be empty");
-                StringBuilder buffer = new StringBuilder().append(app).append(" token ");
+                StringBuffer buffer = new StringBuffer().append(app).append(" token ");
                 buffer.append(" --function ").append(function);
                 buffer.append(" --thinking ").append(thinking);
                 buffer.append(" --agentId ").append(agentId);

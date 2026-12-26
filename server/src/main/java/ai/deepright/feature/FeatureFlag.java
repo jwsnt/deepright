@@ -119,8 +119,12 @@ public class FeatureFlag {
         return MapUtils.getBoolean(workTask.getMetadata(), FeatureFlag.KEY_VERIFY, false);
     }
 
+    public static Boolean isMacOs(Map<String, Object> metadata) throws Exception {
+        return FeatureFlag.isMacOs(FeatureUtils.buildSys(metadata));
+    }
+
     public static Boolean isMacOs(WorkflowTask workTask) throws Exception {
-        return FeatureFlag.isMacOs(FeatureUtils.buildSys(workTask));
+        return FeatureFlag.isMacOs(workTask.getMetadata());
     }
 
     public static Boolean isMacOs(String sys) throws Exception {
