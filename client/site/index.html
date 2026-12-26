@@ -5881,6 +5881,12 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
     <p class="center-notice-desc" id="modelSelectToastDesc">点击输入框左侧小地球选择模型</p>
   </div>
 </div>
+<div class="center-notice-overlay" id="urlQueryNoticeOverlay" data-overlay-base data-overlay-domain="center" data-overlay-order="26" aria-hidden="true">
+  <div class="center-notice-card error" id="urlQueryNoticeCard" role="alertdialog" aria-modal="true" aria-labelledby="urlQueryNoticeTitle" aria-describedby="urlQueryNoticeDesc" tabindex="-1">
+    <p class="center-notice-title" id="urlQueryNoticeTitle">URL 请求错误</p>
+    <p class="center-notice-desc" id="urlQueryNoticeDesc"></p>
+  </div>
+</div>
 <div class="memo-query-overlay" id="memoQueryOverlay" data-overlay-base data-overlay-domain="center" data-overlay-order="27" aria-hidden="true" onclick="memoQueryOverlayBackdropClick(event)">
   <section class="memo-query-panel" id="memoQueryPanel" role="dialog" aria-modal="true" aria-labelledby="memoQueryTitle" onclick="event.stopPropagation()">
     <div class="memo-query-head">
@@ -8056,6 +8062,52 @@ let rightSidebarUrlPreviewRequestSeq = 0;
 const STORE_KEY = 'deepright_settings';
 const CHATS_KEY = 'deepright_chats';
 const PAGE_ANNOTATIONS_KEY = 'deepright_page_annotations_v1';
+function parseAppFragmentParams(hash) {
+  // Some URL producers escape '&' in the fragment as "\\&". Browsers keep
+  // that backslash in location.hash, so normalize it before splitting params.
+  const normalizedHash = String(hash || '')
+    .replace(/\\(?=[&?])/g, '')
+    .replace(/%5c(?=[&?])/gi, '');
+  const match = normalizedHash.match(/^#app(?:[&?](.*))?$/);
+  return match ? new URLSearchParams(match[1] || '') : null;
+}
+function parseURLQueryRequest() {
+  try {
+    const url = new URL(location.href);
+    const fragmentParams = parseAppFragmentParams(url.hash);
+    const searchParams = url.searchParams;
+    if (!(fragmentParams && fragmentParams.has('query')) && !searchParams.has('query')) return null;
+    const get = key => fragmentParams && fragmentParams.has(key) ? fragmentParams.get(key) : searchParams.get(key);
+    return {
+      query: String(get('query') || ''),
+      tid: String(get('tid') || '').trim(),
+      agent: String(get('agent') || '').trim(),
+      chat: String(get('chat') || '').trim(),
+      queryPresent: true
+    };
+  } catch {
+    return null;
+  }
+}
+let initialUrlQueryRequest = parseURLQueryRequest();
+let initialUrlQueryDefaultAgentId = '';
+let initialUrlQueryDefaultChatId = '';
+let urlQueryNoticeTimer = 0;
+let urlQueryRuntimeReady = false;
+const scheduledURLQueryRequestKeys = new Set();
+function scheduleURLQueryRequest(request) {
+  if (!request) return;
+  const requestKey = JSON.stringify([request.query, request.tid, request.agent, request.chat]);
+  if (scheduledURLQueryRequestKeys.has(requestKey)) return;
+  scheduledURLQueryRequestKeys.add(requestKey);
+  window.setTimeout(() => {
+    processInitialUrlQueryRequest(request)
+      .catch(error => {
+        showUrlQueryNotice('URL 请求失败', String(error && error.message || '自动发送失败'), 0);
+      })
+      .finally(() => scheduledURLQueryRequestKeys.delete(requestKey));
+  }, 0);
+}
 const CHAT_LIST_SYNC_INTERVAL_MS = 30000;
 const CHAT_LIST_SYNC_INTERVAL_ENERGY_SAVER_MS = 30000;
 const THEME_KEY = 'theme';
@@ -27706,6 +27758,10 @@ async function init() {
   renderQuickFanMenu();
   updateStandaloneButton();
   finalizeBootShell();
+  initialUrlQueryDefaultChatId = String(state.activeChat || '').trim();
+  initialUrlQueryDefaultAgentId = String(
+    getChatAgentId(initialUrlQueryDefaultChatId) || state.settings.agentId || ''
+  ).trim();
   // Resume cancellation confirmations before secondary boot work. This closes
   // the reload window between locally stopping a stream and reaching /api/cancel.
   resumePendingChatCancellationConfirmations();
@@ -27742,9 +27798,13 @@ async function init() {
   applyEnergySaverMode({ restartScheduler: true });
   renderChatList();
   updateModelIndicator();
-  queueChatCompletionTourAutoStart();
-  if (onboardingState.eligible) startFirstRunOnboarding();
-  else maybeStartPendingModelSaveVerifyTour();
+  urlQueryRuntimeReady = true;
+  if (initialUrlQueryRequest) scheduleURLQueryRequest(initialUrlQueryRequest);
+  if (!initialUrlQueryRequest) {
+    queueChatCompletionTourAutoStart();
+    if (onboardingState.eligible) startFirstRunOnboarding();
+    else maybeStartPendingModelSaveVerifyTour();
+  }
 
   // These enrich secondary controls only. Keep them off the VFS critical path.
   void initializeConfigurationReminder();
@@ -34034,8 +34094,16 @@ function syncVisibleMessageRetryButtons(chatId) {
   });
 }
 
-function captureQueuedCenterSendOptions(chatId) {
-  const toggles = syncActiveChatToggleStateFromUI();
+function captureQueuedCenterSendOptions(chatId, options) {
+  const opts = options || {};
+  const toggles = opts.skipSyncToggles === true
+    ? {
+      thinking: !!chatThinking[chatId],
+      reasoning_effort: normalizeReasoningEffort(chatReasoningEffort[chatId]),
+      html: !!chatHtmlOutput[chatId],
+      swarm: !!chatSwarm[chatId]
+    }
+    : syncActiveChatToggleStateFromUI();
   const model = normalizeModelName(chatModels[chatId] || state.selectedModel);
   return {
     chatId,
@@ -34092,7 +34160,7 @@ async function consumeMatchingQueuedCenterRequest(chatId, text, agentId, options
   if (!queue || !Array.isArray(queue.items) || !queue.items.length) return { matched: false, blocked: false };
   const excludedItemId = String(opts.excludeItemId || '').trim();
   const matchedItem = queue.items.find(item => {
-    if (!item || isQueuedCenterInsertRemoving(item)) return false;
+    if (!item || item.urlQueryClaimPending || isQueuedCenterInsertRemoving(item)) return false;
     const currentItemId = String(item.id || '').trim();
     if (excludedItemId && currentItemId === excludedItemId) return false;
     return normalizeMessageText(item.text) === normalizedText;
@@ -34675,6 +34743,10 @@ function collapseRequestAssistantsToSingleCancelled(chat, userIndex, ts) {
 function scheduleQueuedCenterRequestDrain(chatId, agentId) {
   if (isChatDeleted(chatId) || !state.chats[chatId]) return;
   const resolvedAgentId = String(agentId != null ? agentId : getChatAgentId(chatId)).trim();
+  const boundAgentId = String(getChatAgentId(chatId) || '').trim();
+  if (boundAgentId && boundAgentId !== resolvedAgentId) {
+    window.setTimeout(() => scheduleQueuedCenterRequestDrain(chatId, boundAgentId), 0);
+  }
   const queue = getQueuedCenterQueue(chatId, resolvedAgentId);
   syncQueuedCenterRecoveredInsertHold(chatId, resolvedAgentId);
   if (!queue || queue.draining || queue.holdRecoveredInsertUntilNextBusy || isChatBusy(chatId) || isChatSendDispatching(chatId) || !queue.items.length || isQueuedCenterTourDrainLocked(chatId, resolvedAgentId) || isAssistantShortcutTourQueueDrainLocked(chatId)) {
@@ -34695,7 +34767,7 @@ function scheduleQueuedCenterRequestDrain(chatId, agentId) {
       syncQueuedCenterInputUI(chatId, resolvedAgentId);
       return;
     }
-    const nextItem = (latestQueue.items || []).find(item => !isQueuedCenterInsertRemoving(item)) || null;
+    const nextItem = (latestQueue.items || []).find(item => !isQueuedCenterInsertRemoving(item) && !item.urlQueryClaimPending) || null;
     if (nextItem) {
       const insertDeleted = await ensureQueuedCenterInsertDeleted(chatId, nextItem, {
         errorMessage: '删除插入待处理消息失败，已阻止自动发送'
@@ -34728,16 +34800,17 @@ function queueCenterMessageAfterBusy(chatId, rawText, agentId, fileOwners, optio
   if (!queue) return false;
   if (isQueuedCenterRequestLimitReached(chatId, resolvedAgentId)) {
     syncQueuedCenterInputUI(chatId, resolvedAgentId);
-    vfsShowUploadToast(`待发送消息最多 ${QUEUED_CENTER_REQUEST_LIMIT} 条`, true);
+    if (opts.silent !== true) vfsShowUploadToast(`待发送消息最多 ${QUEUED_CENTER_REQUEST_LIMIT} 条`, true);
     return false;
   }
   const draftHtml = getInputText() && input ? input.innerHTML : text;
-  const itemId = uuid();
-  const sendOptions = captureQueuedCenterSendOptions(chatId);
+  const itemId = String(opts.itemId || '').trim() || uuid();
+  const sendOptions = captureQueuedCenterSendOptions(chatId, opts);
   if (opts.includePageAnnotations === false) sendOptions.includePageAnnotations = false;
-  ['clearInputAfterSend', 'toastOnSuccess', 'requestSource', 'preserveToggleMetadata', 'model'].forEach(key => {
+  ['clearInputAfterSend', 'toastOnSuccess', 'requestSource', 'preserveToggleMetadata', 'skipSyncToggles', 'model'].forEach(key => {
     if (Object.prototype.hasOwnProperty.call(opts, key)) sendOptions[key] = opts[key];
   });
+  if (opts.urlQueryTid) sendOptions.urlQueryTid = String(opts.urlQueryTid).trim();
   if (opts.metadata && typeof opts.metadata === 'object' && !Array.isArray(opts.metadata)) {
     sendOptions.metadata = { ...(sendOptions.metadata || {}), ...opts.metadata };
   }
@@ -34746,27 +34819,29 @@ function queueCenterMessageAfterBusy(chatId, rawText, agentId, fileOwners, optio
   queue.items.push({
     id: itemId,
     text,
-    draftHtml,
+    draftHtml: opts.draftHtml != null ? String(opts.draftHtml) : draftHtml,
     options: sendOptions,
-    queuedAt: Date.now()
+    queuedAt: Date.now(),
+    urlQueryTid: String(opts.urlQueryTid || '').trim(),
+    urlQueryClaimPending: !!opts.urlQueryClaimPending
   });
   if (state.activeChat === chatId) animateQueuedCenterMessageCollapse(text);
-  if (state.activeChat === chatId && input) {
+  if (opts.preserveComposer !== true && state.activeChat === chatId && input) {
     clearInput();
     hideAllAt();
   }
-  delete chatDrafts[chatId];
+  if (opts.preserveComposer !== true) delete chatDrafts[chatId];
   syncQueuedCenterInputUI(chatId, resolvedAgentId);
   bumpQueuedCenterBadge();
-  vfsShowUploadToast(`已加入待发送列表（${queue.items.length}/${QUEUED_CENTER_REQUEST_LIMIT}）`, false);
-  if (!hasQueuedCenterTourClickRecord()) queueQueuedCenterTourOnboarding(chatId, resolvedAgentId, itemId);
+  if (opts.silent !== true) vfsShowUploadToast(`已加入待发送列表（${queue.items.length}/${QUEUED_CENTER_REQUEST_LIMIT}）`, false);
+  if (opts.skipOnboarding !== true && !hasQueuedCenterTourClickRecord()) queueQueuedCenterTourOnboarding(chatId, resolvedAgentId, itemId);
   // Recognition can finish in the small window where the active request has
   // just completed and its completion callback has already attempted a drain.
   // In that case the item was added after the last drain and would otherwise
   // remain in the input/queue until the next manual send. Re-check here so a
   // newly queued voice or text message is dispatched as soon as the chat is
   // actually idle; the drain guard still prevents dispatch while it is busy.
-  scheduleQueuedCenterRequestDrain(chatId, resolvedAgentId);
+  if (opts.deferDrain !== true) scheduleQueuedCenterRequestDrain(chatId, resolvedAgentId);
   return true;
 }
 
@@ -35703,6 +35778,255 @@ function showLimitToast() {
     refreshOverlayStates();
     limitToastTimer = null;
   }, 2500);
+}
+
+function showUrlQueryNotice(title, message, duplicateCountdownSeconds) {
+  const overlay = document.getElementById('urlQueryNoticeOverlay');
+  const card = document.getElementById('urlQueryNoticeCard');
+  const titleEl = document.getElementById('urlQueryNoticeTitle');
+  const descEl = document.getElementById('urlQueryNoticeDesc');
+  if (!overlay || !titleEl || !descEl) return;
+  if (urlQueryNoticeTimer) {
+    clearInterval(urlQueryNoticeTimer);
+    urlQueryNoticeTimer = 0;
+  }
+  titleEl.textContent = String(title || 'URL 请求错误');
+  let secondsLeft = Math.max(0, Number(duplicateCountdownSeconds) || 0);
+  const baseMessage = String(message || '');
+  const updateDescription = () => {
+    descEl.textContent = secondsLeft > 0
+      ? `${secondsLeft} 秒后自动刷新`
+      : baseMessage;
+  };
+  updateDescription();
+  showExclusiveOverlay(overlay, card);
+  if (secondsLeft > 0) {
+    urlQueryNoticeTimer = window.setInterval(() => {
+      secondsLeft -= 1;
+      if (secondsLeft <= 0) {
+        clearInterval(urlQueryNoticeTimer);
+        urlQueryNoticeTimer = 0;
+        clearUrlQueryParamsAndReload();
+        return;
+      }
+      updateDescription();
+    }, 1000);
+  } else {
+    urlQueryNoticeTimer = window.setTimeout(() => {
+      urlQueryNoticeTimer = 0;
+      setOverlayVisible(overlay, false, card);
+    }, 5000);
+  }
+}
+
+function clearUrlQueryParamsAndReload() {
+  try {
+    const url = new URL(location.href);
+    ['query', 'agent', 'chat', 'tid'].forEach(key => url.searchParams.delete(key));
+    const params = parseAppFragmentParams(url.hash);
+    if (params) {
+      ['query', 'agent', 'chat', 'tid'].forEach(key => params.delete(key));
+      const remaining = params.toString();
+      url.hash = remaining ? '#app&' + remaining : '#app';
+    }
+    allowIntentionalWindowClose = true;
+    history.replaceState({ locked: true }, '', url.toString());
+    location.reload();
+  } catch {}
+}
+
+async function claimInitialUrlQueryTID(tid, agentId, chatId) {
+  const response = await fetchExecApi('/api/url_query/claim', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tid, agentId, chatId })
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result || result.status !== 0 || !result.data) {
+    throw new Error(result && (result.content || result.message) || `登记 tid 失败（HTTP ${response.status}）`);
+  }
+  return !!result.data.claimed;
+}
+
+async function isInitialUrlQueryTIDDuplicate(tid) {
+  const response = await fetchExecApi('/api/url_query/claim', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tid, checkOnly: true })
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result || result.status !== 0 || !result.data) {
+    throw new Error(result && (result.content || result.message) || `检查 tid 失败（HTTP ${response.status}）`);
+  }
+  return !!result.data.duplicate;
+}
+
+function resolveURLQueryAgentId(request, agents) {
+  const requested = String(request && request.agent || '').trim();
+  const preferred = requested || String(initialUrlQueryDefaultAgentId || '').trim();
+  if (!preferred) return '';
+  const list = Array.isArray(agents) ? agents.map(value => String(value || '').trim()).filter(Boolean) : [];
+  return list.find(value => value === preferred)
+    || list.find(value => value.toLowerCase() === preferred.toLowerCase())
+    || '';
+}
+
+function applyURLQueryAgentToChat(chatId, agentId) {
+  const resolvedChatId = String(chatId || '').trim();
+  const resolvedAgentId = String(agentId || '').trim();
+  if (!resolvedChatId || !resolvedAgentId || !state.chats[resolvedChatId]) return false;
+  chatAgents[resolvedChatId] = resolvedAgentId;
+  if (state.activeChat === resolvedChatId) {
+    const previousAgentId = String(state.settings.agentId || '').trim();
+    state.settings.agentId = resolvedAgentId;
+    saveSettingsToStorage();
+    renderWikiAutoTidyToggle();
+    if (previousAgentId !== resolvedAgentId) {
+      updateModelIndicator();
+      vfsLoadWorkspace();
+      checkAgentConfig(resolvedAgentId);
+      refreshWikiLastUpdate({ silent: true, agentId: resolvedAgentId }).catch(() => {});
+    }
+  }
+  saveChats();
+  return true;
+}
+
+async function processInitialUrlQueryRequest(request = initialUrlQueryRequest) {
+  if (!request) return;
+  if (!request.tid) {
+    showUrlQueryNotice('URL 请求错误', '检测到 query 参数，但缺少必需的 tid 参数。', 0);
+    return;
+  }
+  if (!String(request.query || '').trim()) {
+    showUrlQueryNotice('URL 请求错误', 'query 参数不能为空。', 0);
+    return;
+  }
+  try {
+    if (await isInitialUrlQueryTIDDuplicate(request.tid)) {
+      showUrlQueryNotice('重复提交', `tid「${request.tid}」已经处理过。`, 3);
+      return;
+    }
+  } catch (error) {
+    showUrlQueryNotice('URL 请求失败', String(error && error.message || '无法检查 tid 是否重复。'), 0);
+    return;
+  }
+
+  const agents = await fetchAgentList();
+  const agentId = resolveURLQueryAgentId(request, agents);
+  if (!agentId) {
+    const preferred = String(request.agent || initialUrlQueryDefaultAgentId || '').trim();
+    showUrlQueryNotice(
+      'URL 请求错误',
+      preferred ? `Agent「${preferred}」不存在。` : '页面没有可用的默认 Agent。',
+      0
+    );
+    return;
+  }
+
+  let chatId = String(request.chat || initialUrlQueryDefaultChatId || '').trim();
+  const shouldCreateChat = !chatId || !state.chats[chatId];
+  if (shouldCreateChat && state.chatOrder.length >= 10) {
+    showUrlQueryNotice('URL 请求错误', '会话数量已达上限（10个），无法创建目标会话。', 0);
+    return;
+  }
+  if (shouldCreateChat) {
+    if (!chatId) chatId = '';
+    if (!createNewChat(chatId || undefined)) {
+      showUrlQueryNotice('URL 请求错误', '无法创建目标会话。', 0);
+      return;
+    }
+    chatId = String(state.activeChat || '').trim();
+  } else if (state.activeChat !== chatId) {
+    switchChat(chatId);
+  }
+  if (!chatId || !state.chats[chatId]) {
+    showUrlQueryNotice('URL 请求错误', '无法确定目标会话。', 0);
+    return;
+  }
+  if (!applyURLQueryAgentToChat(chatId, agentId)) {
+    showUrlQueryNotice('URL 请求错误', '无法绑定目标 Agent 和会话。', 0);
+    return;
+  }
+  if (state.activeChat !== chatId) switchChat(chatId);
+
+  const requestOptions = {
+    chatId,
+    clearInputAfterSend: false,
+    toastOnSuccess: '',
+    requestSource: 'url_query',
+    preserveToggleMetadata: true,
+    skipSyncToggles: true,
+    includePageAnnotations: false,
+    model: normalizeModelName(chatModels[chatId] || state.selectedModel),
+    urlQueryTid: request.tid,
+    metadata: {
+      url_query_tid: request.tid,
+      thinking: !!chatThinking[chatId],
+      reasoning_effort: normalizeReasoningEffort(chatReasoningEffort[chatId]),
+      verify: !!chatThinking[chatId] && !!chatVerify[chatId],
+      site: !!chatHtmlOutput[chatId],
+      router_disable: !chatSwarm[chatId]
+    }
+  };
+  if (isChatBusy(chatId) || isChatSendDispatching(chatId)) {
+    if (isQueuedCenterRequestLimitReached(chatId, agentId)) {
+      showUrlQueryNotice('URL 请求错误', `待发送消息已达上限（${QUEUED_CENTER_REQUEST_LIMIT}条），此次请求未入队。`, 0);
+      return;
+    }
+    const itemId = uuid();
+    const queued = queueCenterMessageAfterBusy(chatId, request.query, agentId, null, {
+      ...requestOptions,
+      itemId,
+      draftHtml: request.query,
+      deferDrain: true,
+      silent: true,
+      skipOnboarding: true,
+      preserveComposer: true,
+      urlQueryClaimPending: true
+    });
+    if (!queued) {
+      showUrlQueryNotice('URL 请求错误', '无法将 query 加入待发送队列。', 0);
+      return;
+    }
+    try {
+      const claimed = await claimInitialUrlQueryTID(request.tid, agentId, chatId);
+      if (!claimed) {
+        removeQueuedCenterRequestById(chatId, itemId, agentId);
+        showUrlQueryNotice('重复提交', `tid「${request.tid}」已经处理过。`, 3);
+        return;
+      }
+      const item = getQueuedCenterRequestItem(chatId, itemId, agentId);
+      if (!item) {
+        showUrlQueryNotice('URL 请求错误', 'tid 已登记，但待发送队列中的请求已不存在。', 0);
+        return;
+      }
+      item.urlQueryClaimPending = false;
+      vfsShowUploadToast('已加入待发送列表', false);
+      scheduleQueuedCenterRequestDrain(chatId, agentId);
+    } catch (error) {
+      removeQueuedCenterRequestById(chatId, itemId, agentId);
+      showUrlQueryNotice('URL 请求失败', String(error && error.message || '无法登记 tid，未加入待发送队列。'), 0);
+    }
+    return;
+  }
+
+  await sendCenterMessage(request.query, {
+    ...requestOptions,
+    beforeDispatch: async () => {
+      try {
+        const claimed = await claimInitialUrlQueryTID(request.tid, agentId, chatId);
+        if (!claimed) {
+          showUrlQueryNotice('重复提交', `tid「${request.tid}」已经处理过。`, 3);
+          return false;
+        }
+        return true;
+      } catch (error) {
+        showUrlQueryNotice('URL 请求失败', String(error && error.message || '无法登记 tid，未发送 query。'), 0);
+        return false;
+      }
+    }
+  });
 }
 
 function hideModelSelectToast() {
@@ -43585,7 +43909,7 @@ async function sendCenterMessage(rawText, options) {
   const swarmOverride = readMetadataBoolean(mergedMetadata && mergedMetadata.swarm);
   const wasTargetActiveChat = state.activeChat === chatId;
   // Active-chat requests follow the live input toggles; background queued sends reuse the chat snapshot.
-  const uiToggleSnapshot = wasTargetActiveChat ? syncActiveChatToggleStateFromUI() : null;
+  const uiToggleSnapshot = wasTargetActiveChat && opts.skipSyncToggles !== true ? syncActiveChatToggleStateFromUI() : null;
   const fallbackThinkingRequested = uiToggleSnapshot ? uiToggleSnapshot.thinking : !!chatThinking[chatId];
   // Reasoning effort belongs to the chat session. Use its latest value for every send,
   // including queued sends whose captured metadata may now be stale.
@@ -43643,6 +43967,10 @@ async function sendCenterMessage(rawText, options) {
     const valid = await checkAgentValidity(chatId);
     if (!valid) return false;
     if (isChatDeleted(chatId) || !state.chats[chatId]) return false;
+    if (typeof opts.beforeDispatch === 'function') {
+      const mayDispatch = await opts.beforeDispatch({ chatId, agentId: getChatAgentId(chatId), text });
+      if (mayDispatch === false) return false;
+    }
     const pageResponseCodes = await readPageResponseCodes();
     const chatAgentId = String(chatAgents[chatId] || state.settings.agentId || '').trim();
     const routerRemote = await getAgentRouterRemoteConfig(chatAgentId);
@@ -43668,6 +43996,7 @@ async function sendCenterMessage(rawText, options) {
       if (consumedQueueItem && consumedQueueItem.blocked) return false;
     }
     const userMsg = { role: 'user', content: text, createdAt: toChatTimestamp(new Date()) };
+    if (opts.urlQueryTid) userMsg.urlQueryTid = String(opts.urlQueryTid).trim();
     const fileOwners = normalizeMessageFileOwners(opts.fileOwners);
     if (Object.keys(fileOwners).length) userMsg.fileOwners = fileOwners;
     if (requestSource) userMsg.requestSource = requestSource;
@@ -67566,7 +67895,24 @@ window.addEventListener('pagehide', () => {
 });
 // Block browser back/forward — use hash-based approach to prevent any page reload
 (function() {
-  function lockHash() { if (location.hash !== '#app') location.hash = '#app'; }
+  function lockHash() {
+    const fragmentParams = parseAppFragmentParams(location.hash);
+    const currentRequest = parseURLQueryRequest();
+    const hasFragmentQueryContext = !!(
+      fragmentParams && ['query', 'agent', 'chat', 'tid'].some(key => fragmentParams.has(key))
+    );
+    if (hasFragmentQueryContext && currentRequest) {
+      initialUrlQueryRequest = currentRequest;
+      if (urlQueryRuntimeReady) scheduleURLQueryRequest(currentRequest);
+    }
+    const preservesInitialQuery = !!(
+      fragmentParams && (
+        (hasFragmentQueryContext && currentRequest) ||
+        (initialUrlQueryRequest && /^#app[&?]/.test(String(location.hash || '')))
+      )
+    );
+    if (location.hash !== '#app' && !preservesInitialQuery) location.hash = '#app';
+  }
   lockHash();
   window.addEventListener('hashchange', lockHash);
   // Also push states as fallback

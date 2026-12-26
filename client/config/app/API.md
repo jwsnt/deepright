@@ -71,6 +71,7 @@ integration api cancel --chat chat-001
 | GET | `/api/heartbeat` | 查看心跳状态 | `integration api heartbeat` |
 | POST | `/api/cancel` | 取消会话流 | `integration api cancel` |
 | POST | `/api/restore` | 恢复会话日志 / 历史分页回溯 | `integration api restore` |
+| POST | `/api/url_query/claim` | 按全局 `tid` 原子登记 URL 自动发送请求 | 无 CLI 包装 |
 | GET | `/api/chat_session_log` | 查询会话日志 | `integration api chat-session-log` |
 | POST | `/api/cmd` | 执行命令 | `integration api cmd` |
 | POST | `/api/kill` | 停止命令 | `integration api kill` |
@@ -324,6 +325,16 @@ integration api restore \
 - 历史分页模式下，响应会额外返回 `history.hasMore`、`history.beforeTimeline`、`history.beforeId`
 - `history=1` 仅返回中心会话正文所需的 `Q`、`A`、`X`；`cli/get`、`cli/pub` 只在前向恢复中按实时会话需要合并返回
 - 历史分页按 `chatId + createdAt + id` 游标读取最近记录；若页面从一轮回答中间开始，服务会向前补到该轮对应的 `Q` 后再按正序返回
+
+### URL 自动发送的 `tid` 去重
+
+用途：在 URL 自动发送消息前，使用共享 SQLite 按全局 `tid` 检查并原子登记处理状态。传入 `checkOnly=true` 时只检查是否重复；首次登记返回 `data.claimed=true`，同一 `tid` 后续登记返回 `false`。页面在发送开始或消息成功进入待发送队列时登记，用于阻止重复提交。
+
+HTTP：
+
+```bash
+curl -X POST 'http://localhost:#port/api/url_query/claim' -H 'Content-Type: application/json' -d '{"tid":"source-message-123","agentId":"demo-agent","chatId":"chat-001"}'
+```
 
 ### 5. `GET /api/chat_session_log`
 

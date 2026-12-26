@@ -1665,6 +1665,7 @@ curl -X POST 'http://127.0.0.1:8080/api/cron/create?agentId=demo-agent' \
 | POST | `/api/message_insert/add` | 新增或覆盖一条待上传插入消息 |
 | POST | `/api/message_insert/del` | 将指定插入消息标记为取消 |
 | POST | `/api/message_insert/delete` | 物理删除指定插入消息的未终态记录 |
+| POST | `/api/url_query/claim` | 按全局 `tid` 原子登记 URL 自动发送请求 |
 | POST | `/api/cron/create` | 创建定时任务 |
 | POST | `/api/cron/detail/metadata` | 查询定时任务元数据 |
 | POST | `/api/cron/delete` | 删除定时任务 |
