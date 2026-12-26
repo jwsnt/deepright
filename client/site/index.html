@@ -2364,7 +2364,7 @@ body.queued-center-sort-active,body.queued-center-sort-active *{user-select:none
 .settings-version{display:inline-flex;align-items:center;min-height:20px;padding:2px 7px;border:1px solid color-mix(in srgb,var(--border) 84%,var(--accent) 16%);border-radius:999px;background:color-mix(in srgb,var(--modal-field-bg) 88%,transparent);color:var(--text-muted);font-size:11px;font-weight:700;letter-spacing:.03em;line-height:1;white-space:nowrap;user-select:none}
 .settings-copy-btn{width:20px;height:20px;border:none;border-radius:999px;background:transparent;color:var(--text-muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:var(--transition);padding:0}
 .settings-copy-btn svg{width:14px;height:14px;animation:settingsCopySpin 6s linear infinite}
-.settings-host-btn svg,.settings-voice-btn svg{animation:none}
+.settings-host-btn svg,.settings-voice-btn svg,.settings-env-btn svg{animation:none}
 .settings-copy-btn:hover{color:var(--text-primary);background:rgba(var(--accent-rgb),.08)}
 .settings-voice-overlay{position:absolute;inset:14px;display:flex;align-items:center;justify-content:center;padding:8px;box-sizing:border-box;background:linear-gradient(180deg,rgba(238,246,255,.74),rgba(228,239,255,.78));backdrop-filter:blur(10px) saturate(138%);-webkit-backdrop-filter:blur(10px) saturate(138%);border-radius:20px;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .22s ease,visibility 0s linear .22s;z-index:40}
 .settings-voice-overlay.show{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .22s ease}
@@ -2374,6 +2374,45 @@ body.queued-center-sort-active,body.queued-center-sort-active *{user-select:none
 .settings-panel.voice-config-active .settings-form{opacity:0;transform:translateY(-12px) scale(.985);filter:blur(7px);pointer-events:none;user-select:none;max-height:0;overflow:hidden;margin:0}
 .settings-panel.voice-config-active .settings-voice-overlay{position:relative;inset:auto;padding:0;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;border-radius:0}
 .settings-panel.voice-config-active .settings-voice-card{width:100%}
+.settings-panel.system-env-active{width:min(470px,calc(100vw - 40px));max-height:none;padding:0;background:transparent;border-color:transparent;box-shadow:none;overflow:visible}
+.settings-panel.system-env-active .settings-form{opacity:0;transform:translateY(-12px) scale(.985);filter:blur(7px);pointer-events:none;user-select:none;max-height:0;overflow:hidden;margin:0}
+.settings-env-overlay{position:absolute;inset:14px;display:flex;align-items:center;justify-content:center;padding:8px;box-sizing:border-box;background:linear-gradient(180deg,rgba(238,246,255,.74),rgba(228,239,255,.78));backdrop-filter:blur(10px) saturate(138%);-webkit-backdrop-filter:blur(10px) saturate(138%);border-radius:20px;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .22s ease,visibility 0s linear .22s;z-index:40}
+.settings-env-overlay.show{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .22s ease}
+.settings-panel.system-env-active .settings-env-overlay{position:relative;inset:auto;padding:0;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;border-radius:0}
+.settings-env-card{width:min(430px,100%);display:flex;flex-direction:column;gap:14px;padding:18px 18px 16px;border-radius:24px;border:1px solid rgba(var(--accent-rgb),.18);background:linear-gradient(180deg,rgba(255,252,249,.96),rgba(249,236,226,.92));box-shadow:0 24px 60px rgba(91,34,29,.16),inset 0 1px 0 rgba(255,255,255,.82);transform:translateY(10px) scale(.98);transition:transform .24s cubic-bezier(.22,1,.36,1),opacity .24s ease}
+.settings-env-overlay.show .settings-env-card{transform:translateY(0) scale(1)}
+.settings-env-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.settings-env-kicker{font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
+.settings-env-title{margin-top:4px;font-size:18px;font-weight:700;color:var(--text-primary)}
+.settings-env-subtitle{margin-top:6px;font-size:12px;line-height:1.55;color:var(--text-secondary)}
+.settings-env-list{display:flex;flex-direction:column;gap:8px;max-height:min(42vh,310px);overflow:auto}
+.settings-env-row{display:flex;align-items:center;gap:8px;min-width:0}
+.settings-env-label{width:72px;flex:0 0 72px;color:var(--text-secondary);font-size:12px;font-weight:650}
+.settings-env-input{min-width:0;flex:1;box-sizing:border-box;height:36px;padding:7px 10px;border:1px solid rgba(var(--accent-rgb),.18);border-radius:12px;background:rgba(255,252,248,.9);color:var(--text-primary);font-size:12px;outline:none}
+.settings-env-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(var(--accent-soft-rgb),.14)}
+.settings-env-input[aria-invalid="true"]{border-color:var(--error)}
+.settings-env-remove{width:30px;height:30px;flex:0 0 30px;display:inline-flex;align-items:center;justify-content:center;border:1px solid rgba(var(--accent-rgb),.16);border-radius:10px;background:rgba(255,255,255,.46);color:var(--text-muted);cursor:pointer}
+.settings-env-remove:hover,.settings-env-remove:focus-visible{color:var(--error);border-color:color-mix(in srgb,var(--error) 36%,var(--border));outline:none}
+.settings-env-remove svg,.settings-env-close svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.settings-env-add{align-self:flex-start;min-height:32px;padding:6px 10px;border:1px dashed rgba(var(--accent-rgb),.3);border-radius:11px;background:rgba(255,255,255,.36);color:var(--accent);font-size:12px;font-weight:650;cursor:pointer}
+.settings-env-add:disabled{opacity:.48;cursor:not-allowed}
+.settings-env-picker{display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid rgba(var(--accent-rgb),.16);border-radius:14px;background:rgba(255,255,255,.34)}
+.settings-env-picker[hidden]{display:none}
+.settings-env-picker-title{color:var(--text-secondary);font-size:12px;font-weight:700}
+.settings-env-picker-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.settings-env-picker-option{display:flex;align-items:center;gap:7px;min-width:0;padding:7px 9px;border:1px solid rgba(var(--accent-rgb),.12);border-radius:10px;background:rgba(255,255,255,.38);color:var(--text-secondary);font-size:12px;cursor:pointer}
+.settings-env-picker-option input{width:14px;height:14px;flex:0 0 14px;margin:0;accent-color:var(--accent)}
+.settings-env-hint,.settings-env-error{min-height:18px;color:var(--text-muted);font-size:11px;line-height:1.5}
+.settings-env-error{color:var(--error)}
+.settings-env-close{width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:1px solid rgba(var(--accent-rgb),.16);border-radius:10px;background:rgba(255,255,255,.48);color:var(--text-muted);cursor:pointer}
+.settings-env-close:hover,.settings-env-close:focus-visible{color:var(--accent);border-color:rgba(var(--accent-rgb),.34);outline:none}
+.settings-env-footer{display:flex;justify-content:flex-end;gap:8px;padding-top:2px}
+[data-theme="dark"] .settings-env-overlay{background:linear-gradient(180deg,rgba(19,34,56,.78),rgba(18,31,53,.82))}
+[data-theme="dark"] .settings-env-card{background:linear-gradient(180deg,rgba(29,44,67,.98),rgba(19,32,54,.96));border-color:rgba(94,218,255,.2);box-shadow:0 24px 60px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.08)}
+[data-theme="dark"] .settings-env-input{background:rgba(11,24,44,.72);border-color:rgba(94,218,255,.24)}
+[data-theme="dark"] .settings-env-remove,[data-theme="dark"] .settings-env-close{background:rgba(11,24,44,.52);border-color:rgba(94,218,255,.2)}
+[data-theme="dark"] .settings-env-picker{background:rgba(11,24,44,.42);border-color:rgba(94,218,255,.18)}
+[data-theme="dark"] .settings-env-picker-option{background:rgba(11,24,44,.56);border-color:rgba(94,218,255,.16)}
 .settings-voice-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .settings-voice-kicker{font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#0a9dff}
 .settings-voice-title{margin-top:4px;font-size:18px;font-weight:700;color:var(--text-primary)}
@@ -7405,6 +7444,9 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
           <button class="settings-copy-btn" id="settingsCopyDeviceBtn" type="button" onclick="copyRuntimeDeviceId()" title="复制 deviceId">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="10" height="10" rx="2"/><path d="M15 9V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/></svg>
           </button>
+          <button class="settings-copy-btn settings-env-btn" id="settingsEnvironmentBtn" type="button" onclick="openSystemEnvironmentPanel()" title="系统环境变量" aria-label="系统环境变量">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 9h4M7 13h2M15 9h2M13 13h4"/></svg>
+          </button>
           <span class="settings-version" id="settingsVersion" hidden aria-label="版本号"></span>
         </div>
         <div class="form-group">
@@ -7511,6 +7553,31 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
         </div>
       </div>
     </form>
+    <div class="settings-env-overlay" id="systemEnvironmentOverlay" aria-hidden="true" onclick="handleSystemEnvironmentOverlayClick(event)">
+      <div class="settings-env-card" id="systemEnvironmentCard" onclick="event.stopPropagation()">
+        <div class="settings-env-head">
+          <div>
+            <div class="settings-env-kicker">System Environment</div>
+            <div class="settings-env-title">系统环境变量</div>
+            <div class="settings-env-subtitle">自定义值优先于启动时检测值；仅限英文字母和数字。</div>
+          </div>
+          <button class="settings-env-close" type="button" onclick="closeSystemEnvironmentPanel()" title="关闭" aria-label="关闭">
+            <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="settings-env-list" id="systemEnvironmentRows"></div>
+        <button class="settings-env-add" id="systemEnvironmentAddBtn" type="button" onclick="toggleSystemEnvironmentPicker()" aria-expanded="false" aria-controls="systemEnvironmentPicker">+ 添加变量</button>
+        <div class="settings-env-picker" id="systemEnvironmentPicker" hidden>
+          <div class="settings-env-picker-title">选择要添加的变量</div>
+          <div class="settings-env-picker-options" id="systemEnvironmentPickerOptions"></div>
+        </div>
+        <div class="settings-env-error" id="systemEnvironmentError" aria-live="polite"></div>
+        <div class="settings-env-footer">
+          <button class="btn btn-secondary" type="button" onclick="closeSystemEnvironmentPanel()">取消</button>
+          <button class="btn btn-primary" id="systemEnvironmentPrimaryBtn" type="button" onclick="handleSystemEnvironmentPrimaryAction()">选择</button>
+        </div>
+      </div>
+    </div>
     <div class="settings-voice-overlay" id="voiceConfigOverlay" aria-hidden="true" onclick="handleVoiceConfigOverlayClick(event)">
       <div class="settings-voice-card" id="voiceConfigCard" onclick="event.stopPropagation()">
         <div class="settings-voice-head">
@@ -12316,7 +12383,7 @@ function markStandaloneModeSwitchRecord() {
 function getStandaloneModeTourFallbackUrl() {
   const origin = String(location.origin || '').trim().replace(/\/+$/, '');
   if (origin) return `${origin}/site/#app`;
-  return 'http://127.0.0.1:8080/site/#app';
+  return '';
 }
 
 function getStandaloneModeTourCollaborationUrl() {
@@ -25252,10 +25319,6 @@ function localAdminControlIsAvailable() {
   return isLocalHostName(String(location.hostname || '').trim().toLowerCase());
 }
 
-function getDefaultExecApiBase() {
-  return 'http://localhost:8080';
-}
-
 function getCurrentExecApiBase() {
   if (location.protocol !== 'http:' && location.protocol !== 'https:') return '';
   return normalizeExecApiBase(location.origin);
@@ -25276,9 +25339,7 @@ function redirectToCanonicalLocalSite() {
 redirectToCanonicalLocalSite();
 
 function getExecApiBase() {
-  const currentBase = getCurrentExecApiBase();
-  if (currentBase) return currentBase;
-  return getDefaultExecApiBase();
+  return getCurrentExecApiBase();
 }
 
 async function fetchExecApi(path, init) {
@@ -40315,6 +40376,285 @@ let runtimeConfigRequest = null;
 let runtimePathDecorationRefreshRequest = null;
 let runtimeDeviceIdCache = '';
 let runtimeDeviceIdRequest = null;
+let systemEnvironmentDraft = null;
+let systemEnvironmentDetected = {};
+let systemEnvironmentInitialPayload = {};
+let systemEnvironmentPickerSelection = new Set();
+const SYSTEM_ENVIRONMENT_FIELDS = [
+  { key: 'language', label: '系统语言' },
+  { key: 'region', label: '国家/地区' },
+  { key: 'brand', label: '系统品牌' },
+  { key: 'model', label: '系统型号' }
+];
+const SYSTEM_ENVIRONMENT_VALUE_PATTERN = /^[A-Za-z0-9]+$/;
+
+function isValidSystemEnvironmentValue(value) {
+  const normalized = String(value == null ? '' : value).trim();
+  return !normalized || SYSTEM_ENVIRONMENT_VALUE_PATTERN.test(normalized);
+}
+
+function systemEnvironmentDraftHasInvalidValues() {
+  const draft = systemEnvironmentDraft && typeof systemEnvironmentDraft === 'object' ? systemEnvironmentDraft : {};
+  return SYSTEM_ENVIRONMENT_FIELDS.some(field => !isValidSystemEnvironmentValue(draft[field.key]));
+}
+
+function systemEnvironmentValueValidationMessage() {
+  return '变量值只能包含英文字母和数字';
+}
+
+async function fetchSystemEnvironmentSettings() {
+  const resp = await fetch('/api/system_environment?_=' + Date.now(), { cache: 'no-store' });
+  let data = null;
+  try { data = await resp.json(); } catch {}
+  if (!resp.ok || !data || data.status !== 0) {
+    throw new Error((data && data.content) || ('读取系统环境变量失败: HTTP ' + resp.status));
+  }
+  return data;
+}
+
+function setSystemEnvironmentError(message) {
+  const error = document.getElementById('systemEnvironmentError');
+  if (error) error.textContent = String(message || '');
+}
+
+function renderSystemEnvironmentRows() {
+  const container = document.getElementById('systemEnvironmentRows');
+  const addButton = document.getElementById('systemEnvironmentAddBtn');
+  if (!container || !addButton) return;
+  container.replaceChildren();
+  const draft = systemEnvironmentDraft && typeof systemEnvironmentDraft === 'object' ? systemEnvironmentDraft : {};
+  SYSTEM_ENVIRONMENT_FIELDS.forEach(field => {
+    if (!Object.prototype.hasOwnProperty.call(draft, field.key)) return;
+    const row = document.createElement('div');
+    row.className = 'settings-env-row';
+    const label = document.createElement('label');
+    label.className = 'settings-env-label';
+    label.textContent = field.label;
+    label.htmlFor = 'systemEnvironmentInput_' + field.key;
+    const input = document.createElement('input');
+    input.className = 'settings-env-input';
+    input.id = label.htmlFor;
+    input.type = 'text';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.value = String(draft[field.key] || '');
+    input.placeholder = String(systemEnvironmentDetected[field.key] || '启动时未检测到值');
+    input.dataset.environmentKey = field.key;
+    input.title = '仅限英文字母和数字；留空并保存会删除自定义值';
+    input.setAttribute('pattern', '[A-Za-z0-9]*');
+    input.setAttribute('aria-invalid', isValidSystemEnvironmentValue(input.value) ? 'false' : 'true');
+    input.addEventListener('input', () => {
+      systemEnvironmentDraft[field.key] = input.value;
+      const isValid = isValidSystemEnvironmentValue(input.value);
+      input.setAttribute('aria-invalid', isValid ? 'false' : 'true');
+      setSystemEnvironmentError(systemEnvironmentDraftHasInvalidValues() ? systemEnvironmentValueValidationMessage() : '');
+      updateSystemEnvironmentPrimaryButton();
+    });
+    const remove = document.createElement('button');
+    remove.className = 'settings-env-remove';
+    remove.type = 'button';
+    remove.title = '删除此自定义值';
+    remove.setAttribute('aria-label', '删除' + field.label);
+    remove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg>';
+    remove.addEventListener('click', () => removeSystemEnvironmentRow(field.key));
+    row.append(label, input, remove);
+    container.appendChild(row);
+  });
+  setSystemEnvironmentError(systemEnvironmentDraftHasInvalidValues() ? systemEnvironmentValueValidationMessage() : '');
+  addButton.disabled = SYSTEM_ENVIRONMENT_FIELDS.every(field => Object.prototype.hasOwnProperty.call(draft, field.key));
+  renderSystemEnvironmentPicker();
+}
+
+function renderSystemEnvironmentPicker() {
+  const picker = document.getElementById('systemEnvironmentPicker');
+  const options = document.getElementById('systemEnvironmentPickerOptions');
+  if (!picker || !options) return;
+  const draft = systemEnvironmentDraft && typeof systemEnvironmentDraft === 'object' ? systemEnvironmentDraft : {};
+  const availableFields = SYSTEM_ENVIRONMENT_FIELDS.filter(field => !Object.prototype.hasOwnProperty.call(draft, field.key));
+  const availableKeys = new Set(availableFields.map(field => field.key));
+  systemEnvironmentPickerSelection = new Set([...systemEnvironmentPickerSelection].filter(key => availableKeys.has(key)));
+  options.replaceChildren();
+  availableFields.forEach(field => {
+    const label = document.createElement('label');
+    label.className = 'settings-env-picker-option';
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.value = field.key;
+    checkbox.checked = systemEnvironmentPickerSelection.has(field.key);
+    checkbox.addEventListener('change', () => {
+      if (checkbox.checked) systemEnvironmentPickerSelection.add(field.key);
+      else systemEnvironmentPickerSelection.delete(field.key);
+      updateSystemEnvironmentPrimaryButton();
+    });
+    const text = document.createElement('span');
+    text.textContent = field.label;
+    label.append(checkbox, text);
+    options.appendChild(label);
+  });
+  if (!availableFields.length) {
+    picker.hidden = true;
+    const addButton = document.getElementById('systemEnvironmentAddBtn');
+    if (addButton) addButton.setAttribute('aria-expanded', 'false');
+  }
+  updateSystemEnvironmentPrimaryButton();
+}
+
+function buildSystemEnvironmentPayload(source = systemEnvironmentDraft) {
+  const values = source && typeof source === 'object' ? source : {};
+  const payload = {};
+  SYSTEM_ENVIRONMENT_FIELDS.forEach(field => {
+    const value = String(values[field.key] || '').trim();
+    if (value) payload[field.key] = value;
+  });
+  return payload;
+}
+
+function systemEnvironmentHasChanges() {
+  return JSON.stringify(buildSystemEnvironmentPayload()) !== JSON.stringify(systemEnvironmentInitialPayload || {});
+}
+
+function updateSystemEnvironmentPrimaryButton() {
+  const button = document.getElementById('systemEnvironmentPrimaryBtn');
+  if (!button) return;
+  const hasChanges = systemEnvironmentHasChanges();
+  const hasAvailableFields = SYSTEM_ENVIRONMENT_FIELDS.some(field => !Object.prototype.hasOwnProperty.call(systemEnvironmentDraft || {}, field.key));
+  const hasInvalidValues = systemEnvironmentDraftHasInvalidValues();
+  if (systemEnvironmentPickerSelection.size) button.textContent = '添加所选';
+  else if (hasChanges) button.textContent = '保存';
+  else button.textContent = '选择';
+  button.disabled = systemEnvironmentPickerSelection.size
+    ? false
+    : hasChanges
+      ? hasInvalidValues
+      : !hasAvailableFields;
+}
+
+async function openSystemEnvironmentPanel() {
+  const settingsPanel = getSettingsPanel();
+  const overlay = document.getElementById('systemEnvironmentOverlay');
+  if (!settingsPanel || !overlay) return;
+  setSystemEnvironmentError('');
+  const saveButton = document.getElementById('systemEnvironmentPrimaryBtn');
+  if (saveButton) saveButton.disabled = true;
+  try {
+    const settings = await fetchSystemEnvironmentSettings();
+    systemEnvironmentDetected = settings.detected && typeof settings.detected === 'object' ? settings.detected : {};
+    systemEnvironmentDraft = settings.overrides && typeof settings.overrides === 'object' ? { ...settings.overrides } : {};
+    systemEnvironmentInitialPayload = buildSystemEnvironmentPayload(systemEnvironmentDraft);
+    systemEnvironmentPickerSelection = new Set();
+    renderSystemEnvironmentRows();
+    settingsPanel.classList.add('system-env-active');
+    overlay.classList.add('show');
+    overlay.setAttribute('aria-hidden', 'false');
+  } catch (err) {
+    vfsShowUploadToast('读取系统环境变量失败: ' + ((err && err.message) || '未知错误'), true);
+  } finally {
+    if (saveButton) saveButton.disabled = false;
+  }
+}
+
+function closeSystemEnvironmentPanel() {
+  const settingsPanel = getSettingsPanel();
+  const overlay = document.getElementById('systemEnvironmentOverlay');
+  systemEnvironmentDraft = null;
+  systemEnvironmentInitialPayload = {};
+  systemEnvironmentPickerSelection = new Set();
+  closeSystemEnvironmentPicker();
+  setSystemEnvironmentError('');
+  if (overlay) {
+    overlay.classList.remove('show');
+    overlay.setAttribute('aria-hidden', 'true');
+  }
+  if (settingsPanel) settingsPanel.classList.remove('system-env-active');
+}
+
+function handleSystemEnvironmentOverlayClick(event) {
+  if (event && event.target === event.currentTarget) closeSystemEnvironmentPanel();
+}
+
+function toggleSystemEnvironmentPicker() {
+  const picker = document.getElementById('systemEnvironmentPicker');
+  const addButton = document.getElementById('systemEnvironmentAddBtn');
+  if (!picker || !addButton || addButton.disabled) return;
+  const shouldOpen = picker.hidden;
+  picker.hidden = !shouldOpen;
+  addButton.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
+  if (shouldOpen) renderSystemEnvironmentPicker();
+}
+
+function closeSystemEnvironmentPicker() {
+  const picker = document.getElementById('systemEnvironmentPicker');
+  const addButton = document.getElementById('systemEnvironmentAddBtn');
+  if (picker) picker.hidden = true;
+  if (addButton) addButton.setAttribute('aria-expanded', 'false');
+  systemEnvironmentPickerSelection = new Set();
+  updateSystemEnvironmentPrimaryButton();
+}
+
+function handleSystemEnvironmentPrimaryAction() {
+  if (systemEnvironmentPickerSelection.size) {
+    addSelectedSystemEnvironmentRows();
+    return;
+  }
+  if (systemEnvironmentHasChanges()) {
+    saveSystemEnvironmentPanel();
+    return;
+  }
+  toggleSystemEnvironmentPicker();
+}
+
+function addSelectedSystemEnvironmentRows() {
+  if (!systemEnvironmentDraft) systemEnvironmentDraft = {};
+  const selected = new Set(systemEnvironmentPickerSelection);
+  if (!selected.size) return;
+  SYSTEM_ENVIRONMENT_FIELDS.forEach(field => {
+    if (selected.has(field.key) && !Object.prototype.hasOwnProperty.call(systemEnvironmentDraft, field.key)) {
+      systemEnvironmentDraft[field.key] = '';
+    }
+  });
+  const firstAdded = SYSTEM_ENVIRONMENT_FIELDS.find(field => selected.has(field.key));
+  closeSystemEnvironmentPicker();
+  renderSystemEnvironmentRows();
+  const input = firstAdded && document.getElementById('systemEnvironmentInput_' + firstAdded.key);
+  if (input) input.focus();
+}
+
+function removeSystemEnvironmentRow(key) {
+  if (!systemEnvironmentDraft) return;
+  delete systemEnvironmentDraft[key];
+  renderSystemEnvironmentRows();
+}
+
+async function saveSystemEnvironmentPanel() {
+  const saveButton = document.getElementById('systemEnvironmentPrimaryBtn');
+  if (systemEnvironmentDraftHasInvalidValues()) {
+    setSystemEnvironmentError(systemEnvironmentValueValidationMessage());
+    return;
+  }
+  const payload = buildSystemEnvironmentPayload();
+  setSystemEnvironmentError('');
+  if (saveButton) saveButton.disabled = true;
+  try {
+    const resp = await fetch('/api/system_environment', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
+      body: JSON.stringify(payload)
+    });
+    let data = null;
+    try { data = await resp.json(); } catch {}
+    if (!resp.ok || !data || data.status !== 0) {
+      throw new Error((data && data.content) || ('保存系统环境变量失败: HTTP ' + resp.status));
+    }
+    systemEnvironmentDetected = data.detected && typeof data.detected === 'object' ? data.detected : {};
+    closeSystemEnvironmentPanel();
+    vfsShowUploadToast('系统环境变量已保存', false);
+  } catch (err) {
+    setSystemEnvironmentError((err && err.message) || '保存失败');
+  } finally {
+    if (saveButton) saveButton.disabled = false;
+  }
+}
 
 async function fetchDeviceIdFromMetadata() {
   const resp = await fetch('/api/deviceId?_=' + Date.now(), { cache: 'no-store' });
@@ -45841,6 +46181,7 @@ async function openSettings() {
   hideModelSelectToast();
   hideInputReloadConfirm();
   closeRuntimeHostPanel();
+  closeSystemEnvironmentPanel();
   closeVoiceConfigPanel();
   updateSettingsHostButton();
   hideNewAgentInput();
@@ -45913,6 +46254,7 @@ function closeSettings(force) {
   cancelAllModelConfigurationTests({ silent: true });
   hideModelKeyHintPreview();
   hideModelConfigOverflowPreview();
+  closeSystemEnvironmentPanel();
   closeVoiceConfigPanel();
   closeMediaConfigPanel({ force: true, restoreEntry: false, preserveDraft: false });
   closeModelCurlImportPanel({ restoreFocus: false });
