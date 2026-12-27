@@ -53756,8 +53756,10 @@ function atPickSkill(name) {
   if (maybeStartTokenSkillTourFromAtSelection(name, atSourceEl)) return;
   if (maybeStartBrowserSkillTourFromAtSelection(name, atSourceEl)) return;
   if (maybeStartCronSkillTourFromAtSelection(name, atSourceEl)) return;
+  const option = (Array.isArray(state._skillOptions) ? state._skillOptions : []).find(item => item && item.name === name);
+  const displayName = String(option && option.displayName || name);
   hideAtSkill();
-  insertBubbleAtCursor('[SKILL:' + name + ']', name, null, {
+  insertBubbleAtCursor('[SKILL:' + displayName + ']', name, null, {
     valuePrefix: '[SKILL:',
     valueSuffix: ']'
   });
