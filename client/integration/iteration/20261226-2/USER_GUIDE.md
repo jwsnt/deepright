@@ -58,13 +58,14 @@ integration mcp 的 --language、--region、--brand、--model 在未指定时采
 integration env --agent demo-agent
 ~~~
 
-命令按行输出可取得的 workspace、origin、mcp、git、knowledge、language、region、brand 和 model，格式为 key=value。例如：
+命令按行输出可取得的 workspace、origin、mcp、git、git_data、knowledge、language、region、brand 和 model，格式为 key=value。例如：
 
 ~~~text
 workspace=/path/to/agent/workspace
 origin=http://localhost:8080
 mcp=/path/to/agent/mcp.json
 git=/usr/bin/git
+git_data=/path/to/agent/workspace/data
 knowledge=/path/to/knowledge.db
 language=zh-CN
 region=CN
@@ -72,7 +73,7 @@ brand=mac
 model=MacBook Pro
 ~~~
 
-workspace、origin、mcp 分别表示 Agent 工作区路径、当前 Integration 服务地址和该 Agent 的 MCP 配置文件路径。git 是 metadata.git 中的 Git 可执行文件路径，每次查询都会实时获取。knowledge 对应 Agent metadata.knowledge.path；metadata 不含该路径时省略此项。没有值的项目会省略；命令不输出 sandbox_path。
+workspace、origin、mcp 分别表示 Agent 工作区路径、当前 Integration 服务地址和该 Agent 的 MCP 配置文件路径。git 是 metadata.git 中的 Git 可执行文件路径，每次查询都会实时获取。git_data 是 Agent 工作区下 data 子目录的路径。knowledge 对应 Agent metadata.knowledge.path；metadata 不含该路径时省略此项。没有值的项目会省略；命令不输出 sandbox_path。
 
 使用 --name 只查询一个支持的字段：
 
@@ -80,4 +81,4 @@ workspace、origin、mcp 分别表示 Agent 工作区路径、当前 Integration
 integration env --agent demo-agent --name brand
 ~~~
 
-有值时仅输出 brand=值；值为空时不输出内容。支持 workspace、origin、mcp、git、knowledge、language、region、brand、model。例如 `integration env --agent demo-agent --name git` 输出 `git=/usr/bin/git`，`integration env --agent demo-agent --name knowledge` 输出 `knowledge=metadata.knowledge.path` 中的路径。--agent 为必填，空名称或不支持的 --name 会报错。
+有值时仅输出 brand=值；值为空时不输出内容。支持 workspace、origin、mcp、git、git_data、knowledge、language、region、brand、model。例如 `integration env --agent demo-agent --name git` 输出 `git=/usr/bin/git`，`integration env --agent demo-agent --name git_data` 输出 `git_data=/path/to/agent/workspace/data`，`integration env --agent demo-agent --name knowledge` 输出 `knowledge=metadata.knowledge.path` 中的路径。--agent 为必填，空名称或不支持的 --name 会报错。

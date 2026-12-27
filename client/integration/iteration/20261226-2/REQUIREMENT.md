@@ -48,14 +48,15 @@ Integration 应为真实模型服务提供稳定的系统环境上下文：默�
 
 - 新增 integration env --agent NAME [--name KEY]。
 - --agent 必填，NAME 为 Agent 名称。
-- 不指定 --name 时，依次输出可取得的 workspace、origin、mcp、git、knowledge、language、region、brand、model，每项一行 key=value。
+- 不指定 --name 时，依次输出可取得的 workspace、origin、mcp、git、git_data、knowledge、language、region、brand、model，每项一行 key=value。
 - workspace 输出指定 Agent 的工作区路径，与 Agent metadata 中的 workspace 使用同一 Agent 根目录和名称解析。
 - origin 为当前 Integration 服务地址，格式为 http://localhost:<port>，端口使用 Integration 当前配置。
 - mcp 输出指定 Agent 的 MCP 配置文件路径；从 Agent metadata 的 MCP 路径解析结果取得，输出键名为 mcp。
 - git 输出 metadata.git 中的 Git 可执行文件路径；每次查询实时获取，不使用 Agent metadata 缓存。
+- git_data 输出指定 Agent 目录下 data 子目录的路径，格式为 workspace/data；该路径由 Agent 目录计算，不要求 data 目录已经存在。
 - knowledge 输出 Agent metadata.knowledge.path 中的知识库路径，键名为 knowledge；与 workspace、mcp 路径一起从 Agent metadata 加载并缓存。
 - 四项系统值使用与 Integration 模型转发相同的有效值。
-- --name 可选值为 workspace、origin、mcp、git、knowledge、language、region、brand、model。指定后仅输出该项；值为空时输出空内容。
+- --name 可选值为 workspace、origin、mcp、git、git_data、knowledge、language、region、brand、model。指定后仅输出该项；值为空时输出空内容。
 - 不支持 sandbox_path。未知 --name、空 --name、缺少 --agent 或多余位置参数应报参数错误。Agent 不存在或无法读取时应返回错误。
 - 常驻 Integration 服务运行时，integration env 应请求服务端生成结果并复用其进程内启动探测缓存；服务未运行或不支持该接口时，CLI 可回退到本地查询。
 
@@ -86,7 +87,8 @@ Integration 应为真实模型服务提供稳定的系统环境上下文：默�
 - Integration 普通模型转发与 /cli/get 的最终请求 JSON 均在顶层 metadata 中带有有效字段，且 language、region、brand、model 与 deviceId 同级。
 - 调用方提供的同名字段由 Integration 有效值替换；没有有效值时同名字段被省略。
 - 系统环境设置 API 返回并更新 detected、overrides、effective；未知键或非字符串值被拒绝。
-- integration env --agent NAME 输出非空 key=value 行，键名仅包括 workspace、origin、mcp、git、knowledge、language、region、brand、model，不包含 sandbox_path。
+- integration env --agent NAME 输出非空 key=value 行，键名仅包括 workspace、origin、mcp、git、git_data、knowledge、language、region、brand、model，不包含 sandbox_path。
+- integration env --agent NAME --name git_data 仅输出 git_data=<Agent目录>/data。
 - integration env --agent NAME --name brand 仅输出 brand=值；brand 无值时没有标准输出。
 - integration env --agent NAME --name knowledge 仅输出 knowledge=metadata.knowledge.path；metadata 不含知识库路径时没有标准输出。
 

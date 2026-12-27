@@ -120,12 +120,12 @@ func runIntegrationEnvironmentCLILocal(args []string, stdout, stderr io.Writer) 
 	fs := flag.NewFlagSet("integration env", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	agentID := fs.String("agent", "", "Agent directory name")
-	name := fs.String("name", "", "Only print one value: workspace, origin, mcp, git, knowledge, language, region, brand, or model")
+	name := fs.String("name", "", "Only print one value: workspace, origin, mcp, git, git_data, knowledge, language, region, brand, or model")
 	fs.Usage = func() {
 		fmt.Fprintln(stderr, "用法：")
 		fmt.Fprintln(stderr, "  integration env --agent NAME [--name KEY]")
-		fmt.Fprintln(stderr, "逐行输出指定 Agent 的工作空间、origin、MCP 配置路径、git 路径、知识库路径及有效系统环境值，格式为 key=value。")
-		fmt.Fprintln(stderr, "--name 可选：workspace、origin、mcp、git、knowledge、language、region、brand 或 model；指定后只输出该项。")
+		fmt.Fprintln(stderr, "逐行输出指定 Agent 的工作空间、origin、MCP 配置路径、git 路径、git 数据目录、知识库路径及有效系统环境值，格式为 key=value。")
+		fmt.Fprintln(stderr, "--name 可选：workspace、origin、mcp、git、git_data、knowledge、language、region、brand 或 model；指定后只输出该项。")
 	}
 	if hasHelpFlag(args) {
 		fs.Usage()
@@ -155,7 +155,7 @@ func runIntegrationEnvironmentCLILocal(args []string, stdout, stderr io.Writer) 
 		return 2
 	}
 	if selectedName != "" && !integrationEnvironmentCLIHasName(selectedName) {
-		fmt.Fprintf(stderr, "env: unsupported --name %q; choose workspace, origin, mcp, git, knowledge, language, region, brand, or model\n", selectedName)
+		fmt.Fprintf(stderr, "env: unsupported --name %q; choose workspace, origin, mcp, git, git_data, knowledge, language, region, brand, or model\n", selectedName)
 		return 2
 	}
 
@@ -187,6 +187,9 @@ func runIntegrationEnvironmentCLILocal(args []string, stdout, stderr io.Writer) 
 	}
 
 	values := map[string]string{"origin": modelTestOrigin(cfg)}
+	if selectedName == "" || selectedName == "git_data" {
+		values["git_data"] = filepath.Join(workspace, "data")
+	}
 	if selectedName == "" || selectedName == "git" {
 		// Git is refreshed for every metadata output; keep env in sync with metadata.git.
 		values["git"] = detectGit()
@@ -211,7 +214,7 @@ func runIntegrationEnvironmentCLILocal(args []string, stdout, stderr io.Writer) 
 	for key, value := range valuesForSystem {
 		values[key] = value
 	}
-	outputNames := []string{"workspace", "origin", "mcp", "git", "knowledge", "language", "region", "brand", "model"}
+	outputNames := []string{"workspace", "origin", "mcp", "git", "git_data", "knowledge", "language", "region", "brand", "model"}
 	if selectedName != "" {
 		outputNames = []string{selectedName}
 	}
@@ -301,7 +304,7 @@ func integrationEnvironmentMCPFileFingerprint(workspace, defaultPath string) str
 
 func integrationEnvironmentCLIHasName(name string) bool {
 	switch name {
-	case "workspace", "origin", "mcp", "git", "knowledge", "language", "region", "brand", "model":
+	case "workspace", "origin", "mcp", "git", "git_data", "knowledge", "language", "region", "brand", "model":
 		return true
 	default:
 		return false
