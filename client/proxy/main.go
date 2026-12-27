@@ -3087,6 +3087,11 @@ func (p *ProxyServer) HandleSkills(w http.ResponseWriter, r *http.Request) {
 	for _, a := range metadata.Agents {
 		if a.AgentID == agentID {
 			names := buildProxyRuntimeSkillNames(agentcore.SkillNames(a.Skills))
+			if r.URL.Query().Get("includeAlias") == "1" {
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(agentcore.SkillMenuOptions(a.Skills, names))
+				return
+			}
 			w.Header().Set("Content-Type", "application/json")
 			json.NewEncoder(w).Encode(names)
 			return
@@ -4096,6 +4101,16 @@ func appendTimestampToFilename(path string, ts time.Time) string {
 	return base + "_" + stamp + ext
 }
 
+func proxyWorkspacePathIsSkillDefinition(workspace, candidate string) bool {
+	skillsRoot := filepath.Join(workspace, "skills")
+	rel, err := filepath.Rel(skillsRoot, candidate)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return false
+	}
+	name := filepath.Base(candidate)
+	return strings.EqualFold(name, "SKILL.md") || strings.EqualFold(name, "SKILL")
+}
+
 // HandleEdit serves POST /api/edit?agentId=xxx&path=yyy, writing content to a
 // file under the agent's workspace or to an explicitly supplied absolute path.
 func (p *ProxyServer) HandleEdit(w http.ResponseWriter, r *http.Request) {
@@ -4214,6 +4229,9 @@ func (p *ProxyServer) HandleEdit(w http.ResponseWriter, r *http.Request) {
 		writeEditResponse(w, EditResponse{AgentID: agentID, Path: relPath, Content: "写入失败: " + err.Error(), Status: 1})
 		return
 	}
+	if proxyWorkspacePathIsSkillDefinition(workspace, resolved) {
+		flushAgentCache()
+	}
 
 	writeEditResponse(w, EditResponse{AgentID: agentID, Path: relPath, SavedAs: resolved, Status: 0})
 }
@@ -4283,6 +4301,9 @@ func (p *ProxyServer) HandleDel(w http.ResponseWriter, r *http.Request) {
 	if err := os.RemoveAll(resolved); err != nil {
 		writeDelResponse(w, DelResponse{AgentID: agentID, Path: relPath, Content: "删除失败: " + err.Error(), Status: 1})
 		return
+	}
+	if proxyWorkspacePathIsSkillDefinition(workspace, resolved) {
+		flushAgentCache()
 	}
 
 	writeDelResponse(w, DelResponse{AgentID: agentID, Path: relPath, Status: 0})

@@ -1771,9 +1771,20 @@ func integrationAtMenuOutputForDisabledPaths(snapshot *integrationAtMenuSnapshot
 			runtime = append(runtime, name)
 		}
 		names := mergeIntegrationRuntimeSkillNames(agentcore.SkillNames(filteredSkills), runtime)
-		output.Agents[index].Skills = make([]agentcore.Skill, len(names))
-		for skillIndex, name := range names {
-			output.Agents[index].Skills[skillIndex] = agentcore.Skill{Name: name}
+		skillsByName := make(map[string]agentcore.Skill, len(filteredSkills))
+		for _, skill := range filteredSkills {
+			name := strings.TrimSpace(skill.Name)
+			if name != "" {
+				skillsByName[name] = skill
+			}
+		}
+		output.Agents[index].Skills = make([]agentcore.Skill, 0, len(names))
+		for _, name := range names {
+			if skill, ok := skillsByName[name]; ok {
+				output.Agents[index].Skills = append(output.Agents[index].Skills, skill)
+			} else {
+				output.Agents[index].Skills = append(output.Agents[index].Skills, agentcore.Skill{Name: name})
+			}
 		}
 	}
 	return output
@@ -5228,6 +5239,11 @@ func handleSkills(cfg *Config) http.HandlerFunc {
 		for _, a := range metadata.Agents {
 			if a.AgentID == agentID {
 				names := agentcore.SkillNames(a.Skills)
+				if r.URL.Query().Get("includeAlias") == "1" {
+					w.Header().Set("Content-Type", "application/json")
+					_ = json.NewEncoder(w).Encode(agentcore.SkillMenuOptions(a.Skills, names))
+					return
+				}
 				w.Header().Set("Content-Type", "application/json")
 				json.NewEncoder(w).Encode(names)
 				return

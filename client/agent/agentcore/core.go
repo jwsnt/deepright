@@ -88,6 +88,45 @@ func SkillNames(skills []Skill) []string {
 	return names
 }
 
+type SkillMenuOption struct {
+	Name  string `json:"name"`
+	Alias string `json:"alias,omitempty"`
+}
+
+// SkillMenuOptions pairs canonical skill names with optional display aliases.
+// The name remains the value used for skill selection and backend requests.
+func SkillMenuOptions(skills []Skill, names []string) []SkillMenuOption {
+	aliases := make(map[string]string, len(skills))
+	for _, skill := range skills {
+		name := strings.TrimSpace(skill.Name)
+		if name == "" {
+			continue
+		}
+		if _, exists := aliases[name]; !exists {
+			aliases[name] = strings.TrimSpace(skill.Alias)
+		}
+	}
+
+	options := make([]SkillMenuOption, 0, len(names))
+	seen := make(map[string]struct{}, len(names))
+	for _, rawName := range names {
+		name := strings.TrimSpace(rawName)
+		if name == "" {
+			continue
+		}
+		if _, exists := seen[name]; exists {
+			continue
+		}
+		seen[name] = struct{}{}
+		option := SkillMenuOption{Name: name}
+		if alias := aliases[name]; alias != "" {
+			option.Alias = alias
+		}
+		options = append(options, option)
+	}
+	return options
+}
+
 type Agent struct {
 	Description       string  `json:"description"`
 	Provider          string  `json:"provider"`

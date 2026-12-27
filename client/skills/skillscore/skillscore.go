@@ -45,13 +45,14 @@ func (c *compatibilityValue) UnmarshalYAML(node *yaml.Node) error {
 }
 
 type Skill struct {
-	Name          string         `json:"name" yaml:"name"`
-	Location      string         `json:"location" yaml:"-"`
-	Description   string         `json:"description" yaml:"description"`
-	License       string         `json:"license,omitempty" yaml:"license"`
+	Name          string             `json:"name" yaml:"name"`
+	Alias         string             `json:"-" yaml:"alias"`
+	Location      string             `json:"location" yaml:"-"`
+	Description   string             `json:"description" yaml:"description"`
+	License       string             `json:"license,omitempty" yaml:"license"`
 	Compatibility compatibilityValue `json:"compatibility,omitempty" yaml:"compatibility"`
-	Metadata      map[string]any `json:"metadata,omitempty" yaml:"metadata"`
-	AllowedTools  string         `json:"allowed-tools,omitempty" yaml:"allowed-tools"`
+	Metadata      map[string]any     `json:"metadata,omitempty" yaml:"metadata"`
+	AllowedTools  string             `json:"allowed-tools,omitempty" yaml:"allowed-tools"`
 }
 
 type SkillWarning struct {
