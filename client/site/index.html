@@ -2364,7 +2364,7 @@ body.queued-center-sort-active,body.queued-center-sort-active *{user-select:none
 .settings-version{display:inline-flex;align-items:center;min-height:20px;padding:2px 7px;border:1px solid color-mix(in srgb,var(--border) 84%,var(--accent) 16%);border-radius:999px;background:color-mix(in srgb,var(--modal-field-bg) 88%,transparent);color:var(--text-muted);font-size:11px;font-weight:700;letter-spacing:.03em;line-height:1;white-space:nowrap;user-select:none}
 .settings-copy-btn{width:20px;height:20px;border:none;border-radius:999px;background:transparent;color:var(--text-muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:var(--transition);padding:0}
 .settings-copy-btn svg{width:14px;height:14px;animation:settingsCopySpin 6s linear infinite}
-.settings-host-btn svg,.settings-voice-btn svg,.settings-env-btn svg{animation:none}
+.settings-host-btn svg,.settings-voice-btn svg,.settings-env-btn svg,.settings-url-guide-btn svg{animation:none}
 .settings-copy-btn:hover{color:var(--text-primary);background:rgba(var(--accent-rgb),.08)}
 .settings-voice-overlay{position:absolute;inset:14px;display:flex;align-items:center;justify-content:center;padding:8px;box-sizing:border-box;background:linear-gradient(180deg,rgba(238,246,255,.74),rgba(228,239,255,.78));backdrop-filter:blur(10px) saturate(138%);-webkit-backdrop-filter:blur(10px) saturate(138%);border-radius:20px;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .22s ease,visibility 0s linear .22s;z-index:40}
 .settings-voice-overlay.show{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .22s ease}
@@ -2413,6 +2413,56 @@ body.queued-center-sort-active,body.queued-center-sort-active *{user-select:none
 [data-theme="dark"] .settings-env-remove,[data-theme="dark"] .settings-env-close{background:rgba(11,24,44,.52);border-color:rgba(94,218,255,.2)}
 [data-theme="dark"] .settings-env-picker{background:rgba(11,24,44,.42);border-color:rgba(94,218,255,.18)}
 [data-theme="dark"] .settings-env-picker-option{background:rgba(11,24,44,.56);border-color:rgba(94,218,255,.16)}
+.settings-panel.url-session-guide-active{width:min(760px,calc(100vw - 32px));max-height:none;padding:0;background:transparent;border-color:transparent;box-shadow:none;overflow:visible}
+.settings-panel.url-session-guide-active .settings-form{opacity:0;transform:translateY(-12px) scale(.985);filter:blur(7px);pointer-events:none;user-select:none;max-height:0;overflow:hidden;margin:0}
+.settings-url-guide-overlay{position:absolute;inset:14px;display:flex;align-items:center;justify-content:center;padding:8px;box-sizing:border-box;background:linear-gradient(180deg,rgba(238,246,255,.74),rgba(228,239,255,.78));backdrop-filter:blur(10px) saturate(138%);-webkit-backdrop-filter:blur(10px) saturate(138%);border-radius:20px;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .22s ease,visibility 0s linear .22s;z-index:40}
+.settings-url-guide-overlay.show{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .22s ease,visibility 0s linear 0s}
+.settings-panel.url-session-guide-active .settings-url-guide-overlay{position:relative;inset:auto;padding:0;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;border-radius:0}
+.settings-url-guide-card{width:100%;max-height:min(88vh,820px);overflow:auto;display:flex;flex-direction:column;gap:14px;padding:20px;box-sizing:border-box;border-radius:24px;border:1px solid rgba(var(--accent-rgb),.18);background:linear-gradient(180deg,rgba(255,252,249,.97),rgba(249,236,226,.94));box-shadow:0 24px 60px rgba(91,34,29,.16),inset 0 1px 0 rgba(255,255,255,.82);transform:translateY(10px) scale(.985);transition:transform .24s cubic-bezier(.22,1,.36,1),opacity .24s ease}
+.settings-url-guide-overlay.show .settings-url-guide-card{transform:translateY(0) scale(1)}
+.settings-url-guide-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.settings-url-guide-kicker{font-size:10px;font-weight:750;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
+.settings-url-guide-title{margin-top:4px;font-size:19px;font-weight:750;color:var(--text-primary)}
+.settings-url-guide-subtitle{margin-top:6px;color:var(--text-secondary);font-size:12px;line-height:1.55}
+.settings-url-guide-close{width:30px;height:30px;flex:0 0 30px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:1px solid rgba(var(--accent-rgb),.16);border-radius:11px;background:rgba(255,255,255,.5);color:var(--text-muted);cursor:pointer}
+.settings-url-guide-close svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.settings-url-guide-close:hover,.settings-url-guide-close:focus-visible{color:var(--accent);border-color:rgba(var(--accent-rgb),.34);outline:none}
+.url-guide-demo{display:flex;flex-direction:column;gap:9px;padding:11px;border:1px solid rgba(var(--accent-rgb),.16);border-radius:17px;background:rgba(255,255,255,.42)}
+.url-guide-browser{overflow:hidden;border:1px solid rgba(var(--accent-rgb),.18);border-radius:13px;background:rgba(255,255,255,.58)}
+.url-guide-browser-bar{height:27px;display:flex;align-items:center;gap:5px;padding:0 10px;border-bottom:1px solid rgba(var(--accent-rgb),.12);background:rgba(255,255,255,.42)}
+.url-guide-browser-dot{width:6px;height:6px;border-radius:50%;background:rgba(var(--accent-rgb),.42)}
+.url-guide-url{min-height:44px;padding:9px 11px;box-sizing:border-box;color:var(--text-primary);font:11px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+.url-guide-url-base{color:var(--text-muted)}
+.url-guide-url-part{display:none;border-radius:4px;transition:background .2s ease,color .2s ease}
+.url-guide-url-part.is-visible{display:inline;animation:urlGuidePartIn .24s ease both}
+.url-guide-url-part.is-active{background:rgba(var(--accent-rgb),.18);color:var(--accent);box-shadow:0 0 0 2px rgba(var(--accent-rgb),.08)}
+@keyframes urlGuidePartIn{from{opacity:0;filter:blur(3px);transform:translateY(3px)}to{opacity:1;filter:none;transform:none}}
+.url-guide-step-status{color:var(--text-secondary);font-size:11px;line-height:1.45}
+.url-guide-demo-footer{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.url-guide-step-label{min-height:18px;color:var(--text-muted);font-size:10px;line-height:1.5}
+.url-guide-replay{min-height:28px;padding:4px 9px;border:1px solid rgba(var(--accent-rgb),.18);border-radius:9px;background:rgba(255,255,255,.56);color:var(--accent);font-size:10px;font-weight:700;cursor:pointer}
+.url-guide-replay:hover,.url-guide-replay:focus-visible{background:rgba(var(--accent-rgb),.1);outline:none}
+.url-guide-table-wrap{width:100%;overflow:auto;border:1px solid rgba(var(--accent-rgb),.15);border-radius:13px}
+.url-guide-table{width:100%;border-collapse:collapse;color:var(--text-secondary);font-size:11px;line-height:1.5}
+.url-guide-table th,.url-guide-table td{padding:8px 10px;text-align:left;vertical-align:top;border-bottom:1px solid rgba(var(--accent-rgb),.11)}
+.url-guide-table thead th{background:rgba(var(--accent-rgb),.08);color:var(--text-primary);font-weight:750;white-space:nowrap}
+.url-guide-table tbody tr:last-child td{border-bottom:0}
+.url-guide-table tbody tr.is-active{background:rgba(var(--accent-rgb),.11)}
+.url-guide-table td:first-child{white-space:nowrap;color:var(--text-primary);font-weight:700}
+.url-guide-table code{padding:1px 4px;border-radius:4px;background:rgba(var(--accent-rgb),.08);font:10px ui-monospace,SFMono-Regular,Menlo,monospace}
+[data-theme="dark"] .settings-url-guide-overlay{background:linear-gradient(180deg,rgba(19,34,56,.78),rgba(18,31,53,.82))}
+[data-theme="dark"] .settings-url-guide-card{border-color:rgba(94,218,255,.2);background:linear-gradient(180deg,rgba(29,44,67,.98),rgba(19,32,54,.96));box-shadow:0 24px 60px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.08)}
+[data-theme="dark"] .settings-url-guide-close,[data-theme="dark"] .url-guide-replay{background:rgba(11,24,44,.52);border-color:rgba(94,218,255,.2);color:#aeeeff}
+[data-theme="dark"] .url-guide-demo{border-color:rgba(94,218,255,.18);background:rgba(11,24,44,.4)}
+[data-theme="dark"] .url-guide-browser{border-color:rgba(94,218,255,.2);background:rgba(11,24,44,.68)}
+[data-theme="dark"] .url-guide-browser-bar{border-color:rgba(94,218,255,.12);background:rgba(11,24,44,.74)}
+[data-theme="dark"] .url-guide-url-part.is-active{background:rgba(94,218,255,.16);color:#76e6ff}
+[data-theme="dark"] .url-guide-table-wrap{border-color:rgba(94,218,255,.16)}
+[data-theme="dark"] .url-guide-table th,[data-theme="dark"] .url-guide-table td{border-color:rgba(94,218,255,.11)}
+[data-theme="dark"] .url-guide-table thead th{background:rgba(94,218,255,.09);color:#eaf7ff}
+[data-theme="dark"] .url-guide-table tbody tr.is-active{background:rgba(94,218,255,.1)}
+[data-theme="dark"] .url-guide-table code{background:rgba(94,218,255,.1);color:#b6eeff}
+@media(max-width:560px){.settings-url-guide-card{padding:15px 12px}.url-guide-demo{padding:8px}.url-guide-table th,.url-guide-table td{padding:7px 6px;font-size:10px}}
 .settings-voice-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .settings-voice-kicker{font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#0a9dff}
 .settings-voice-title{margin-top:4px;font-size:18px;font-weight:700;color:var(--text-primary)}
@@ -3142,6 +3192,7 @@ body.queued-center-sort-active,body.queued-center-sort-active *{user-select:none
 [data-theme="dark"] .settings-media-overlay{background:linear-gradient(180deg,rgba(8,16,30,.82),rgba(7,15,29,.86))}
 [data-theme="dark"] .settings-panel.media-config-active{background:transparent;border-color:transparent;box-shadow:none}
 [data-theme="dark"] .settings-panel.curl-import-active{background:transparent;border-color:transparent;box-shadow:none}
+[data-theme="dark"] .settings-panel.system-env-active,[data-theme="dark"] .settings-panel.url-session-guide-active{background:transparent;border-color:transparent;box-shadow:none}
 [data-theme="dark"] .settings-media-card{border-color:rgba(169,190,227,.18);background:linear-gradient(180deg,rgba(16,27,46,.96),rgba(10,20,38,.92));box-shadow:0 28px 64px rgba(0,0,0,.36),inset 0 1px 0 rgba(255,255,255,.08)}
 [data-theme="dark"] .settings-media-kicker{color:#78d9ff}
 [data-theme="dark"] .settings-media-close{background:rgba(255,255,255,.08);color:#d4def2;box-shadow:none}
@@ -7447,11 +7498,14 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
           <button class="settings-copy-btn settings-host-btn" id="settingsHostBtn" type="button" onclick="openRuntimeHostPanelFromSettings()" title="修改服务地址" aria-label="修改服务地址" hidden>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h.01M7 12h.01M7 16h.01M11 8h6M11 12h6M11 16h6"/></svg>
           </button>
-          <button class="settings-copy-btn" id="settingsCopyDeviceBtn" type="button" onclick="copyRuntimeDeviceId()" title="复制 deviceId">
+          <button class="settings-copy-btn" id="settingsCopyDeviceBtn" type="button" onclick="copyRuntimeDeviceId()" title="复制 DeviceID，也可使用 integration api device-id">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="10" height="10" rx="2"/><path d="M15 9V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/></svg>
           </button>
           <button class="settings-copy-btn settings-env-btn" id="settingsEnvironmentBtn" type="button" onclick="openSystemEnvironmentPanel()" title="系统环境变量" aria-label="系统环境变量">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 9h4M7 13h2M15 9h2M13 13h4"/></svg>
+          </button>
+          <button class="settings-copy-btn settings-url-guide-btn" id="settingsURLSessionGuideBtn" type="button" onclick="openURLSessionGuide(event)" title="URL 创建会话说明" aria-label="URL 创建会话说明" aria-controls="urlSessionGuideOverlay">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.07 0l2.12-2.12a5 5 0 0 0-7.07-7.07L10.9 5.02"/><path d="M14 11a5 5 0 0 0-7.07 0L4.81 13.1a5 5 0 0 0 7.07 7.07l1.22-1.21"/></svg>
           </button>
           <span class="settings-version" id="settingsVersion" hidden aria-label="版本号"></span>
         </div>
@@ -7539,7 +7593,7 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
           </div>
         </div>
         <div class="form-group" id="settingsModelConfigGroup">
-          <label class="form-label">模型与密钥</label>
+          <label class="form-label" title="可使用 integration token --provider 服务商名称 查看密钥">模型与密钥</label>
           <div id="modelEntries"></div>
           <button class="add-model-btn" onclick="addModelEntry()">+ 添加模型</button>
           <div class="settings-access-note" id="settingsAccessNote"></div>
@@ -7583,6 +7637,42 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
           <button class="btn btn-primary" id="systemEnvironmentPrimaryBtn" type="button" onclick="handleSystemEnvironmentPrimaryAction()">选择</button>
         </div>
       </div>
+    </div>
+    <div class="settings-url-guide-overlay" id="urlSessionGuideOverlay" aria-hidden="true" onclick="handleURLSessionGuideOverlayClick(event)">
+      <section class="settings-url-guide-card" id="urlSessionGuideCard" role="dialog" aria-modal="true" aria-labelledby="urlSessionGuideTitle" onclick="event.stopPropagation()">
+        <div class="settings-url-guide-head">
+          <div>
+            <div class="settings-url-guide-kicker">URL SESSION GUIDE</div>
+            <div class="settings-url-guide-title" id="urlSessionGuideTitle">从 URL 创建会话</div>
+            <div class="settings-url-guide-subtitle">通过参数创建会话内容</div>
+          </div>
+          <button class="settings-url-guide-close" type="button" onclick="closeURLSessionGuide()" title="关闭" aria-label="关闭">
+            <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="url-guide-demo" id="urlSessionGuideAnimation" aria-label="URL 参数逐步出现的演示">
+          <div class="url-guide-browser">
+            <div class="url-guide-browser-bar"><span class="url-guide-browser-dot"></span><span class="url-guide-browser-dot"></span><span class="url-guide-browser-dot"></span></div>
+            <div class="url-guide-url" id="urlSessionGuideUrl" aria-live="polite">
+              <span class="url-guide-url-base" id="urlSessionGuideBase"></span><span class="url-guide-url-part" data-url-guide-param="query">&amp;query=你好</span><span class="url-guide-url-part" data-url-guide-param="tid">&amp;tid=xxx</span>
+            </div>
+          </div>
+          <div class="url-guide-step-status" id="urlSessionGuideStatus" aria-live="polite">在当前 Site 地址后添加 query 和 tid。</div>
+          <div class="url-guide-demo-footer"><span class="url-guide-step-label" id="urlSessionGuideStepLabel" aria-live="polite">演示将自动播放</span><button class="url-guide-replay" type="button" onclick="replayURLSessionGuideAnimation()">重播演示</button></div>
+        </div>
+        <div class="url-guide-table-wrap">
+          <table class="url-guide-table">
+            <thead><tr><th>参数</th><th>必填</th><th>作用</th></tr></thead>
+            <tbody>
+              <tr data-url-guide-row="query"><td><code>query</code></td><td>是</td><td>要提交的消息内容</td></tr>
+              <tr data-url-guide-row="tid"><td><code>tid</code></td><td>是</td><td>消息唯一标识，用来阻止重复提交</td></tr>
+              <tr data-url-guide-row="agent"><td><code>agent</code></td><td>否</td><td>目标Agent，默认使用页面当前配置</td></tr>
+              <tr data-url-guide-row="chat"><td><code>chat</code></td><td>否</td><td>目标会话ID，复用已有会话，不存在时自动创建，默认使用页面当前配置</td></tr>
+              <tr data-url-guide-row="create"><td><code>create=force</code></td><td>否</td><td>忽略会话上限，强制创建</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
     <div class="settings-voice-overlay" id="voiceConfigOverlay" aria-hidden="true" onclick="handleVoiceConfigOverlayClick(event)">
       <div class="settings-voice-card" id="voiceConfigCard" onclick="event.stopPropagation()">
@@ -8083,6 +8173,8 @@ function parseURLQueryRequest() {
       tid: String(get('tid') || '').trim(),
       agent: String(get('agent') || '').trim(),
       chat: String(get('chat') || '').trim(),
+      create: String(get('create') || '').trim(),
+      createPresent: !!((fragmentParams && fragmentParams.has('create')) || searchParams.has('create')),
       queryPresent: true
     };
   } catch {
@@ -8097,7 +8189,7 @@ let urlQueryRuntimeReady = false;
 const scheduledURLQueryRequestKeys = new Set();
 function scheduleURLQueryRequest(request) {
   if (!request) return;
-  const requestKey = JSON.stringify([request.query, request.tid, request.agent, request.chat]);
+  const requestKey = JSON.stringify([request.query, request.tid, request.agent, request.chat, request.create, !!request.createPresent]);
   if (scheduledURLQueryRequestKeys.has(requestKey)) return;
   scheduledURLQueryRequestKeys.add(requestKey);
   window.setTimeout(() => {
@@ -16898,6 +16990,15 @@ function releaseSwitchedChatAutoReloadLock() {
   if (!switchedChatAutoReloadLockActive) return;
   switchedChatAutoReloadLockActive = false;
   setChatHistoryLock(false);
+}
+
+function cancelSwitchedChatAutoReload() {
+  if (switchedChatAutoReloadTimer) {
+    clearTimeout(switchedChatAutoReloadTimer);
+    switchedChatAutoReloadTimer = 0;
+  }
+  switchedChatAutoReloadSeq += 1;
+  releaseSwitchedChatAutoReloadLock();
 }
 
 function holdSwitchedChatAutoReloadLock(desc) {
@@ -35273,25 +35374,39 @@ function openSessionRecoveryOverlay(event) {
   void loadSessionRecoveryPage(1);
 }
 
-function restoreSessionRecoveryCandidate(index) {
-  if (sessionRecoveryState.loading) return;
-  const candidate = (sessionRecoveryState.candidates || [])[Number(index)];
-  if (!candidate || !candidate.chatId) return;
-  const chatId = candidate.chatId;
-  if (state.chats[chatId]) {
-    closeSessionRecoveryOverlay();
-    switchChat(chatId);
-    return;
+function ensureSessionRecoveryChatShell(candidate, options = {}) {
+  const item = normalizeSessionRecoveryCandidate(candidate);
+  const chatId = item.chatId;
+  const opts = options && typeof options === 'object' ? options : {};
+  if (!chatId) return { ok: false, limitReached: false };
+
+  const existingChat = state.chats[chatId];
+  if (existingChat) {
+    let changed = false;
+    if (!state.chatOrder.includes(chatId)) {
+      state.chatOrder.unshift(chatId);
+      changed = true;
+    }
+    if (!chatAgents[chatId] && item.agentId) {
+      chatAgents[chatId] = item.agentId;
+      changed = true;
+    }
+    if (changed) {
+      saveChats();
+      renderChatList();
+    }
+    return { ok: true, created: false, chatId };
   }
-  if (state.chatOrder.length >= 10) {
-    closeSessionRecoveryOverlay();
-    showLimitToast();
-    return;
+
+  if (state.chatOrder.length >= 10 && !opts.bypassSessionLimit) {
+    return { ok: false, limitReached: true, chatId };
   }
+  deletedChatIds.delete(chatId);
+  state.chatOrder = state.chatOrder.filter(id => id !== chatId);
   state.chats[chatId] = {
     id: chatId,
     messages: [],
-    lastMsg: candidate.lastPrompt,
+    lastMsg: item.lastPrompt || '新会话',
     lastCompletionNoticeAt: '',
     coldHistoryTailAt: '',
     coldHistoryTailId: 0,
@@ -35300,17 +35415,30 @@ function restoreSessionRecoveryCandidate(index) {
     historyHasMore: false
   };
   state.chatOrder.unshift(chatId);
-  if (candidate.agentId) chatAgents[chatId] = candidate.agentId;
+  if (item.agentId) chatAgents[chatId] = item.agentId;
   chatThinking[chatId] = false;
   chatReasoningEffort[chatId] = 'medium';
   chatVerify[chatId] = false;
   chatHtmlOutput[chatId] = false;
   chatSwarm[chatId] = false;
   clearChatSandbox(chatId);
-  closeSessionRecoveryOverlay();
   saveChats();
-  switchChat(chatId);
   renderChatList();
+  return { ok: true, created: true, chatId };
+}
+
+function restoreSessionRecoveryCandidate(index) {
+  if (sessionRecoveryState.loading) return;
+  const candidate = (sessionRecoveryState.candidates || [])[Number(index)];
+  if (!candidate || !candidate.chatId) return;
+  const result = ensureSessionRecoveryChatShell(candidate);
+  if (!result.ok) {
+    closeSessionRecoveryOverlay();
+    if (result.limitReached) showLimitToast();
+    return;
+  }
+  closeSessionRecoveryOverlay();
+  switchChat(result.chatId);
 }
 
 function focusCustomChatIdInput(selectText) {
@@ -35394,12 +35522,13 @@ function handleNewChatButtonClick() {
   createNewChat();
 }
 
-function createNewChat(preferredId) {
+function createNewChat(preferredId, options = {}) {
+  const createOptions = options && typeof options === 'object' ? options : {};
   if (isVoiceInputSessionLocked()) return false;
   closeQuickFanMenu();
   closeAllSkillExtractPopovers();
   closeInstallAppPopover();
-  if (state.chatOrder.length >= 10) {
+  if (state.chatOrder.length >= 10 && !createOptions.bypassSessionLimit) {
     showLimitToast();
     return false;
   }
@@ -35591,7 +35720,8 @@ function bindDeleteConfirmActions() {
   });
 }
 
-function switchChat(id) {
+function switchChat(id, options = {}) {
+  const switchOptions = options && typeof options === 'object' ? options : {};
   if (isVoiceInputSessionLocked()) return;
   if (state.activeChat === id) {
     if (clearChatCompletionStar(id)) renderChatList();
@@ -35654,6 +35784,7 @@ function switchChat(id) {
     const shouldResumeRestorePolling = shouldResumeChatPolling(id);
     const hasPendingCancellationConfirmation = isChatCancellationConfirmationPending(id);
     const useSessionRestoreLock = !!(
+      !switchOptions.skipAutoReload &&
       state.chats[id] &&
       shouldLockChatRestoreOnSwitch(id) &&
       !hasLiveChatStream &&
@@ -35721,7 +35852,7 @@ function switchChat(id) {
     updateChatAsyncUI(id);
     if (vfsCurrentPath) vfsRefresh();
     clearRestoreNoDataTip(id);
-    if (!hasLiveChatStream && !shouldResumeRestorePolling && !hasPendingCancellationConfirmation) {
+    if (!switchOptions.skipAutoReload && !hasLiveChatStream && !shouldResumeRestorePolling && !hasPendingCancellationConfirmation) {
       scheduleSwitchedChatAutoReload(id, {
         delayMs: 120,
         holdUiLockDesc: useSessionRestoreLock ? '正在恢复会话内容' : ''
@@ -35822,10 +35953,10 @@ function showUrlQueryNotice(title, message, duplicateCountdownSeconds) {
 function clearUrlQueryParamsAndReload() {
   try {
     const url = new URL(location.href);
-    ['query', 'agent', 'chat', 'tid'].forEach(key => url.searchParams.delete(key));
+    ['query', 'agent', 'chat', 'tid', 'create'].forEach(key => url.searchParams.delete(key));
     const params = parseAppFragmentParams(url.hash);
     if (params) {
-      ['query', 'agent', 'chat', 'tid'].forEach(key => params.delete(key));
+      ['query', 'agent', 'chat', 'tid', 'create'].forEach(key => params.delete(key));
       const remaining = params.toString();
       url.hash = remaining ? '#app&' + remaining : '#app';
     }
@@ -35894,6 +36025,11 @@ function applyURLQueryAgentToChat(chatId, agentId) {
 
 async function processInitialUrlQueryRequest(request = initialUrlQueryRequest) {
   if (!request) return;
+  if (request.createPresent && request.create !== 'force') {
+    showUrlQueryNotice('参数错误', 'create 参数只支持 force。', 0);
+    return;
+  }
+  const forceCreate = request.create === 'force';
   if (!request.tid) {
     showUrlQueryNotice('URL 请求错误', '检测到 query 参数，但缺少必需的 tid 参数。', 0);
     return;
@@ -35924,21 +36060,48 @@ async function processInitialUrlQueryRequest(request = initialUrlQueryRequest) {
     return;
   }
 
-  let chatId = String(request.chat || initialUrlQueryDefaultChatId || '').trim();
-  const shouldCreateChat = !chatId || !state.chats[chatId];
-  if (shouldCreateChat && state.chatOrder.length >= 10) {
-    showUrlQueryNotice('URL 请求错误', '会话数量已达上限（10个），无法创建目标会话。', 0);
+  const requestedChatId = String(request.chat || '').trim();
+  const requestedChatBefore = requestedChatId ? state.chats[requestedChatId] : null;
+  const shouldRestoreForceTargetHistory = !!(
+    forceCreate &&
+    requestedChatId &&
+    (!requestedChatBefore || shouldUseColdHistoryRestore(requestedChatId))
+  );
+  let chatId = '';
+  let shouldCreateChat = false;
+  if (forceCreate) {
+    chatId = requestedChatId;
+    if (!chatId) {
+      shouldCreateChat = true;
+    } else {
+      const recoveredShell = ensureSessionRecoveryChatShell({ chatId, agentId }, { bypassSessionLimit: true });
+      if (!recoveredShell.ok) {
+        showUrlQueryNotice('URL 请求错误', '无法创建目标会话。', 0);
+        return;
+      }
+      chatId = recoveredShell.chatId;
+    }
+  } else {
+    chatId = String(requestedChatId || initialUrlQueryDefaultChatId || '').trim();
+    shouldCreateChat = !chatId || !state.chats[chatId];
+  }
+  if (shouldCreateChat && state.chatOrder.length >= 10 && !forceCreate) {
+    showUrlQueryNotice('会话已达上限', '无法创建会话', 0);
     return;
   }
   if (shouldCreateChat) {
-    if (!chatId) chatId = '';
-    if (!createNewChat(chatId || undefined)) {
-      showUrlQueryNotice('URL 请求错误', '无法创建目标会话。', 0);
+    if (!createNewChat(chatId || undefined, { bypassSessionLimit: forceCreate })) {
+      const reachedSessionLimit = !forceCreate && state.chatOrder.length >= 10;
+      showUrlQueryNotice(
+        reachedSessionLimit ? '会话已达上限' : 'URL 请求错误',
+        reachedSessionLimit ? '无法创建会话' : '无法创建目标会话。',
+        0
+      );
       return;
     }
     chatId = String(state.activeChat || '').trim();
   } else if (state.activeChat !== chatId) {
-    switchChat(chatId);
+    switchChat(chatId, { skipAutoReload: shouldRestoreForceTargetHistory });
   }
   if (!chatId || !state.chats[chatId]) {
     showUrlQueryNotice('URL 请求错误', '无法确定目标会话。', 0);
@@ -35948,7 +36111,26 @@ async function processInitialUrlQueryRequest(request = initialUrlQueryRequest) {
     showUrlQueryNotice('URL 请求错误', '无法绑定目标 Agent 和会话。', 0);
     return;
   }
-  if (state.activeChat !== chatId) switchChat(chatId);
+  if (state.activeChat !== chatId) {
+    switchChat(chatId, { skipAutoReload: shouldRestoreForceTargetHistory });
+  }
+
+  if (shouldRestoreForceTargetHistory) {
+    cancelSwitchedChatAutoReload();
+    const restoreResult = await reloadVisibleChatRecords(chatId, {
+      silent: false,
+      suppressSuccessToast: true,
+      passiveUi: true,
+      showNoDataTip: true,
+      toastPlacement: 'vfs',
+      noDataTipPlacement: 'vfs',
+      uiLockDesc: '正在恢复会话内容'
+    });
+    if (!restoreResult || !restoreResult.ok) {
+      showUrlQueryNotice('URL 请求失败', '无法恢复目标会话历史，query 未发送。', 0);
+      return;
+    }
+  }
 
   const requestOptions = {
     chatId,
@@ -40704,6 +40886,8 @@ let systemEnvironmentDraft = null;
 let systemEnvironmentDetected = {};
 let systemEnvironmentInitialPayload = {};
 let systemEnvironmentPickerSelection = new Set();
+let urlSessionGuideAnimationTimer = 0;
+let urlSessionGuideAnimationToken = 0;
 const SYSTEM_ENVIRONMENT_FIELDS = [
   { key: 'language', label: '系统语言' },
   { key: 'region', label: '国家/地区' },
@@ -40978,6 +41162,95 @@ async function saveSystemEnvironmentPanel() {
   } finally {
     if (saveButton) saveButton.disabled = false;
   }
+}
+
+const URL_SESSION_GUIDE_PARAMS = ['query', 'tid'];
+const URL_SESSION_GUIDE_STEP_TEXT = {
+  query: '添加 query=你好，指定这次要提交的消息内容。',
+  tid: '添加 tid=xxx，用消息唯一标识阻止重复提交。'
+};
+
+function openURLSessionGuide(event) {
+  if (event) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+  const settingsPanel = getSettingsPanel();
+  const overlay = document.getElementById('urlSessionGuideOverlay');
+  if (!settingsPanel || !overlay) return;
+  try {
+    const current = new URL(location.href);
+    const base = document.getElementById('urlSessionGuideBase');
+    if (base) base.textContent = current.origin + current.pathname + '#app';
+  } catch {}
+  settingsPanel.classList.add('url-session-guide-active');
+  overlay.classList.add('show');
+  overlay.setAttribute('aria-hidden', 'false');
+  replayURLSessionGuideAnimation();
+}
+
+function closeURLSessionGuide() {
+  if (urlSessionGuideAnimationTimer) {
+    clearTimeout(urlSessionGuideAnimationTimer);
+    urlSessionGuideAnimationTimer = 0;
+  }
+  urlSessionGuideAnimationToken += 1;
+  const overlay = document.getElementById('urlSessionGuideOverlay');
+  const settingsPanel = getSettingsPanel();
+  if (overlay) {
+    overlay.classList.remove('show');
+    overlay.setAttribute('aria-hidden', 'true');
+  }
+  if (settingsPanel) settingsPanel.classList.remove('url-session-guide-active');
+}
+
+function handleURLSessionGuideOverlayClick(event) {
+  if (event && event.target === event.currentTarget) closeURLSessionGuide();
+}
+
+function replayURLSessionGuideAnimation() {
+  const overlay = document.getElementById('urlSessionGuideOverlay');
+  if (!overlay || !overlay.classList.contains('show')) return;
+  if (urlSessionGuideAnimationTimer) clearTimeout(urlSessionGuideAnimationTimer);
+  const token = ++urlSessionGuideAnimationToken;
+  const parts = Array.from(overlay.querySelectorAll('[data-url-guide-param]'));
+  const rows = Array.from(overlay.querySelectorAll('[data-url-guide-row]'));
+  const status = document.getElementById('urlSessionGuideStatus');
+  const stepLabel = document.getElementById('urlSessionGuideStepLabel');
+
+  const showStep = step => {
+    if (token !== urlSessionGuideAnimationToken || !overlay.classList.contains('show')) return;
+    const activeParam = step > 0 && step <= URL_SESSION_GUIDE_PARAMS.length
+      ? URL_SESSION_GUIDE_PARAMS[step - 1]
+      : '';
+    parts.forEach((part, index) => {
+      const param = String(part.getAttribute('data-url-guide-param') || '');
+      const visible = index < Math.min(step, URL_SESSION_GUIDE_PARAMS.length);
+      part.classList.toggle('is-visible', visible);
+      part.classList.toggle('is-active', visible && param === activeParam);
+    });
+    rows.forEach(row => row.classList.toggle('is-active', !!activeParam && row.getAttribute('data-url-guide-row') === activeParam));
+    if (status) {
+      status.textContent = activeParam
+        ? URL_SESSION_GUIDE_STEP_TEXT[activeParam]
+        : step > URL_SESSION_GUIDE_PARAMS.length
+          ? '演示完成：query=你好 作为消息内容，tid=xxx 阻止重复提交。'
+          : '在当前 Site 地址后添加参数。';
+    }
+    if (stepLabel) {
+      stepLabel.textContent = activeParam
+        ? `第 ${step}/${URL_SESSION_GUIDE_PARAMS.length} 步 · ${activeParam}`
+        : step > URL_SESSION_GUIDE_PARAMS.length
+          ? '演示完成'
+          : '将演示 query 和 tid';
+    }
+    if (step <= URL_SESSION_GUIDE_PARAMS.length) {
+      urlSessionGuideAnimationTimer = window.setTimeout(() => showStep(step + 1), step === 0 ? 650 : 900);
+    } else {
+      urlSessionGuideAnimationTimer = 0;
+    }
+  };
+  showStep(0);
 }
 
 async function fetchDeviceIdFromMetadata() {
@@ -46510,6 +46783,7 @@ async function openSettings() {
   hideModelSelectToast();
   hideInputReloadConfirm();
   closeRuntimeHostPanel();
+  closeURLSessionGuide();
   closeSystemEnvironmentPanel();
   closeVoiceConfigPanel();
   updateSettingsHostButton();
@@ -46583,6 +46857,7 @@ function closeSettings(force) {
   cancelAllModelConfigurationTests({ silent: true });
   hideModelKeyHintPreview();
   hideModelConfigOverflowPreview();
+  closeURLSessionGuide();
   closeSystemEnvironmentPanel();
   closeVoiceConfigPanel();
   closeMediaConfigPanel({ force: true, restoreEntry: false, preserveDraft: false });
@@ -53122,13 +53397,17 @@ async function fetchAvailableAtSkills(agentId, chatId) {
   if (pending) return pending;
   const request = (async () => {
     try {
-      let url = '/api/skills?agentId=' + encodeURIComponent(resolvedAgentId);
+      let url = '/api/skills?agentId=' + encodeURIComponent(resolvedAgentId) + '&includeAlias=1';
       if (chatId) url += '&chatId=' + encodeURIComponent(chatId);
-      const resp = await fetch(url);
+      const resp = await fetch(url, { cache: 'no-store' });
       if (!resp.ok) return null;
       const skills = await resp.json();
       if (!Array.isArray(skills)) return [];
-      return skills.map(item => String(item || '').trim()).filter(Boolean);
+      return skills.map(item => {
+        const name = String(item && typeof item === 'object' ? item.name || '' : item || '').trim();
+        const alias = String(item && typeof item === 'object' ? item.alias || '' : '').trim();
+        return name ? { name, alias, displayName: alias || name } : null;
+      }).filter(Boolean);
     } catch {
       return null;
     }
@@ -53197,7 +53476,8 @@ async function showAtMenu() {
   const agentRequest = shouldLoadSwarmAgents ? fetchAvailableSwarmAgentList(agentId) : Promise.resolve([]);
   void Promise.all([skillRequest, agentRequest]).then(([skills, agents]) => {
     if (requestSeq !== atMenuAvailabilityRequestSeq || atSourceEl !== sourceEl || !menu.classList.contains('show')) return;
-    state._skillList = Array.isArray(skills) ? skills : [];
+    state._skillOptions = Array.isArray(skills) ? skills : [];
+    state._skillList = state._skillOptions.map(item => item.name);
     state._atAgentList = Array.isArray(agents) ? agents : [];
     if (skillItem) skillItem.style.display = state._skillList.length > 0 ? '' : 'none';
     if (agentItem) agentItem.style.display = state._atAgentList.length > 0 ? '' : 'none';
@@ -53452,21 +53732,23 @@ async function loadSkills() {
   const chatId = String(state.activeChat || '').trim();
   const agentId = String(getChatAgentId(chatId) || state.settings.agentId || '').trim();
   if (!agentId) { alert('请先在设置中选择 Agent'); return; }
-  const skills = await fetchAvailableAtSkills(agentId, chatId);
-  if (!Array.isArray(skills) || !skills.length) {
+  const options = await fetchAvailableAtSkills(agentId, chatId);
+  if (!Array.isArray(options) || !options.length) {
     state._skillList = [];
+    state._skillOptions = [];
     focusEditableInput(atSourceEl || document.getElementById('msgInput'));
     return;
   }
   const panel = document.getElementById(getAtSkillId());
   if (!panel) return;
   atSkillIdx = 0;
-  panel.innerHTML = skills.map((s, i) => {
+  panel.innerHTML = options.map((item, i) => {
     const cls = i === atSkillIdx ? ' active' : '';
-    return `<div class="at-skill-item${cls}" onclick="atPickSkill('${esc(s)}')">${esc(s)}</div>`;
+    return `<div class="at-skill-item${cls}" onclick="atPickSkill('${esc(item.name)}')">${esc(item.displayName)}</div>`;
   }).join('');
   panel.classList.add('show');
-  state._skillList = skills;
+  state._skillOptions = options;
+  state._skillList = options.map(item => item.name);
 }
 
 function atPickSkill(name) {

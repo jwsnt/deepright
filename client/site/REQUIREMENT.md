@@ -339,6 +339,15 @@ data: [DONE]
 > 新增自 iteration/20260505-5/REQUIREMENT.md
 + 左上角点击备忘录明细并查看进行对话恢复时，如果需要恢复通过/api/restore没有任何数据返回，通常是因为当前保存的的最后恢复时间晚于该备忘录消息
 
+### URL query 自动发送与会话创建
+> 新增自 iteration/20261226-2/REQUIREMENT.md
++ Site 支持从 URL search 和 `#app` fragment 读取 `query`、`agent`、`chat`、`tid`、`create`；同名参数以 fragment 为准。
++ `create` 缺失时按原有默认会话选择及 10 个会话上限处理；存在时只接受 `force`，其它值显示参数错误，不发送、不入队、不登记 `tid`。
++ `create=force` 按原样指定的 `chat` ID 确保会话可用：已有 ID 直接复用；已有但不在会话展示列表中的 ID 重新加入并展示；不存在时按该 ID 创建。未提供 `chat` 时创建新会话。强制模式跳过会话数量上限，不改写 URL 参数。
++ `create=force` 指定的会话在页面本地没有会话数据或没有可展示消息时，按“恢复历史会话”相同的本地会话登记与会话切换流程恢复服务端历史，恢复完成后再发送 URL query；恢复失败时提示错误，不发送 query、不登记 `tid`。
++ 普通 URL 创建触及上限时，提示标题为“会话已达上限”，内容为“无法创建会话”；手动新建会话仍沿用原限制。
++ 设置标题栏的系统环境变量图标右侧提供 URL 会话说明图标。点击后打开适配暖色、冷色主题的浮层，使用 `query=你好` 和 `tid=xxx` 逐步展示 URL 示例；不演示会话页面动画。参数表解释 `query`、`tid`、`agent`、`chat`、`create` 的作用。
+
 ### 左侧边栏（Sidebar）和会话列表
 > 新增自 iteration/20260419_11/REQUIREMENT.md
 + 对话框中用户气泡需要使用Markdown展示，但不影响输入框和左侧边栏（Sidebar）的会话历史
