@@ -40882,6 +40882,8 @@ let runtimeConfigRequest = null;
 let runtimePathDecorationRefreshRequest = null;
 let runtimeDeviceIdCache = '';
 let runtimeDeviceIdRequest = null;
+let runtimeDeviceIdCopyHintTimer = null;
+let runtimeDeviceIdCopyHintSeq = 0;
 let systemEnvironmentDraft = null;
 let systemEnvironmentDetected = {};
 let systemEnvironmentInitialPayload = {};
@@ -41387,14 +41389,29 @@ async function readRuntimeDeviceId(force) {
 async function copyRuntimeDeviceId() {
   if (isOnboardingActive()) return;
   if (startRemoteAgentTourOnboarding()) return;
+  if (runtimeDeviceIdCopyHintTimer) {
+    clearTimeout(runtimeDeviceIdCopyHintTimer);
+    runtimeDeviceIdCopyHintTimer = null;
+  }
+  const hintSeq = ++runtimeDeviceIdCopyHintSeq;
   const toastPlacement = isLeftSidebarCollapsed() ? 'center-top' : 'vfs';
   if (isSettingsOpen()) closeSettings(true);
   try {
     const deviceId = await readRuntimeDeviceId(false);
     await copyTextToClipboard(deviceId);
-    vfsShowUploadToast('注意唯一ID的安全性', false, { placement: toastPlacement });
+    if (hintSeq !== runtimeDeviceIdCopyHintSeq) return;
+    const securityMessage = '注意唯一ID的安全性';
+    vfsShowUploadToast(securityMessage, false, { placement: toastPlacement });
+    runtimeDeviceIdCopyHintTimer = setTimeout(() => {
+      runtimeDeviceIdCopyHintTimer = null;
+      if (hintSeq !== runtimeDeviceIdCopyHintSeq) return;
+      if (!vfsUploadToastState.visible || vfsUploadToastState.msg !== securityMessage) return;
+      vfsShowUploadToast('可通过 integration start --device 指定', false, { placement: toastPlacement });
+    }, 2000);
   } catch (err) {
-    vfsShowUploadToast('复制失败: ' + ((err && err.message) || '未知错误'), true, { placement: toastPlacement });
+    if (hintSeq === runtimeDeviceIdCopyHintSeq) {
+      vfsShowUploadToast('复制失败: ' + ((err && err.message) || '未知错误'), true, { placement: toastPlacement });
+    }
   }
 }
 
