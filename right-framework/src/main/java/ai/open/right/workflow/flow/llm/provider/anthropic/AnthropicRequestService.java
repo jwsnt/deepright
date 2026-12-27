@@ -36,6 +36,8 @@ public class AnthropicRequestService extends ProviderRequestService<AnthropicReq
 
     protected String reasoningEffort;
 
+    protected String cacheScope;
+
     protected String model;
 
     protected String token;
@@ -109,6 +111,8 @@ public class AnthropicRequestService extends ProviderRequestService<AnthropicReq
     protected void extra(AnthropicRequest request, LLMConfig llmConfig, LLMQuery llmQuery) throws Exception {
         // 默认开启，"cache_control": { "type": "ephemeral" }
         // 子类可覆盖
+        // https://platform.claude.com/docs/en/build-with-claude/prompt-caching
+        request.setCacheScope(MapUtils.getString(llmQuery.getMetadata(), ProviderRequestService.KEY_INTERNAL + "cache_scope", this.cacheScope));
         request.setCacheControl(AnthropicRequestService.CACHE_CONTROL);
     }
 
@@ -120,6 +124,10 @@ public class AnthropicRequestService extends ProviderRequestService<AnthropicReq
 
         @Value("${anthropic.model.reasoningEffort:low}")
         protected String reasoningEffort;
+
+        // auto
+        @Value("${anthropic.model.cacheScope:system}")
+        protected String cacheScope;
 
         @Value("${anthropic.model:claude-sonnet-5}")
         protected String model;

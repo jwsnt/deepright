@@ -145,7 +145,7 @@ public class OpenAiRouter extends ProviderRouter<OpenAiRequest> {
             this.tools = null;
             this.buildExtraBody(openAiRequest);
             ///////////////////////////
-            // History -> FunCall -> System Prompt -> Mime/Query
+            // System Prompt -> History -> FunCall -> Mime/Query
             //////////////////////////
             // History
             this.buildFunCallRequest(openAiRequest);
@@ -158,6 +158,8 @@ public class OpenAiRouter extends ProviderRouter<OpenAiRequest> {
                 // An assistant message must follow a user message (DeepSeek)
                 this.appendQuery(openAiRequest);
             }
+            // https://developers.openai.com/api/docs/guides/prompt-caching
+            this.buildSystemPrompt(openAiRequest);
             this.buildFunCallResponse(openAiRequest);
             if (openAiRequest.hasFunCall()) {
                 this.tools = new ArrayList<OpenAiTool>();
@@ -208,15 +210,19 @@ public class OpenAiRouter extends ProviderRouter<OpenAiRequest> {
         }
 
         protected void buildUserQuery(OpenAiRequest openAiRequest) throws Exception {
-            if (!StringUtils.isEmpty(openAiRequest.getPrompt())) {
-                this.messages.add(new OpenAiContent(OpenAiContent.ROLE_SYSTEM, openAiRequest.getPrompt(), openAiRequest.getMessage().getCreated()));
-            }
             // Mime Query
             if (openAiRequest.hasMimeContext()) {
                 this.messages.add(new OpenAiContent(openAiRequest.getMediaContext(), openAiRequest.getOpenAiMedia(), openAiRequest.getMimeType(), openAiRequest.getMessage().getQuery(), openAiRequest.getMessage().getCreated()));
             } else {
                 // Text Query
                 this.messages.add(new OpenAiContent(OpenAiContent.ROLE_USER, openAiRequest.getMessage().getQuery(), openAiRequest.getMessage().getCreated()));
+            }
+        }
+
+        protected void buildSystemPrompt(OpenAiRequest openAiRequest) throws Exception {
+            if (!StringUtils.isEmpty(openAiRequest.getPrompt())) {
+                // 静态System Prompt固定在messages首位
+                this.messages.addFirst(new OpenAiContent(OpenAiContent.ROLE_SYSTEM, openAiRequest.getPrompt(), openAiRequest.getMessage().getCreated()));
             }
         }
 

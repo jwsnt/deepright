@@ -6,7 +6,6 @@ import ai.open.right.workflow.flow.llm.config.LLMConfig;
 import ai.open.right.workflow.flow.llm.config.LLMPromptService;
 import ai.open.right.workflow.flow.llm.provider.ProviderRequestService;
 import ai.open.right.workflow.flow.llm.provider.ProviderToken;
-import org.apache.commons.collections.MapUtils;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,6 +32,7 @@ public class AnthropicRequestServiceTest {
     @BeforeEach
     public void setUp() {
         // MockitoExtension 会自动处理 @Mock 和 @InjectMocks 的初始化
+        anthropicRequestService.setCacheScope(AnthropicRequest.CACHE_SCOPE_SYSTEM);
     }
 
     /**
@@ -91,6 +91,7 @@ public class AnthropicRequestServiceTest {
         AnthropicRequestService.InitConfig initConfig = new AnthropicRequestService.InitConfig();
         initConfig.setModel("claude-v1-config");
         initConfig.setToken("token-from-config");
+        initConfig.setCacheScope("auto");
         initConfig.setFunCallTimeout(10000);
 
         // 执行 Bean 创建方法
@@ -99,6 +100,7 @@ public class AnthropicRequestServiceTest {
         Assertions.assertNotNull(service, "Service should be created by InitConfig");
         Assertions.assertEquals("claude-v1-config", service.getModel(), "Model should be copied from config");
         Assertions.assertEquals("token-from-config", service.getToken(), "Token should be copied from config");
+        Assertions.assertEquals("auto", service.getCacheScope(), "Cache scope should be copied from config");
         Assertions.assertEquals(Integer.valueOf(10000), service.getFunCallTimeout(), "Timeout should be copied from config");
     }
 
@@ -117,7 +119,22 @@ public class AnthropicRequestServiceTest {
         anthropicRequestService.extra(request, llmConfig, ObjectBuilder.buildLLMQuery());
 
         Assertions.assertEquals(AnthropicRequestService.CACHE_CONTROL, request.getCacheControl());
+        Assertions.assertEquals(AnthropicRequest.CACHE_SCOPE_SYSTEM, request.getCacheScope());
         Assertions.assertNull(request.getExtraBody());
+    }
+
+    @Test
+    public void testExtra_metadataOverridesCacheScope() throws Exception {
+        AnthropicRequest request = new AnthropicRequest();
+        request.setMessage(new ai.open.right.workflow.flow.llm.MessageDelegate(ObjectBuilder.buildLLMQuery()));
+        LLMConfig llmConfig = new LLMConfig();
+        LLMQuery llmQuery = ObjectBuilder.buildLLMQuery();
+        llmQuery.getMetadata().put(ProviderRequestService.KEY_INTERNAL + "cache_scope", "auto");
+
+        anthropicRequestService.extra(request, llmConfig, llmQuery);
+
+        Assertions.assertEquals("auto", request.getCacheScope());
+        Assertions.assertEquals(AnthropicRequestService.CACHE_CONTROL, request.getCacheControl());
     }
 
     @Test

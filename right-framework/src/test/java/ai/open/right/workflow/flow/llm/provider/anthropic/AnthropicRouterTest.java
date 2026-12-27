@@ -158,6 +158,7 @@ public class AnthropicRouterTest {
         request.setPrompt("system prompt");
         request.setStream(true);
         request.setCacheControl(ImmutableMap.of("type", "ephemeral"));
+        request.setCacheScope(AnthropicRequest.CACHE_SCOPE_SYSTEM);
 
         Object body = anthropicRouter.body(request);
 
@@ -171,6 +172,26 @@ public class AnthropicRouterTest {
         Assertions.assertEquals("text", systemBlock.get("type"));
         Assertions.assertEquals("system prompt", systemBlock.get("text"));
         Assertions.assertEquals("ephemeral", ((Map<?, ?>) systemBlock.get("cache_control")).get("type"));
+        Map<?, ?> serializedBody = JsonUtils.read(JsonUtils.write(anthropicMessage), Map.class);
+        Assertions.assertFalse(serializedBody.containsKey("cache_control"));
+    }
+
+    @Test
+    public void testBody_withAutomaticCacheControl_setsTopLevelCacheControl() throws Exception {
+        AnthropicRequest request = new AnthropicRequest();
+        request.setMessage(new MessageDelegate(ObjectBuilder.buildLLMQuery()));
+        request.setModel("claude-3");
+        request.setPrompt("system prompt");
+        request.setCacheControl(AnthropicRequestService.CACHE_CONTROL);
+        request.setCacheScope("auto");
+
+        AnthropicRouter.AnthropicMessage message = (AnthropicRouter.AnthropicMessage) anthropicRouter.body(request);
+
+        Assertions.assertEquals("system prompt", message.getSystem());
+        Assertions.assertEquals(AnthropicRequestService.CACHE_CONTROL, message.getCacheControl());
+        Map<?, ?> serializedBody = JsonUtils.read(JsonUtils.write(message), Map.class);
+        Assertions.assertEquals(AnthropicRequestService.CACHE_CONTROL, serializedBody.get("cache_control"));
+        Assertions.assertEquals("system prompt", serializedBody.get("system"));
     }
 
     @Test

@@ -118,6 +118,35 @@ public class OpenAiRouterTest {
     }
 
     @Test
+    public void testOpenAiMessageKeepsSystemPromptBeforeHistory() throws Exception {
+        OpenAiRequest req = new OpenAiRequest();
+        Message msg = new MessageDelegate(ObjectBuilder.buildLLMQuery());
+        msg.setQuery("current");
+        req.setMessage(msg);
+        req.setPrompt("system prompt");
+
+        History history = new History();
+        history.setFunction(History.FUN_CHAT);
+        history.setRole(History.ROLE_ASSISTANT);
+        history.setType(History.TYPE_ANSWER);
+        history.setContent("previous answer");
+        history.setCreated(msg.getCreated() - 1);
+        msg.addHistory(history);
+
+        OpenAiRouter.OpenAiMessage message = new OpenAiRouter.OpenAiMessage(req);
+
+        Assert.assertEquals(4, message.getMessages().size());
+        Assert.assertEquals(OpenAiRouter.OpenAiContent.ROLE_SYSTEM, message.getMessages().get(0).getRole());
+        Assert.assertEquals("system prompt", message.getMessages().get(0).getContent());
+        Assert.assertEquals(OpenAiRouter.OpenAiContent.ROLE_USER, message.getMessages().get(1).getRole());
+        Assert.assertEquals("", message.getMessages().get(1).getContent());
+        Assert.assertEquals(OpenAiRouter.OpenAiContent.ROLE_ASSISTANT, message.getMessages().get(2).getRole());
+        Assert.assertEquals("previous answer", message.getMessages().get(2).getContent());
+        Assert.assertEquals(OpenAiRouter.OpenAiContent.ROLE_USER, message.getMessages().get(3).getRole());
+        Assert.assertEquals("current", message.getMessages().get(3).getContent());
+    }
+
+    @Test
     public void testOpenAiTool_propertiesNull_skipsParameters() throws Exception {
         LLMFunCall funCall = new LLMFunCall();
         funCall.setName("fn");

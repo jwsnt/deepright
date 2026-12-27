@@ -88,6 +88,7 @@ abstract public class GoogleRouter extends ProviderRouter<GoogleRequest> {
                 this.instruction = new GoogleInstruction(googleRequest.getPrompt());
                 ///////////////////////////
                 // System Prompt(top-level) -> History/FunCall/MimeQuery(sorted by created)
+                // https://ai.google.dev/gemini-api/docs/caching
                 //////////////////////////
                 if (googleRequest.getMessage().hasHistory()) {
                     this.buildHistories(googleRequest, googleRequest.getMessage().getHistories());

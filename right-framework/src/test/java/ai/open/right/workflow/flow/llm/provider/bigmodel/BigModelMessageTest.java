@@ -41,12 +41,12 @@ public class BigModelMessageTest {
         Assert.assertEquals(deepSeekMessage.getStream(), false);
         Assert.assertEquals(deepSeekMessage.getModel(), "deepseek-chat");
         Assert.assertEquals(4, deepSeekMessage.getMessages().size());
-        Assert.assertEquals("", deepSeekMessage.getMessages().get(0).getContent());
-        Assert.assertEquals("user", deepSeekMessage.getMessages().get(0).getRole());
-        Assert.assertEquals("Content", deepSeekMessage.getMessages().get(1).getContent());
-        Assert.assertEquals("assistant", deepSeekMessage.getMessages().get(1).getRole());
-        Assert.assertEquals("Prompt", deepSeekMessage.getMessages().get(2).getContent());
-        Assert.assertEquals("system", deepSeekMessage.getMessages().get(2).getRole());
+        Assert.assertEquals("Prompt", deepSeekMessage.getMessages().get(0).getContent());
+        Assert.assertEquals("system", deepSeekMessage.getMessages().get(0).getRole());
+        Assert.assertEquals("", deepSeekMessage.getMessages().get(1).getContent());
+        Assert.assertEquals("user", deepSeekMessage.getMessages().get(1).getRole());
+        Assert.assertEquals("Content", deepSeekMessage.getMessages().get(2).getContent());
+        Assert.assertEquals("assistant", deepSeekMessage.getMessages().get(2).getRole());
         Assert.assertEquals("MY QUERY", deepSeekMessage.getMessages().get(3).getContent());
         Assert.assertEquals("user", deepSeekMessage.getMessages().get(3).getRole());
     }

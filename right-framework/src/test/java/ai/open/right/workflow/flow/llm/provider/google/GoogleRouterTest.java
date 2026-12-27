@@ -139,6 +139,35 @@ public class GoogleRouterTest {
     }
 
     @Test
+    public void testGoogleMessageKeepsSystemInstructionSeparateAndQueryAfterHistory() throws Exception {
+        GoogleRequest request = new GoogleRequest();
+        request.setPrompt("System Prompt");
+        request.setMessage(new MessageDelegate(ObjectBuilder.buildLLMQuery()));
+        request.getMessage().setQuery("Current Query");
+
+        long currentCreated = request.getMessage().getCreated();
+        History userHistory = new History();
+        userHistory.setUser();
+        userHistory.setQuery();
+        userHistory.setContent("Previous Query");
+        userHistory.setCreated(currentCreated - 2);
+        History assistantHistory = new History();
+        assistantHistory.setAssistant();
+        assistantHistory.setAnswer();
+        assistantHistory.setContent("Previous Answer");
+        assistantHistory.setCreated(currentCreated - 1);
+        request.getMessage().addHistories(List.of(userHistory, assistantHistory));
+
+        GoogleRouter.GoogleMessage message = new GoogleRouter.GoogleMessage(request);
+
+        Assertions.assertEquals("System Prompt", message.getInstruction().getPart().getText());
+        Assertions.assertEquals(3, message.getContents().size());
+        Assertions.assertEquals("Previous Query", message.getContents().get(0).getParts().get(0).getText());
+        Assertions.assertEquals("Previous Answer", message.getContents().get(1).getParts().get(0).getText());
+        Assertions.assertEquals("Current Query", message.getContents().get(2).getParts().get(0).getText());
+    }
+
+    @Test
     public void testGoogleMessageWithMedia() throws Exception {
         GoogleRequest req = new GoogleRequest();
         req.setMessage(new MessageDelegate(ObjectBuilder.buildLLMQuery()));

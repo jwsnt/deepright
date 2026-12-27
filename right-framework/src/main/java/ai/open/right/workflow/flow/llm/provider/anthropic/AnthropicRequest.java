@@ -19,6 +19,8 @@ public class AnthropicRequest extends ProviderRequest {
 
     public static final DefaultMedia EMPTY = new DefaultMedia();
 
+    public static final String CACHE_SCOPE_SYSTEM = "system";
+
     // { "type": "json_object" }
     protected Map<String, Object> responseFormat;
 
@@ -32,6 +34,8 @@ public class AnthropicRequest extends ProviderRequest {
 
     protected Integer maxTokens;
 
+    protected String cacheScope;
+
     protected String mimeType;
 
     protected String model;
@@ -41,6 +45,10 @@ public class AnthropicRequest extends ProviderRequest {
     @Override
     public Map<String, Object> getResponseSchema() {
         return this.responseFormat;
+    }
+
+    public Boolean isCacheScope(String cacheScope) {
+        return StringUtils.equalsIgnoreCase(this.cacheScope, cacheScope);
     }
 
     public static class DefaultMedia implements AnthropicMedia {
@@ -78,15 +86,15 @@ public class AnthropicRequest extends ProviderRequest {
             return this.mimeTypes;
         }
 
+        protected String trimType(String type) throws Exception {
+            return StringUtils.startsWith(type, DefaultMedia.PREFIX) ? type.substring(PREFIX.length()) : type;
+        }
+
         protected void checkValid(String type) throws Exception {
             // 如果是Base64参数为inline:xxx
             if (!this.mimeTypes.contains(this.trimType(type))) {
                 throw new WorkflowException("The mime type is invalid: `" + type + "` and just support: " + ArrayUtils.toString(this.getMimes()), ProtocolCode.C915).needSilent();
             }
-        }
-
-        protected String trimType(String type) throws Exception {
-            return StringUtils.startsWith(type, DefaultMedia.PREFIX) ? type.substring(PREFIX.length()) : type;
         }
     }
 }

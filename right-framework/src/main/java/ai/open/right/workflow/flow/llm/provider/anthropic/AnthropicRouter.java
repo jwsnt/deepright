@@ -83,6 +83,9 @@ public class AnthropicRouter extends ProviderRouter<AnthropicRequest> {
         @JsonProperty("output_config")
         protected Map<String, Object> responseFormat;
 
+        @JsonProperty("cache_control")
+        protected Map<String, Object> cacheControl;
+
         @JsonProperty("messages")
         protected List<AnthropicContent> messages;
 
@@ -125,6 +128,7 @@ public class AnthropicRouter extends ProviderRouter<AnthropicRequest> {
             this.buildSystemPrompt(anthropicRequest);
             ///////////////////////////
             // System Prompt(top-level) -> History/FunCall/MimeQuery(sorted by created)
+            // https://platform.claude.com/docs/en/build-with-claude/prompt-caching
             //////////////////////////
             this.buildFunCallRequest(anthropicRequest);
             if (anthropicRequest.getMessage().hasHistory()) {
@@ -148,7 +152,7 @@ public class AnthropicRouter extends ProviderRouter<AnthropicRequest> {
 
         protected void buildSystemPrompt(AnthropicRequest anthropicRequest) throws Exception {
             Map<String, Object> cacheControl = anthropicRequest.getCacheControl();
-            if (!MapUtils.isEmpty(cacheControl)) {
+            if (!MapUtils.isEmpty(cacheControl) && anthropicRequest.isCacheScope(AnthropicRequest.CACHE_SCOPE_SYSTEM)) {
                 this.system = Collections.singletonList(ImmutableMap.of(
                         "type", "text",
                         "text", anthropicRequest.getPrompt(),
@@ -156,6 +160,7 @@ public class AnthropicRouter extends ProviderRouter<AnthropicRequest> {
                 ));
             } else {
                 this.system = anthropicRequest.getPrompt();
+                this.cacheControl = cacheControl;
             }
         }
 
