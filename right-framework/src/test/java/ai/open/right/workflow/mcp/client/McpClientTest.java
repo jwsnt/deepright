@@ -295,10 +295,12 @@ public class McpClientTest {
         Map<String, Object> result = new HashMap<>();
         result.put("protocolVersion", McpClient.VERSION);
         result.put("serverInfo", Collections.singletonMap("name", "server"));
+        result.put("instructions", "Use the server tools to count Unicode code points.");
         TestMcpClient client = new TestMcpClient(false, result, null);
 
         client.init("test");
 
+        Assert.assertEquals("Use the server tools to count Unicode code points.", client.getInstructions());
         Assert.assertEquals(2, client.requests.size());
         Assert.assertEquals(McpProtocol.PROTOCOL_INITIALIZE, client.requests.get(0).getProtocol());
         Assert.assertSame(McpClient.INITIAL, client.requests.get(0).getParams());
@@ -307,6 +309,17 @@ public class McpClientTest {
         Assert.assertEquals("right", Map.class.cast(initial.get("clientInfo")).get("name"));
         Assert.assertEquals(Collections.emptyMap(), initial.get("capabilities"));
         Assert.assertEquals(McpProtocol.PROTOCOL_INITIALIZED, client.requests.get(1).getProtocol());
+    }
+
+    @Test
+    public void testLegacyInitializationAllowsMissingInstructions() throws Exception {
+        Map<String, Object> result = new HashMap<>();
+        result.put("protocolVersion", McpClient.VERSION);
+        TestMcpClient client = new TestMcpClient(false, result, null);
+
+        client.init("test");
+
+        Assert.assertNull(client.getInstructions());
     }
 
     @Test
@@ -341,13 +354,26 @@ public class McpClientTest {
         Map<String, Object> result = new HashMap<>();
         result.put("supportedVersions", List.of("2025-06-18", McpModern.VERSION));
         result.put("_meta", Collections.singletonMap("io.modelcontextprotocol/serverInfo", Collections.singletonMap("name", "server")));
+        result.put("instructions", "Use the server tools to count Unicode code points.");
         TestMcpClient client = new TestMcpClient(true, null, result);
 
         client.init("test");
 
+        Assert.assertEquals("Use the server tools to count Unicode code points.", client.getInstructions());
         Assert.assertEquals(1, client.requests.size());
         Assert.assertEquals(McpProtocol.PROTOCOL_SERVER_DISCOVER, client.requests.getFirst().getProtocol());
         Assert.assertSame(McpModern.INITIAL, client.requests.getFirst().getParams());
+    }
+
+    @Test
+    public void testModernDiscoveryAllowsMissingInstructions() throws Exception {
+        Map<String, Object> result = new HashMap<>();
+        result.put("supportedVersions", List.of(McpModern.VERSION));
+        TestMcpClient client = new TestMcpClient(true, null, result);
+
+        client.init("test");
+
+        Assert.assertNull(client.getInstructions());
     }
 
     @Test

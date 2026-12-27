@@ -45,6 +45,8 @@ abstract public class McpClient implements Closeable {
 
     protected McpIOReader stdInput;
 
+    protected String instructions;
+
     // 逻辑超时
     protected Integer timeout;
 
@@ -211,9 +213,11 @@ abstract public class McpClient implements Closeable {
         Assert.notNull(result, "Result can not be empty");
         String protocol = MapUtils.getString(result, "protocolVersion");
         Assert.isTrue(StringUtils.equalsIgnoreCase(protocol, McpClient.VERSION), "Protocol version is error");
+        // 服务介绍，可能为空
+        this.instructions = MapUtils.getString(result, "instructions");
         if (log.isDebugEnabled()) {
             Map<String, Object> serverInfo = Map.class.cast(result.get("serverInfo"));
-            log.debug("Mcp server is ready={}", serverInfo);
+            log.debug("Mcp server is ready={}, instructions={}", serverInfo, this.instructions);
         }
         this.request(new McpRequest(McpProtocol.PROTOCOL_INITIALIZED));
     }
@@ -226,9 +230,11 @@ abstract public class McpClient implements Closeable {
         }
         List<String> versions = List.class.cast(MapUtils.getObject(result, "supportedVersions"));
         Assert.isTrue(!CollectionUtils.isEmpty(versions) && versions.contains(McpModern.VERSION), "Protocol version is error: " + versions);
+        // 服务介绍，可能为空
+        this.instructions = MapUtils.getString(result, "instructions");
         if (log.isDebugEnabled()) {
             Map<String, Object> meta = MapUtils.getMap(MapUtils.getMap(result, "_meta"), "io.modelcontextprotocol/serverInfo");
-            log.debug("Mcp server is ready={}", meta);
+            log.debug("Mcp server is ready={}, instructions={}", meta, this.instructions);
         }
     }
 
