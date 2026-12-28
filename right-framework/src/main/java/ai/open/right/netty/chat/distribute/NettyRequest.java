@@ -411,6 +411,17 @@ public class NettyRequest implements WorkflowTask {
         }
     }
 
+    @Getter
+    @Setter
+    public static class NettyMessage {
+
+        protected String content;
+
+        protected String role;
+
+        protected Long created;
+    }
+
     public static class NettyRequestChecker {
 
         public static void check(NettyRequest request) {

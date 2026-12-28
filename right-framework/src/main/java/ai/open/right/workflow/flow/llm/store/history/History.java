@@ -8,6 +8,12 @@ import ai.open.right.workflow.flow.WorkflowTask;
 import ai.open.right.workflow.flow.llm.provider.ProviderRequest;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonPropertyDescription;
+import com.fasterxml.jackson.core.JacksonException;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonToken;
+import com.fasterxml.jackson.databind.DeserializationContext;
+import com.fasterxml.jackson.databind.JsonDeserializer;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.fasterxml.jackson.module.jsonSchema.factories.SchemaFactoryWrapper;
 import lombok.Getter;
 import lombok.Setter;
@@ -17,6 +23,7 @@ import org.apache.commons.lang3.StringEscapeUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.util.Assert;
 
+import java.io.IOException;
 import java.util.*;
 
 @Setter
@@ -103,6 +110,7 @@ public class History {
     protected String chat;
 
     @JsonPropertyDescription("The role identifier: User=0, Assistant=1.")
+    @JsonDeserialize(using = RoleDeserializer.class)
     // user 0 / assistant 1
     protected Integer role;
 
@@ -268,5 +276,31 @@ public class History {
 
     public static List<History> mergeHistory(List<History> histories) {
         return History.mergeHistory(histories, System.lineSeparator());
+    }
+
+    public static class RoleDeserializer extends JsonDeserializer<Integer> {
+
+        @Override
+        public Integer deserialize(JsonParser parser, DeserializationContext context) throws IOException, JacksonException {
+            if (parser.currentToken() == JsonToken.VALUE_NUMBER_INT) {
+                return parser.getIntValue();
+            }
+            if (parser.currentToken() == JsonToken.VALUE_STRING) {
+                String value = parser.getText().trim();
+                if (StringUtils.equalsIgnoreCase(value, "assistant")) {
+                    return History.ROLE_ASSISTANT;
+                }
+                if (StringUtils.equalsIgnoreCase(value, "user")) {
+                    return History.ROLE_USER;
+                }
+                // 兼容 "1"
+                try {
+                    return Integer.valueOf(value);
+                } catch (NumberFormatException e) {
+                    throw context.weirdStringException(value, Integer.class, "The json value is invalid: " + value);
+                }
+            }
+            return Integer.class.cast(context.handleUnexpectedToken(Integer.class, parser));
+        }
     }
 }
