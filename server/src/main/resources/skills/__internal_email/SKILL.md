@@ -1,5 +1,6 @@
 ---
 name: __internal_email
+alias: 邮件
 description: 通过邮件（email）插件发送或回复邮件、发送图片或文件附件、诊断邮件插件配置时使用。触发词：邮件、email、发送邮件、回复邮件、邮件附件
 ---
 

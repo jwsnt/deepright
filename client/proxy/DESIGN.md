@@ -900,6 +900,8 @@ CLI `proxy log-skill ...` 直接复用同一导出函数 `exportRoundLog(...)`�
 
 因此这是“运行时技能视图”，不是纯文件系统枚举。
 
+主应用 `config/config.json.skills` 使用对象数组，每项以 `name` 作为技能标识，并可设置仅供菜单显示的 `alias`。默认 `/api/skills` 响应仍返回 name 字符串；`includeAlias=1` 响应提供 name/alias 菜单对象。alias 不进入 Proxy Agent metadata 或上游请求内容。
+
 ### `/skills_warning`
 
 `HandleSkillsWarning(...)` 读取共享 sqlite 中的 SKILL 解析告警。

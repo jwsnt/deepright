@@ -115,7 +115,7 @@ public class MixedSkillFetcher extends FileSystemFetcher {
             String suffix = this.buildSuffix(workTask, location, binary, name, path);
             return !binary ? prefix + this.replaceContent(workTask, name, path, this.removeHeader(pubData.getCmd())) + suffix : pubData.getCmd();
         } else {
-            // 服务端资源，反向写入CLI
+            // 非只读模式时，服务端资源，反向写入CLI
             String cliPath = this.buildPath(workTask, name, path);
             String content = this.buildContent(workTask, location, binary, name, path);
             // 创建目录并推送Skills

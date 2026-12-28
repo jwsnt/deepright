@@ -1364,6 +1364,26 @@ cd /path/to/deepright/cli/module/integration
 }
 ```
 
+读取已启用邮件插件的账号配置：
+
+```bash
+./integration env --agent cfg --name email
+```
+
+邮件插件 `email` 正在运行时，命令按行输出已填写的 `email_address`、`email_pop3`、`email_smtp` 和 `email_password`。`email_address` 对应插件 metadata 的 `email` 字段，其余输出键对应同名字段。未填写的字段不输出；插件未启动时不输出任何邮件配置。`--name email` 可省略 `--agent`，本机管理请求之外不返回这些值，响应设置为不可缓存。
+
+邮件插件已启动时，普通 `./integration env --agent cfg` 输出也会在标准环境字段后附加已填写的邮件配置，格式为 `key=value`。插件未启动时不追加邮件字段。
+
+读取已启用飞书插件配置：
+
+```bash
+./integration env --agent cfg --name feishu
+```
+
+命令按行输出飞书插件 metadata 中非空的 `appId`、`appSecret` 和 `mcp_url`，键名分别为 `feishu_appId`、`feishu_appSecret` 和 `feishu_mcp_url`。插件未启动时不输出飞书配置；未填写的字段会省略。`--name feishu` 可省略 `--agent`，查询仅限本机，且响应不可缓存。飞书插件已启动时，普通 `./integration env --agent cfg` 输出也会在标准环境字段和邮件字段后追加这些非空值。
+
+Integration CLI 根帮助和命令帮助均使用英文。运行 `./integration help` 查看命令列表，或在支持的命令后使用 `--help` / `-h` 查看参数说明。
+
 直接通过顶层 CLI 查看可用插件：
 
 ```bash
@@ -2837,7 +2857,7 @@ integration token --agentId demo-agent --model deepseek-chat --function cli/get 
 ## 本次更新
 
 - `GET /api/skills?agentId=xxx` 仍然先返回 Agent 自身的技能名
-- 主应用 `config/config.json` 中新增的 `skills` 数组会按顺序追加到返回结果
+- 主应用 `config/config.json.skills` 使用对象数组；每项的 `name` 会追加到技能列表，`alias` 仅用于 `includeAlias=1` 的 `@` 菜单显示
 - `__internal_cron` 不再由接口硬编码追加，改为完全由主应用 `config/config.json.skills` 控制
 - 当 `browser` 插件处于开启状态时，接口会追加 `__internal_browser`
 - 当 `remote` 插件处于开启状态时，接口会追加 `__internal_remote`
@@ -2850,11 +2870,13 @@ integration token --agentId demo-agent --model deepseek-chat --function cli/get 
 ```json
 {
   "skills": [
-    "__internal_cron",
-    "__internal_demo"
+    {"name": "__internal_cron", "alias": "定时任务"},
+    {"name": "__internal_demo", "alias": "演示技能"}
   ]
 }
 ```
+
+配置项使用对象格式，不读取旧字符串数组。普通 `/api/skills` 请求返回规范 name；Site 使用 `includeAlias=1` 获取菜单显示名。技能匹配和提交仍使用 name。
 
 ## HTTP 用法
 
@@ -2880,6 +2902,7 @@ GET /api/skills?agentId=A
 
 - `agentId` 仍为必填
 - `config/config.json.skills` 中声明了什么，接口就追加什么
+- 配置项的 `name` 是技能标识，非空 `alias` 只用于 `includeAlias=1` 的菜单显示
 - `browser`、`remote` 两个内部技能只会在对应插件实际开启时追加
 - 如果 `skills`、Agent 自身技能、插件内部技能之间出现重名，只保留一份
 

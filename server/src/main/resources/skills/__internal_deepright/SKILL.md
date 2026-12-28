@@ -1,5 +1,6 @@
 ---
 name: __internal_deepright
+alias: 内置命令
 description: 使用App内置命令管理当前Agent、插件、Connect配置、定时任务及运行时设置。触发关键字：deepright、dr
 ---
 

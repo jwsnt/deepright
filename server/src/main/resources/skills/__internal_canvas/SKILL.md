@@ -1,5 +1,6 @@
 ---
 name: __internal_canvas
+alias: 无限画布
 description: 创建、整理或修改可在DeepRight中打开的`.canvas`无限画布，用节点和连线表达流程、架构、因果、计划或思考结论时使用
 ---
 

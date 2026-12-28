@@ -1,5 +1,6 @@
 package ai.deepright.router.impl;
 
+import ai.deepright.feature.FeatureFlag;
 import ai.deepright.feature.FeatureUtils;
 import ai.deepright.router.RouterAgent;
 import ai.deepright.router.RouterDevice;
@@ -7,7 +8,6 @@ import ai.deepright.router.RouterKey;
 import ai.deepright.router.RouterService;
 import ai.open.right.WorkflowException;
 import ai.open.right.config.RedisConfig;
-import ai.open.right.protocol.ProtocolCode;
 import ai.open.right.utils.GzipUtils;
 import ai.open.right.utils.JsonUtils;
 import ai.open.right.utils.SpinExec;
@@ -178,8 +178,8 @@ public class DefRouterService implements RouterKey, RouterService {
                                             routerDevice.maskWorkspace().setMetadata(null);
                                             router.add(routerDevice);
                                         }
-                                    } else if (isExpire) {
-                                        // 过期的，最后异步删除
+                                    } else if (!FeatureFlag.isReadonly(workTask) && isExpire) {
+                                        // 非只读，过期的，最后异步删除
                                         expired = expired != null ? expired : new ArrayList<RouterDevice>();
                                         expired.add(routerDevice);
                                     }

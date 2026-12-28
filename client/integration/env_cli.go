@@ -13,12 +13,33 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"connect/connectsvc"
 )
 
 type integrationEnvironmentAgentDetails struct {
 	workspace     string
 	mcpPath       string
 	knowledgePath string
+}
+
+type integrationEnvironmentPluginField struct {
+	outputKey string
+	metaKey   string
+}
+
+var integrationEnvironmentPluginFields = map[string][]integrationEnvironmentPluginField{
+	"email": {
+		{outputKey: "email_address", metaKey: "email"},
+		{outputKey: "email_pop3", metaKey: "email_pop3"},
+		{outputKey: "email_smtp", metaKey: "email_smtp"},
+		{outputKey: "email_password", metaKey: "email_password"},
+	},
+	"feishu": {
+		{outputKey: "feishu_appId", metaKey: "appId"},
+		{outputKey: "feishu_appSecret", metaKey: "appSecret"},
+		{outputKey: "feishu_mcp_url", metaKey: "mcp_url"},
+	},
 }
 
 // Cache the Agent metadata fields used by integration env so resident-service
@@ -99,8 +120,21 @@ func handleIntegrationEnvironmentCLI() http.HandlerFunc {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
+		args := r.URL.Query()["arg"]
+		sensitivePlugin := integrationEnvironmentArgsSelectSensitivePlugin(args)
+		requestIsLocal := isLocalManagementRequest(r)
+		if sensitivePlugin != "" || requestIsLocal {
+			w.Header().Set("Cache-Control", "no-store")
+		}
+		if sensitivePlugin != "" && !requestIsLocal {
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			w.Header().Set("X-Integration-CLI-Exit-Code", "1")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = fmt.Fprintf(w, "env: --name %s is available only to local requests\n", sensitivePlugin)
+			return
+		}
 		var stdout, stderr bytes.Buffer
-		code := runIntegrationEnvironmentCLILocal(r.URL.Query()["arg"], &stdout, &stderr)
+		code := runIntegrationEnvironmentCLILocalWithDefaultPluginValues(args, &stdout, &stderr, requestIsLocal)
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("X-Integration-CLI-Exit-Code", strconv.Itoa(code))
 		if code != 0 {
@@ -117,15 +151,25 @@ func handleIntegrationEnvironmentCLI() http.HandlerFunc {
 }
 
 func runIntegrationEnvironmentCLILocal(args []string, stdout, stderr io.Writer) int {
+	return runIntegrationEnvironmentCLILocalWithDefaultPluginValues(args, stdout, stderr, true)
+}
+
+func runIntegrationEnvironmentCLILocalWithDefaultPluginValues(args []string, stdout, stderr io.Writer, includePluginValuesInDefault bool) int {
 	fs := flag.NewFlagSet("integration env", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	agentID := fs.String("agent", "", "Agent directory name")
-	name := fs.String("name", "", "Only print one value: workspace, origin, mcp, git, git_data, knowledge, language, region, brand, or model")
+	name := fs.String("name", "", "Only print one value or plugin settings: workspace, origin, mcp, git, git_data, knowledge, language, region, brand, model, email, or feishu")
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "用法：")
+		fmt.Fprintln(stderr, "Usage:")
 		fmt.Fprintln(stderr, "  integration env --agent NAME [--name KEY]")
-		fmt.Fprintln(stderr, "逐行输出指定 Agent 的工作空间、origin、MCP 配置路径、git 路径、git 数据目录、知识库路径及有效系统环境值，格式为 key=value。")
-		fmt.Fprintln(stderr, "--name 可选：workspace、origin、mcp、git、git_data、knowledge、language、region、brand 或 model；指定后只输出该项。")
+		fmt.Fprintln(stderr, "  integration env [--agent NAME] --name email")
+		fmt.Fprintln(stderr, "  integration env [--agent NAME] --name feishu")
+		fmt.Fprintln(stderr, "Print Agent workspace, origin, MCP path, Git path, Git data path, knowledge path, and effective system values as key=value lines.")
+		fmt.Fprintln(stderr, "When the email or feishu plugin is running, the default output also includes its non-empty settings.")
+		fmt.Fprintln(stderr, "Supported --name values: workspace, origin, mcp, git, git_data, knowledge, language, region, brand, model, email, and feishu. A specified name prints only that value or group.")
+		fmt.Fprintln(stderr, "email prints the non-empty email_address, email_pop3, email_smtp, and email_password settings from the running email plugin.")
+		fmt.Fprintln(stderr, "feishu prints the non-empty feishu_appId, feishu_appSecret, and feishu_mcp_url settings from the running feishu plugin.")
+		fmt.Fprintln(stderr, "Plugin settings are available only to local requests.")
 	}
 	if hasHelpFlag(args) {
 		fs.Usage()
@@ -138,12 +182,12 @@ func runIntegrationEnvironmentCLILocal(args []string, stdout, stderr io.Writer) 
 		fmt.Fprintln(stderr, "env: unexpected positional arguments")
 		return 2
 	}
-	if strings.TrimSpace(*agentID) == "" {
+	selectedName := strings.TrimSpace(*name)
+	if strings.TrimSpace(*agentID) == "" && !integrationEnvironmentCLIIsPluginName(selectedName) {
 		fmt.Fprintln(stderr, "env: --agent is required")
 		return 2
 	}
 	resolvedAgentID := strings.TrimSpace(*agentID)
-	selectedName := strings.TrimSpace(*name)
 	nameSpecified := false
 	fs.Visit(func(parsed *flag.Flag) {
 		if parsed.Name == "name" {
@@ -155,7 +199,7 @@ func runIntegrationEnvironmentCLILocal(args []string, stdout, stderr io.Writer) 
 		return 2
 	}
 	if selectedName != "" && !integrationEnvironmentCLIHasName(selectedName) {
-		fmt.Fprintf(stderr, "env: unsupported --name %q; choose workspace, origin, mcp, git, git_data, knowledge, language, region, brand, or model\n", selectedName)
+		fmt.Fprintf(stderr, "env: unsupported --name %q; choose workspace, origin, mcp, git, git_data, knowledge, language, region, brand, model, email, or feishu\n", selectedName)
 		return 2
 	}
 
@@ -165,6 +209,22 @@ func runIntegrationEnvironmentCLILocal(args []string, stdout, stderr io.Writer) 
 	}
 	if absolute, err := filepath.Abs(agentDir); err == nil {
 		agentDir = absolute
+	}
+	if integrationEnvironmentCLIIsPluginName(selectedName) {
+		values, err := integrationEnvironmentPluginValues(selectedName, agentDir)
+		if err != nil {
+			fmt.Fprintf(stderr, "env: read %s plugin config: %v\n", selectedName, err)
+			return 1
+		}
+		for _, field := range integrationEnvironmentPluginFields[selectedName] {
+			if value := strings.TrimSpace(values[field.outputKey]); value != "" {
+				if _, err := fmt.Fprintf(stdout, "%s=%s\n", field.outputKey, value); err != nil {
+					fmt.Fprintf(stderr, "env: write output: %v\n", err)
+					return 1
+				}
+			}
+		}
+		return 0
 	}
 	cfg := &Config{AgentDir: agentDir, Port: integrationServicePort, AgentCacheMs: 120000}
 	if value, ok := readIntegrationStartupConfigValue("device"); ok {
@@ -214,7 +274,24 @@ func runIntegrationEnvironmentCLILocal(args []string, stdout, stderr io.Writer) 
 	for key, value := range valuesForSystem {
 		values[key] = value
 	}
+	if selectedName == "" && includePluginValuesInDefault {
+		for _, pluginName := range []string{"email", "feishu"} {
+			pluginValues, err := integrationEnvironmentPluginValues(pluginName, agentDir)
+			if err != nil {
+				fmt.Fprintf(stderr, "env: read %s plugin config: %v\n", pluginName, err)
+				return 1
+			}
+			for key, value := range pluginValues {
+				values[key] = value
+			}
+		}
+	}
 	outputNames := []string{"workspace", "origin", "mcp", "git", "git_data", "knowledge", "language", "region", "brand", "model"}
+	if selectedName == "" && includePluginValuesInDefault {
+		for _, pluginName := range []string{"email", "feishu"} {
+			outputNames = append(outputNames, integrationEnvironmentPluginOutputNames(pluginName)...)
+		}
+	}
 	if selectedName != "" {
 		outputNames = []string{selectedName}
 	}
@@ -304,9 +381,93 @@ func integrationEnvironmentMCPFileFingerprint(workspace, defaultPath string) str
 
 func integrationEnvironmentCLIHasName(name string) bool {
 	switch name {
-	case "workspace", "origin", "mcp", "git", "git_data", "knowledge", "language", "region", "brand", "model":
+	case "workspace", "origin", "mcp", "git", "git_data", "knowledge", "language", "region", "brand", "model", "email", "feishu":
 		return true
 	default:
 		return false
 	}
+}
+
+func integrationEnvironmentCLIIsPluginName(name string) bool {
+	_, ok := integrationEnvironmentPluginFields[name]
+	return ok
+}
+
+func integrationEnvironmentPluginOutputNames(pluginName string) []string {
+	fields := integrationEnvironmentPluginFields[pluginName]
+	outputNames := make([]string, 0, len(fields))
+	for _, field := range fields {
+		outputNames = append(outputNames, field.outputKey)
+	}
+	return outputNames
+}
+
+func integrationEnvironmentPluginValues(pluginName, agentDir string) (map[string]string, error) {
+	status, err := runConnectPluginStatus(pluginName, nil)
+	if err != nil || status == nil || !status.Started {
+		return nil, nil
+	}
+
+	svc, err := connectsvc.NewService(connectsvc.Options{
+		DBPath:   resolveIntegrationDBPath(),
+		AgentDir: agentDir,
+		CacheTTL: time.Nanosecond,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer svc.Close()
+
+	config, err := svc.GetMetaConfig(pluginName, false)
+	if err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "connect meta not found") {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if config == nil {
+		return nil, nil
+	}
+	values := make(map[string]string, len(integrationEnvironmentPluginFields[pluginName]))
+	for _, field := range integrationEnvironmentPluginFields[pluginName] {
+		if value, ok := config.Meta[field.metaKey].(string); ok && strings.TrimSpace(value) != "" {
+			values[field.outputKey] = value
+		}
+	}
+	return values, nil
+}
+
+func integrationEnvironmentArgsSelectSensitivePlugin(args []string) string {
+	for i, raw := range args {
+		arg := strings.TrimSpace(raw)
+		if !strings.HasPrefix(arg, "-") {
+			continue
+		}
+		arg = strings.TrimLeft(arg, "-")
+		key, value, hasValue := strings.Cut(arg, "=")
+		if !strings.EqualFold(key, "name") {
+			continue
+		}
+		if hasValue {
+			if pluginName := integrationEnvironmentCanonicalPluginName(strings.TrimSpace(value)); pluginName != "" {
+				return pluginName
+			}
+			continue
+		}
+		if i+1 < len(args) {
+			if pluginName := integrationEnvironmentCanonicalPluginName(strings.TrimSpace(args[i+1])); pluginName != "" {
+				return pluginName
+			}
+		}
+	}
+	return ""
+}
+
+func integrationEnvironmentCanonicalPluginName(name string) string {
+	for pluginName := range integrationEnvironmentPluginFields {
+		if strings.EqualFold(name, pluginName) {
+			return pluginName
+		}
+	}
+	return ""
 }

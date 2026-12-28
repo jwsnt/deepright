@@ -26,6 +26,8 @@ public class FeatureFlag {
     // 是否为技能提取
     public static final String KEY_SKILL_EXTRACT = "skill_extract";
 
+    public static final String KEY_READONLY = "readonly";
+
     public static final String KEY_PLUGINS = "plugins";
 
     public static final String KEY_VERIFY = "verify";
@@ -48,11 +50,13 @@ public class FeatureFlag {
 
     // 是否为更新知识库
     public static Boolean isKnowledgeCommit(WorkflowTask workTask) throws Exception {
-        return MapUtils.getBoolean(workTask.getMetadata(), FeatureFlag.KEY_KNOWLEDGE_COMMIT, false);
+        // 不为只读
+        return !FeatureFlag.isReadonly(workTask) && MapUtils.getBoolean(workTask.getMetadata(), FeatureFlag.KEY_KNOWLEDGE_COMMIT, false);
     }
 
     public static Boolean isProfileCommit(WorkflowTask workTask) throws Exception {
-        return MapUtils.getBoolean(workTask.getMetadata(), FeatureFlag.KEY_PROFILE_COMMIT, false);
+        // 不为只读
+        return !FeatureFlag.isReadonly(workTask) && MapUtils.getBoolean(workTask.getMetadata(), FeatureFlag.KEY_PROFILE_COMMIT, false);
     }
 
     public static Boolean isResponseSchema(WorkflowTask workTask) throws Exception {
@@ -85,17 +89,23 @@ public class FeatureFlag {
     }
 
     public static Boolean isDisabledProfile(WorkflowTask workTask) throws Exception {
-        // Soul或User全关闭更新
-        return FeatureFlag.isDisabledSoul(workTask) && FeatureFlag.isDisableUser(workTask);
+        // 只读 或 Soul或User全关闭更新
+        return FeatureFlag.isReadonly(workTask) || FeatureFlag.isDisabledSoul(workTask) && FeatureFlag.isDisableUser(workTask);
     }
 
     public static Boolean isDisabledSoul(WorkflowTask workTask) throws Exception {
         // 默认允许更新
-        return MapUtils.getBoolean(workTask.getMetadata(), FeatureFlag.KEY_SOUL_UPDATE, false);
+        // 只读时不可用
+        return FeatureFlag.isReadonly(workTask) || MapUtils.getBoolean(workTask.getMetadata(), FeatureFlag.KEY_SOUL_UPDATE, false);
     }
 
     public static Boolean isDisableUser(WorkflowTask workTask) throws Exception {
-        return MapUtils.getBoolean(workTask.getMetadata(), FeatureFlag.KEY_USER_UPDATE, false);
+        // 只读时不可用
+        return FeatureFlag.isReadonly(workTask) || MapUtils.getBoolean(workTask.getMetadata(), FeatureFlag.KEY_USER_UPDATE, false);
+    }
+
+    public static Boolean isReadonly(WorkflowTask workTask) throws Exception {
+        return MapUtils.getBoolean(workTask.getMetadata(), FeatureFlag.KEY_READONLY, false);
     }
 
     public static Boolean isSandbox(WorkflowTask workTask) throws Exception {

@@ -4,6 +4,7 @@ import ai.deepright.feature.FeatureField;
 import ai.deepright.feature.FeatureFlag;
 import ai.deepright.feature.FeatureUtils;
 import ai.deepright.router.RouterAgent;
+import ai.deepright.skills.SkillsChecker;
 import ai.deepright.utils.SecurityTruncater;
 import ai.open.right.WorkflowException;
 import ai.open.right.resouce.ResourceService;
@@ -51,6 +52,8 @@ public class CliRag extends RagCondition implements RagService {
 
     protected ResourceService resourceService;
 
+    protected SkillsChecker skillsChecker;
+
     protected String template4workspace;
 
     protected String template4sandbox;
@@ -58,6 +61,8 @@ public class CliRag extends RagCondition implements RagService {
     protected String template4mainWsl;
 
     protected String template4mcpList;
+
+    protected String template4email;
 
     protected String template4mcp;
 
@@ -73,10 +78,12 @@ public class CliRag extends RagCondition implements RagService {
         this.template4sandbox = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4sandbox).openStream()), StandardCharsets.UTF_8);
         this.template4mainWsl = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4mainWsl).openStream()), StandardCharsets.UTF_8);
         this.template4mcpList = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4mcpList).openStream()), StandardCharsets.UTF_8);
+        this.template4email = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4email).openStream()), StandardCharsets.UTF_8);
         this.template4mcp = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4mcp).openStream()), StandardCharsets.UTF_8);
         WorkflowException.checkCondition(StringUtils.isEmpty(this.template4workspace), "The template workspace must not be empty");
         WorkflowException.checkCondition(StringUtils.isEmpty(this.template4mcpList), "The template mcp list must not be empty");
         WorkflowException.checkCondition(StringUtils.isEmpty(this.template4sandbox), "The template sandbox must not be empty");
+        WorkflowException.checkCondition(StringUtils.isEmpty(this.template4email), "The template email must not be empty");
         WorkflowException.checkCondition(StringUtils.isEmpty(this.template4mcp), "The template mcp must not be empty");
     }
 
@@ -91,6 +98,8 @@ public class CliRag extends RagCondition implements RagService {
         this.updateWorkspace(ragConfig, ragData);
         // MCP需要在APP之前
         this.updateMcpConfig(ragConfig, ragData);
+        // 只读更新
+        this.updateReadonly(ragConfig, ragData);
         this.updateTerminal(ragConfig, ragData);
         this.updateProvider(ragConfig, ragData);
         this.updateSandbox(ragConfig, ragData);
@@ -99,6 +108,7 @@ public class CliRag extends RagCondition implements RagService {
         this.updateOrigin(ragConfig, ragData);
         this.updateDevice(ragConfig, ragData);
         this.updateAgent(ragConfig, ragData);
+        this.updateEmail(ragConfig, ragData);
         this.updateChat(ragConfig, ragData);
         this.updateSoul(ragConfig, ragData);
         this.updateUser(ragConfig, ragData);
@@ -194,6 +204,12 @@ public class CliRag extends RagCondition implements RagService {
         }
     }
 
+    protected void updateReadonly(RagConfig ragConfig, RagData ragData) throws Exception {
+        if (FeatureFlag.isReadonly(ragData.getQuery())) {
+            ragData.getQuery().putMetadata(ProviderRequestService.KEY_INTERNAL + "writeable", false);
+        }
+    }
+
     protected void updateTerminal(RagConfig ragConfig, RagData ragData) throws Exception {
         String replace = MapUtils.getString(ragConfig.getGlobalConfig(), FeatureField.KEY_TERMINAL);
         if (!StringUtils.isEmpty(replace)) {
@@ -263,6 +279,13 @@ public class CliRag extends RagCondition implements RagService {
                 agent = "";
             }
             RagService.updatePrompt(ragConfig, ragData, replace, agent);
+        }
+    }
+
+    protected void updateEmail(RagConfig ragConfig, RagData ragData) throws Exception {
+        String replace = MapUtils.getString(ragConfig.getGlobalConfig(), FeatureField.KEY_EMAIL);
+        if (!StringUtils.isEmpty(replace)) {
+            RagService.updatePrompt(ragConfig, ragData, replace, this.skillsChecker.allowedSkill(ragData.getQuery(), SkillsChecker.PLUGIN_EMAIL_SKILL) ? this.template4email : "");
         }
     }
 
@@ -359,6 +382,9 @@ public class CliRag extends RagCondition implements RagService {
         @Autowired
         protected ResourceService resourceService;
 
+        @Autowired
+        protected SkillsChecker skillsChecker;
+
         @Value("${cli.rag.template.workspace:classpath:config/main/workspace_def.md}")
         protected String template4workspace;
 
@@ -370,6 +396,9 @@ public class CliRag extends RagCondition implements RagService {
 
         @Value("${cli.rag.template.mcpList:classpath:config/main/mcp_list.md}")
         protected String template4mcpList;
+
+        @Value("${cli.rag.template.email:classpath:config/main/email.md}")
+        protected String template4email;
 
         @Value("${cli.rag.template.mcp:classpath:config/main/mcp.md}")
         protected String template4mcp;

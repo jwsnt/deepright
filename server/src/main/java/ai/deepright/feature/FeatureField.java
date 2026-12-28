@@ -60,9 +60,11 @@ public interface FeatureField {
 
     public static final String KEY_CONFIG = "config";
 
-    public static final String KEY_LOGIC = "logic";
-
     public static final String KEY_REGION = "region";
+
+    public static final String KEY_EMAIL = "email";
+
+    public static final String KEY_LOGIC = "logic";
 
     public static final String KEY_BRAND = "brand";
 

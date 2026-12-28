@@ -81,4 +81,14 @@ workspace、origin、mcp 分别表示 Agent 工作区路径、当前 Integration
 integration env --agent demo-agent --name brand
 ~~~
 
-有值时仅输出 brand=值；值为空时不输出内容。支持 workspace、origin、mcp、git、git_data、knowledge、language、region、brand、model。例如 `integration env --agent demo-agent --name git` 输出 `git=/usr/bin/git`，`integration env --agent demo-agent --name git_data` 输出 `git_data=/path/to/agent/workspace/data`，`integration env --agent demo-agent --name knowledge` 输出 `knowledge=metadata.knowledge.path` 中的路径。--agent 为必填，空名称或不支持的 --name 会报错。
+有值时仅输出 brand=值；值为空时不输出内容。普通字段支持 workspace、origin、mcp、git、git_data、knowledge、language、region、brand、model。例如 `integration env --agent demo-agent --name git` 输出 `git=/usr/bin/git`，`integration env --agent demo-agent --name git_data` 输出 `git_data=/path/to/agent/workspace/data`，`integration env --agent demo-agent --name knowledge` 输出 `knowledge=metadata.knowledge.path` 中的路径。查询这些 Agent 字段时 `--agent` 必填；空名称或不支持的 --name 会报错。
+
+查询已启用邮件插件的配置：
+
+~~~sh
+integration env --agent cfg --name email
+~~~
+
+邮件插件 `email` 正在运行时，命令按序逐行输出已填写的 `email_address`、`email_pop3`、`email_smtp` 和 `email_password`。`email_address` 对应插件 metadata 的 `email` 字段，其余输出键对应同名字段。未填写的字段不输出；插件未启动时不返回任何邮件配置。`--name email` 可省略 `--agent`；本机管理请求之外不返回这些值，响应设置为不可缓存。
+
+邮件插件已启动时，普通 `integration env --agent NAME` 输出也会在标准 Agent/system 字段后附加已填写的邮件配置，格式仍为 `key=value`。插件未启动时不追加邮件字段。

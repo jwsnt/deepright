@@ -1,7 +1,5 @@
 package ai.deepright.llm.optimize;
 
-import static org.springframework.util.ObjectUtils.isEmpty;
-
 import ai.deepright.cli.CliPrinter;
 import ai.deepright.cli.CliSubFetcher;
 import ai.deepright.complex.ComplexityMode;
@@ -120,7 +118,8 @@ public class RequestRewriter implements ProviderRequestRewriter {
     protected void compressHistory(ProviderRequest providerRequest, LLMConfig llmConfig, LLMQuery llmQuery) throws Exception {
         // 开启持久化，且存在上下文，且超过压缩限制
         List<History> histories = providerRequest.getMessage().getHistories();
-        if (this.rewriterHistories && llmConfig.getContainHistories() && !CollectionUtils.isEmpty(histories) && (histories.size() > (Double.valueOf(llmConfig.getHistories() * this.histories4rate)).intValue())) {
+        // 非只读时才开启压缩
+        if (this.rewriterHistories && !FeatureFlag.isReadonly(providerRequest.getMessage()) && llmConfig.getContainHistories() && !CollectionUtils.isEmpty(histories) && (histories.size() > (Double.valueOf(llmConfig.getHistories() * this.histories4rate)).intValue())) {
             // 超过需要压缩的大小
             int bytes = BytesUtils.utf8Bytes((JsonUtils.write(histories)));
             // 当前上下文（总量）与模型允许上下文（总量）的比例上限
@@ -175,8 +174,8 @@ public class RequestRewriter implements ProviderRequestRewriter {
             // 循环裁剪FunCall直到满足指定大小
             // 首轮删除为0，每轮递增，直到最坏情况为删除完
             double removeRate = 0D;
-            // 当前FunCall(总量)大于模型允许总量的比例上限
-            while (this.rewriterFunCall && (BytesUtils.utf8Bytes(JsonUtils.write(funCallData)) / (double) RequestContextUtils.limit(providerRequest.getMessage(), providerRequest.getModel()) > this.funCall4oversize)) {
+            // 非只读 且 当前FunCall(总量)大于模型允许总量的比例上限
+            while (this.rewriterFunCall && !FeatureFlag.isReadonly(providerRequest.getMessage()) && (BytesUtils.utf8Bytes(JsonUtils.write(funCallData)) / (double) RequestContextUtils.limit(providerRequest.getMessage(), providerRequest.getModel()) > this.funCall4oversize)) {
                 try {
                     // 删除最旧s
                     funCallData = this.removeOldestCalls(providerRequest, funCallData, llmConfig, removeRate);
@@ -255,8 +254,8 @@ public class RequestRewriter implements ProviderRequestRewriter {
         for (int index = funCallData.getRequests().size() - 1; index >= 0; index--) {
             LLMFunCallResponse response = funCallData.getResponses().get(index);
             LLMFunCallRequest request = funCallData.getRequests().get(index);
-            // 所有Funcall的大小检查
-            if (BytesUtils.utf8Bytes(JsonUtils.write(ImmutableMap.of("req", request.getRefer(), "rep", response.getResponse()))) > this.funCallLargeData) {
+            // 非只读 所有Funcall的大小检查
+            if (!FeatureFlag.isReadonly(providerRequest.getMessage()) && BytesUtils.utf8Bytes(JsonUtils.write(ImmutableMap.of("req", request.getRefer(), "rep", response.getResponse()))) > this.funCallLargeData) {
                 String key = FunCallCompressor.FLAG + providerRequest.getApi();
                 // 获取不同服务商的压缩方法
                 FunCallCompressor funCallCompressor = this.funCallCompressor.get(key);

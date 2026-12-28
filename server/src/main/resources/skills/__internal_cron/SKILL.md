@@ -1,5 +1,6 @@
 ---
 name: __internal_cron
+alias: 定时任务
 description: 创建、查询、修改和删除当前Agent范围内的一次性或周期性定时任务
 ---
 

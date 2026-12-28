@@ -1,5 +1,6 @@
 ---
 name: __internal_creator
+alias: Skills提取
 description: 当用户明确要求创建、沉淀、提取、整理或完善技能（Skill）时，创建或更新对应目录下的SKILL.md，补齐frontmatter、使用说明、约束、示例和可选脚本引用
 ---
 

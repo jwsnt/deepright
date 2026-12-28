@@ -1,5 +1,6 @@
 ---
 name: __internal_miniapp
+alias: Mini Site
 description: 在当前Agent的app目录中制作可通过站内iframe预览的静态HTML迷你应用（mini app）。
 ---
 

@@ -1102,6 +1102,8 @@ integration 使用共享 sqlite 中的 `token_store` 保存模型配置。
    - `browser` -> `__internal_browser`
    - `remote` -> `__internal_remote`
 
+主应用 `config/config.json.skills` 使用对象数组，每项以 `name` 作为技能标识，并可设置仅供菜单显示的 `alias`。默认 `/api/skills` 响应仍返回 name 字符串；`includeAlias=1` 响应提供 name/alias 菜单对象。alias 不进入常规 Agent metadata 或请求内容。
+
 ### skills warning
 
 `startCronExecutor()` 在执行 cron 前会先同步一次 skills warning，此后每分钟同步一次：

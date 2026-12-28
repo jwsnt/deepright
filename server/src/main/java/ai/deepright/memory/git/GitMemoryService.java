@@ -159,7 +159,8 @@ public class GitMemoryService extends BaseFunction implements GitPath, MemorySer
         }
         this.notify(workTask, XmlResourceLang.get(GitMemoryService.LANG_KEY_INIT_MESSAGE));
         CliPubData pubData = this.buildInitData(workTask);
-        if (!pubData.isOk()) {
+        if (!FeatureFlag.isReadonly(workTask) && !pubData.isOk()) {
+            // 非只读才创建
             if (StringUtils.containsIgnoreCase(pubData.getCmd(), XmlResourceLang.get(MemoryService.LANG_KEY_MEMORY_INIT_FILE))) {
                 // 尝试初始化
                 CliPubData pubInit = this.buildInitFile(workTask);

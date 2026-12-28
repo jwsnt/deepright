@@ -1,5 +1,6 @@
 ---
-name: __internal_model
+name: __internal_cv_model
+alias: 语音、图像模型
 description: 管理文字转语音、音频文字提取、图片主体提取、人物视频对口型和视频主体提取任务
 ---
 

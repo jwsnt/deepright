@@ -684,13 +684,13 @@ integration token get --help
 + 修改/api/skills?agentId=xxx：
     + 如果开启了browser插件（需要监测是否开启状态）则增加：__internal_browser
     + 如果开启了remote插件（需要监测是否开启状态）则增加：__internal_remote
-    + 同时从主应用的config.json的将skills数据（string array）追加到结果
+    + 同时从主应用的config.json读取skills对象数组，并将每项的name追加到结果；alias只用于includeAlias=1的菜单显示
     + 原本__internal_cron的会改为从config.json读取
 ```
 {
     ...
     "skills": [
-        "__internal_cron",
+        {"name": "__internal_cron", "alias": "定时任务"},
         ...
     ]
 }
@@ -702,15 +702,15 @@ integration token get --help
 + 修改/api/skills?agentId=xxx：
     + 如果开启了browser插件（需要监测是否开启状态）则增加：__internal_browser
     + 如果开启了remote插件（需要监测是否开启状态）则增加：__internal_remote
-    + 同时从主应用的config.json的将skills数据（string array）追加到结果
+    + 同时从主应用的config.json读取skills对象数组，并将每项的name追加到结果；alias只用于includeAlias=1的菜单显示
     + 原本__internal_cron的会改为从config.json读取
 ```
 {
     ...
-    "skills": [
-        "__internal_cron",
-        ...
-    ]
+        "skills": [
+            {"name": "__internal_cron", "alias": "定时任务"},
+            ...
+        ]
 }
 ```
 + 原需求：./iteration/20260610-3/REQUIREMENT.md

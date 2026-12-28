@@ -1950,7 +1950,7 @@ proxy token --agentId demo-agent --model deepseek-chat --function cli/get --thin
 ## 本次更新
 
 - `GET /api/skills?agentId=xxx` 仍然先返回 Agent 自身的技能名
-- 主应用 `config/config.json` 中新增的 `skills` 数组会按顺序追加到返回结果
+- 主应用 `config/config.json.skills` 使用对象数组；每项的 `name` 会追加到技能列表，`alias` 仅用于 `includeAlias=1` 的 `@` 菜单显示
 - `__internal_cron` 不再由接口硬编码追加，改为完全由主应用 `config/config.json.skills` 控制
 - 当 `browser` 插件处于开启状态时，接口会追加 `__internal_browser`
 - 当 `remote` 插件处于开启状态时，接口会追加 `__internal_remote`
@@ -1963,11 +1963,13 @@ proxy token --agentId demo-agent --model deepseek-chat --function cli/get --thin
 ```json
 {
   "skills": [
-    "__internal_cron",
-    "__internal_demo"
+    {"name": "__internal_cron", "alias": "定时任务"},
+    {"name": "__internal_demo", "alias": "演示技能"}
   ]
 }
 ```
+
+配置项使用对象格式，不读取旧字符串数组。普通 `/api/skills` 请求返回规范 name；Site 使用 `includeAlias=1` 获取菜单显示名。技能匹配和提交仍使用 name。
 
 ## HTTP 用法
 
@@ -1993,6 +1995,7 @@ GET /api/skills?agentId=A
 
 - `agentId` 仍为必填
 - `config/config.json.skills` 中声明了什么，接口就追加什么
+- 配置项的 `name` 是技能标识，非空 `alias` 只用于 `includeAlias=1` 的菜单显示
 - `browser`、`remote` 两个内部技能只会在对应插件实际开启时追加
 - 如果 `skills`、Agent 自身技能、插件内部技能之间出现重名，只保留一份
 
@@ -2009,7 +2012,7 @@ GET /api/skills?agentId=A
 ## 本次更新
 
 - `GET /api/skills?agentId=xxx` 会先返回 Agent 自身技能名
-- 主应用 `config/config.json.skills` 会按顺序追加到结果
+- 主应用 `config/config.json.skills` 的每项 `name` 会加入结果；每项的 `alias` 用于 `includeAlias=1` 的菜单显示
 - `__internal_cron` 不再硬编码，改为完全由 `config/config.json.skills` 控制
 - `browser` 插件处于已开启状态时，结果追加 `__internal_browser`
 - `remote` 插件处于已开启状态时，结果追加 `__internal_remote`
@@ -2022,11 +2025,13 @@ GET /api/skills?agentId=A
 ```json
 {
   "skills": [
-    "__internal_cron",
-    "__internal_demo"
+    {"name": "__internal_cron", "alias": "定时任务"},
+    {"name": "__internal_demo", "alias": "演示技能"}
   ]
 }
 ```
+
+配置项使用对象格式，不读取旧字符串数组。普通 `/api/skills` 请求返回规范 name；Site 使用 `includeAlias=1` 获取菜单显示名。技能匹配和提交仍使用 name。
 
 请求：
 

@@ -883,17 +883,34 @@ html[data-chat-scrolling="1"] #chatContainer .message-stream-burst-particle{
 .chat-container.fade-active{opacity:1;transform:translateY(0);transition:opacity .5s,transform .5s}
 .chat-session-toolbar{position:absolute;top:18px;left:22px;display:flex;align-items:flex-start;gap:6px;z-index:4}
 .chat-session-clear-wrap{position:relative;display:flex;flex:0 0 auto}
-.chat-session-copy-btn,.chat-session-clear-btn{position:relative;width:18px;height:18px;padding:0;border:none;border-radius:6px;background:linear-gradient(180deg,rgba(255,255,255,.94),rgba(255,236,224,.9));color:#8a544c;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 10px 24px rgba(91,34,29,.12),inset 0 1px 0 rgba(255,255,255,.94);transition:opacity .18s ease,transform .18s ease,filter .18s ease,color .18s ease;background-clip:padding-box;flex:0 0 auto}
-.chat-session-copy-btn::before,.chat-session-clear-btn::before{content:'';position:absolute;inset:0;border-radius:inherit;padding:1px;background:linear-gradient(180deg,rgba(255,255,255,.92),rgba(var(--accent-rgb),.2));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
-.chat-session-copy-btn:hover,.chat-session-copy-btn:focus-visible,.chat-session-clear-btn:hover,.chat-session-clear-btn:focus-visible{transform:translateY(-1px);filter:brightness(1.04);color:var(--accent);outline:none}
+.chat-session-copy-btn,.chat-session-readonly-btn,.chat-session-clear-btn{position:relative;width:18px;height:18px;padding:0;border:none;border-radius:6px;background:linear-gradient(180deg,rgba(255,255,255,.94),rgba(255,236,224,.9));color:#8a544c;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 10px 24px rgba(91,34,29,.12),inset 0 1px 0 rgba(255,255,255,.94);transition:opacity .18s ease,transform .18s ease,filter .18s ease,color .18s ease,box-shadow .18s ease;background-clip:padding-box;flex:0 0 auto}
+.chat-session-copy-btn::before,.chat-session-readonly-btn::before,.chat-session-clear-btn::before{content:'';position:absolute;inset:0;border-radius:inherit;padding:1px;background:linear-gradient(180deg,rgba(255,255,255,.92),rgba(var(--accent-rgb),.2));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+.chat-session-copy-btn:hover,.chat-session-copy-btn:focus-visible,.chat-session-readonly-btn:hover,.chat-session-readonly-btn:focus-visible,.chat-session-clear-btn:hover,.chat-session-clear-btn:focus-visible{transform:translateY(-1px);filter:brightness(1.04);color:var(--accent);outline:none}
 .chat-session-copy-btn.empty{opacity:.62}
-.chat-session-copy-btn svg,.chat-session-clear-btn svg{width:12px;height:12px;display:block;position:relative;z-index:1;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.chat-session-copy-btn svg,.chat-session-readonly-btn svg,.chat-session-clear-btn svg{width:12px;height:12px;display:block;position:relative;z-index:1;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.chat-session-readonly-btn{color:var(--text-muted)}
+.chat-session-readonly-btn.on{color:var(--accent);background:linear-gradient(180deg,rgba(var(--accent-rgb),.2),rgba(var(--accent-rgb),.1)),linear-gradient(180deg,rgba(255,255,255,.94),rgba(255,236,224,.9));border:1px solid rgba(var(--accent-rgb),.62);box-shadow:0 0 0 1px rgba(var(--accent-rgb),.32),0 0 12px rgba(var(--accent-rgb),.34),0 0 20px rgba(var(--accent-rgb),.16),inset 0 1px 0 rgba(255,255,255,.82);animation:chatSessionReadonlyGlow 2.8s ease-in-out infinite}
+.chat-session-readonly-effect{position:absolute;inset:-8px;border-radius:50%;opacity:0;visibility:hidden;pointer-events:none;z-index:2}
+.chat-session-readonly-btn.orbit-replay .chat-session-readonly-effect{opacity:1;visibility:visible;box-sizing:border-box;border:2px solid var(--message-meta-sparkle-core);box-shadow:0 0 8px var(--message-meta-sparkle-glow),0 0 16px var(--message-meta-sparkle-glow),inset 0 0 7px var(--message-meta-sparkle-glow);animation:chatSessionReadonlyOrbitGlow 3s ease-out both}
+.chat-session-readonly-effect::before,.chat-session-readonly-effect::after{content:'';position:absolute;pointer-events:none}
+.chat-session-readonly-effect::before{inset:1px;padding:2px;border-radius:50%;background:conic-gradient(from 0deg,transparent 0 7%,var(--message-meta-sparkle-core) 12%,transparent 18%,transparent 32%,var(--message-meta-sparkle-soft) 38%,transparent 44%,transparent 58%,var(--message-meta-sparkle-core) 64%,transparent 70%,transparent 84%,var(--message-meta-sparkle-soft) 90%,transparent 96%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;filter:drop-shadow(0 0 4px var(--message-meta-sparkle-glow)) drop-shadow(0 0 10px var(--message-meta-sparkle-glow))}
+.chat-session-readonly-effect::after{inset:-4px;border-radius:50%;background:radial-gradient(circle at 7% 49%,#fff 0 1px,transparent 2.8px),radial-gradient(circle at 21% 9%,var(--message-meta-sparkle-core) 0 1.6px,transparent 3.6px),radial-gradient(circle at 50% 0%,#fff 0 1.2px,transparent 3px),radial-gradient(circle at 79% 10%,var(--message-meta-sparkle-soft) 0 1.4px,transparent 3.4px),radial-gradient(circle at 94% 48%,#fff 0 1px,transparent 2.8px),radial-gradient(circle at 75% 91%,var(--message-meta-sparkle-core) 0 1.6px,transparent 3.6px),radial-gradient(circle at 50% 100%,#fff 0 1.2px,transparent 3px),radial-gradient(circle at 22% 90%,var(--message-meta-sparkle-soft) 0 1.4px,transparent 3.4px);filter:drop-shadow(0 0 5px var(--message-meta-sparkle-glow))}
+.chat-session-readonly-btn.orbit-replay .chat-session-readonly-effect::before{animation:agentChangeSparkleRing 3s linear both}
+.chat-session-readonly-btn.orbit-replay .chat-session-readonly-effect::after{animation:agentChangeSparkleParticles 3s linear both}
+@keyframes chatSessionReadonlyOrbitGlow{0%{opacity:0;transform:scale(.76)}8%{opacity:1;transform:scale(.86)}72%{opacity:.94;transform:scale(1)}100%{opacity:0;transform:scale(1.2)}}
+[data-theme="light"] .chat-session-readonly-btn{--message-meta-sparkle-core:#ff9700;--message-meta-sparkle-soft:#ffbf54;--message-meta-sparkle-glow:rgba(255,119,0,.7)}
+[data-theme="dark"] .chat-session-readonly-btn{--message-meta-sparkle-core:#3edfff;--message-meta-sparkle-soft:#99f3ff;--message-meta-sparkle-glow:rgba(34,205,255,.72)}
+.chat-session-readonly-btn:disabled{cursor:not-allowed;opacity:.42;transform:none;filter:none}
 .chat-session-clear-btn{color:var(--text-muted)}
 .chat-session-clear-btn:hover,.chat-session-clear-btn:focus-visible{color:var(--text-secondary)}
-[data-theme="dark"] .chat-session-copy-btn,[data-theme="dark"] .chat-session-clear-btn{background:linear-gradient(180deg,rgba(45,48,60,.96),rgba(28,31,40,.92));color:#d5fbff;box-shadow:0 10px 24px rgba(0,0,0,.26),inset 0 1px 0 rgba(255,255,255,.08)}
-[data-theme="dark"] .chat-session-copy-btn::before,[data-theme="dark"] .chat-session-clear-btn::before{background:linear-gradient(180deg,rgba(122,241,255,.24),rgba(0,212,255,.12))}
+[data-theme="dark"] .chat-session-copy-btn,[data-theme="dark"] .chat-session-readonly-btn,[data-theme="dark"] .chat-session-clear-btn{background:linear-gradient(180deg,rgba(45,48,60,.96),rgba(28,31,40,.92));color:#d5fbff;box-shadow:0 10px 24px rgba(0,0,0,.26),inset 0 1px 0 rgba(255,255,255,.08)}
+[data-theme="dark"] .chat-session-copy-btn::before,[data-theme="dark"] .chat-session-readonly-btn::before,[data-theme="dark"] .chat-session-clear-btn::before{background:linear-gradient(180deg,rgba(122,241,255,.24),rgba(0,212,255,.12))}
 [data-theme="dark"] .chat-session-clear-btn{color:var(--text-muted)}
 [data-theme="dark"] .chat-session-clear-btn:hover,[data-theme="dark"] .chat-session-clear-btn:focus-visible{color:var(--text-secondary)}
+[data-theme="dark"] .chat-session-readonly-btn.on{color:#7af1ff;background:linear-gradient(180deg,rgba(122,241,255,.24),rgba(0,212,255,.12)),linear-gradient(180deg,rgba(45,48,60,.96),rgba(28,31,40,.92));border-color:rgba(122,241,255,.78);box-shadow:0 0 0 1px rgba(122,241,255,.42),0 0 14px rgba(0,212,255,.38),0 0 24px rgba(0,212,255,.2),inset 0 1px 0 rgba(255,255,255,.14)}
+@keyframes chatSessionReadonlyGlow{0%,100%{box-shadow:0 0 0 1px rgba(var(--accent-rgb),.32),0 0 12px rgba(var(--accent-rgb),.34),0 0 20px rgba(var(--accent-rgb),.16),inset 0 1px 0 rgba(255,255,255,.82)}50%{box-shadow:0 0 0 2px rgba(var(--accent-rgb),.64),0 0 18px rgba(var(--accent-rgb),.68),0 0 30px rgba(var(--accent-rgb),.34),inset 0 1px 0 rgba(255,255,255,.96)}}
+[data-energy-saver="on"] .chat-session-readonly-btn.on,[data-low-power-rendering="on"] .chat-session-readonly-btn.on{animation:none !important;box-shadow:0 0 0 1px rgba(var(--accent-rgb),.48),0 0 14px rgba(var(--accent-rgb),.38),inset 0 1px 0 rgba(255,255,255,.82)}
+@media (prefers-reduced-motion:reduce){.chat-session-readonly-btn.on{animation:none;box-shadow:0 0 0 1px rgba(var(--accent-rgb),.48),0 0 14px rgba(var(--accent-rgb),.38),inset 0 1px 0 rgba(255,255,255,.82)}.chat-session-readonly-btn.orbit-replay .chat-session-readonly-effect{display:none}}
 .chat-session-toolbar .input-reload-confirm{top:calc(100% + 8px);right:auto;bottom:auto;left:0;transform:translateY(-8px)}
 .chat-session-toolbar .input-reload-confirm.show{transform:translateY(0)}
 .chat-queue-badge{position:absolute;top:-2px;right:-1px;width:18px;height:18px;padding:0;border-radius:50%;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,rgba(255,255,255,.96),rgba(255,232,219,.92));border:1px solid rgba(var(--accent-rgb),.22);box-shadow:0 10px 24px rgba(91,34,29,.16),inset 0 1px 0 rgba(255,255,255,.92);opacity:0;transform:scale(.72);pointer-events:none;cursor:pointer;transition:opacity .24s ease,transform .24s ease,filter .18s ease;z-index:6}
@@ -5402,6 +5419,14 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
           <path d="M9.5 13h3.8"/>
         </svg>
       </button>
+      <button type="button" class="chat-session-readonly-btn" id="chatSessionReadonlyBtn" onclick="toggleChatReadonly(event)" title="请先选择会话" aria-label="请先选择会话" aria-pressed="false" disabled>
+        <span class="chat-session-readonly-effect" aria-hidden="true"></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M7.5 10V7.75a4.5 4.5 0 0 1 9 0V10"/>
+          <rect x="5.5" y="10" width="13" height="11" rx="2"/>
+          <path d="M12 14v3"/>
+        </svg>
+      </button>
       <div class="chat-session-clear-wrap">
         <button type="button" class="chat-session-clear-btn" id="chatSessionClearBtn" onclick="toggleInputClearConfirm(event)" title="清空当前会话" aria-label="清空当前会话">
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -9250,6 +9275,9 @@ let chatVerify = {};
 let chatHtmlOutput = {};
 // Per-chat SWARM selection
 let chatSwarm = {};
+// Per-chat read-only request mode
+let chatReadonly = {};
+let chatReadonlyRingAnimationTimer = 0;
 // Per-chat sandbox status fetched from backend
 let chatSandbox = {};
 let sandboxRequestSeq = {};
@@ -10695,7 +10723,8 @@ function createEmptyChatsStoragePayload() {
     reasoningEffort: {},
     verify: {},
     htmlOutput: {},
-    swarm: {}
+    swarm: {},
+    readonly: {}
   };
 }
 
@@ -10746,7 +10775,8 @@ function getChatStorageSidePayload(chatId, payload) {
     ['thinking', source.thinking],
     ['verify', source.verify],
     ['htmlOutput', source.htmlOutput],
-    ['swarm', source.swarm]
+    ['swarm', source.swarm],
+    ['readonly', source.readonly]
   ].forEach(([key, map]) => {
     if (!map || typeof map !== 'object') return;
     if (!Object.prototype.hasOwnProperty.call(map, resolvedChatId)) return;
@@ -29697,6 +29727,7 @@ function pluginModalCreateViewSessionChat(config) {
     historyHasMore: false
   };
   state.chatOrder.unshift(chatId);
+  chatReadonly[chatId] = false;
   pluginModalApplyViewSessionChatConfig(chatId, config);
   return true;
 }
@@ -31329,6 +31360,7 @@ function applyChatsStoragePayload(payload) {
   chatVerify = source.verify && typeof source.verify === 'object' ? source.verify : {};
   chatHtmlOutput = source.htmlOutput && typeof source.htmlOutput === 'object' ? source.htmlOutput : {};
   chatSwarm = source.swarm && typeof source.swarm === 'object' ? source.swarm : {};
+  chatReadonly = source.readonly && typeof source.readonly === 'object' ? source.readonly : {};
   chatStickyNotes = normalizeChatStickyNotes(source.stickyNotes, state.chats);
   stickyNoteState.open = false;
 }
@@ -31551,9 +31583,10 @@ function buildChatScopedStoragePayload(chatId, sourcePayload) {
     reasoningEffort: {},
     verify: {},
     htmlOutput: {},
-    swarm: {}
+    swarm: {},
+    readonly: {}
   };
-  ['agents', 'models', 'thinking', 'reasoningEffort', 'verify', 'htmlOutput', 'swarm'].forEach(key => {
+  ['agents', 'models', 'thinking', 'reasoningEffort', 'verify', 'htmlOutput', 'swarm', 'readonly'].forEach(key => {
     const sourceMap = payloadSource[key] && typeof payloadSource[key] === 'object' ? payloadSource[key] : null;
     if (!sourceMap || !Object.prototype.hasOwnProperty.call(sourceMap, resolvedChatId)) return;
     scopedPayload[key][resolvedChatId] = sourceMap[resolvedChatId];
@@ -31644,6 +31677,8 @@ function syncSingleChatPayloadToRuntime(chatId, payload) {
   else delete chatHtmlOutput[resolvedChatId];
   if (payload.swarm && Object.prototype.hasOwnProperty.call(payload.swarm, resolvedChatId)) chatSwarm[resolvedChatId] = payload.swarm[resolvedChatId];
   else delete chatSwarm[resolvedChatId];
+  if (payload.readonly && Object.prototype.hasOwnProperty.call(payload.readonly, resolvedChatId)) chatReadonly[resolvedChatId] = payload.readonly[resolvedChatId];
+  else delete chatReadonly[resolvedChatId];
   chatModels = normalizeChatModelMap(chatModels);
   return true;
 }
@@ -31676,6 +31711,7 @@ function applyLiveStorageCompactionToRuntime(compactedPayload) {
   syncSideMap(chatVerify, compactedPayload.verify);
   syncSideMap(chatHtmlOutput, compactedPayload.htmlOutput);
   syncSideMap(chatSwarm, compactedPayload.swarm);
+  syncSideMap(chatReadonly, compactedPayload.readonly);
   chatModels = normalizeChatModelMap(chatModels);
   protectedChatIds.forEach(chatId => {
     const liveChat = state.chats[chatId];
@@ -31879,6 +31915,7 @@ function buildChatsStoragePayload(sourceChats, sourceOrder) {
     verify: { ...chatVerify },
     htmlOutput: { ...chatHtmlOutput },
     swarm: { ...chatSwarm },
+    readonly: { ...chatReadonly },
     stickyNotes: serializeChatStickyNotes(chatsSource)
   };
 }
@@ -35421,6 +35458,7 @@ function ensureSessionRecoveryChatShell(candidate, options = {}) {
   chatVerify[chatId] = false;
   chatHtmlOutput[chatId] = false;
   chatSwarm[chatId] = false;
+  chatReadonly[chatId] = false;
   clearChatSandbox(chatId);
   saveChats();
   renderChatList();
@@ -35547,6 +35585,7 @@ function createNewChat(preferredId, options = {}) {
   chatVerify[id] = false;
   chatHtmlOutput[id] = false;
   chatSwarm[id] = false;
+  chatReadonly[id] = false;
   clearChatSandbox(id);
   saveChats();
   switchChat(id);
@@ -35687,6 +35726,7 @@ function confirmDelete() {
   delete chatVerify[id];
   delete chatHtmlOutput[id];
   delete chatSwarm[id];
+  delete chatReadonly[id];
   clearChatSandbox(id);
   state.chatOrder = state.chatOrder.filter(c => c !== id);
   saveChats();
@@ -41702,12 +41742,68 @@ async function handleMessageCodeBlockAction(event) {
 
 function syncChatSessionCopyButton() {
   const btn = document.getElementById('chatSessionCopyBtn');
-  if (!btn) return;
   const chatId = String(state.activeChat || '').trim();
-  btn.dataset.chatId = chatId;
-  btn.classList.toggle('empty', !chatId);
-  btn.title = chatId ? ('复制当前 ChatID: ' + chatId) : '请先选择会话';
-  btn.setAttribute('aria-label', chatId ? '复制当前 ChatID' : '请先选择会话');
+  if (btn) {
+    btn.dataset.chatId = chatId;
+    btn.classList.toggle('empty', !chatId);
+    btn.title = chatId ? ('复制当前 ChatID: ' + chatId) : '请先选择会话';
+    btn.setAttribute('aria-label', chatId ? '复制当前 ChatID' : '请先选择会话');
+  }
+  const readonlyBtn = document.getElementById('chatSessionReadonlyBtn');
+  if (readonlyBtn) {
+    const previousChatId = String(readonlyBtn.dataset.chatId || '').trim();
+    if (previousChatId !== chatId) clearChatReadonlyRingAnimation(readonlyBtn);
+    const enabled = !!(chatId && chatReadonly[chatId]);
+    const title = chatId ? (enabled ? '关闭只读模式' : '开启只读模式') : '请先选择会话';
+    readonlyBtn.dataset.chatId = chatId;
+    readonlyBtn.disabled = !chatId;
+    readonlyBtn.classList.toggle('on', enabled);
+    readonlyBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    readonlyBtn.title = title;
+    readonlyBtn.setAttribute('aria-label', title);
+  }
+}
+
+function clearChatReadonlyRingAnimation(button) {
+  const readonlyBtn = button || document.getElementById('chatSessionReadonlyBtn');
+  if (chatReadonlyRingAnimationTimer) {
+    clearTimeout(chatReadonlyRingAnimationTimer);
+    chatReadonlyRingAnimationTimer = 0;
+  }
+  if (readonlyBtn) readonlyBtn.classList.remove('orbit-replay');
+}
+
+function replayChatReadonlyRingAnimation(chatId) {
+  const readonlyBtn = document.getElementById('chatSessionReadonlyBtn');
+  if (!readonlyBtn || !chatId || state.activeChat !== chatId || !chatReadonly[chatId] || readonlyBtn.dataset.chatId !== chatId) return;
+  clearChatReadonlyRingAnimation(readonlyBtn);
+  void readonlyBtn.offsetWidth;
+  readonlyBtn.classList.add('orbit-replay');
+  const animationTimer = window.setTimeout(() => {
+    if (chatReadonlyRingAnimationTimer !== animationTimer) return;
+    if (readonlyBtn.dataset.chatId === chatId) readonlyBtn.classList.remove('orbit-replay');
+    chatReadonlyRingAnimationTimer = 0;
+  }, ASSISTANT_META_UPDATE_ANIMATION_MS);
+  chatReadonlyRingAnimationTimer = animationTimer;
+}
+
+function toggleChatReadonly(event) {
+  if (event) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+  const chatId = String(state.activeChat || '').trim();
+  if (!chatId || !state.chats[chatId]) {
+    vfsShowUploadToast('请先选择会话', true, { placement: 'vfs' });
+    syncChatSessionCopyButton();
+    return;
+  }
+  chatReadonly[chatId] = !chatReadonly[chatId];
+  const enabled = !!chatReadonly[chatId];
+  saveChats();
+  syncChatSessionCopyButton();
+  if (!enabled) clearChatReadonlyRingAnimation();
+  vfsShowUploadToast(enabled ? '已开启只读模式' : '已关闭只读模式', false, { placement: 'vfs' });
 }
 
 async function copyActiveChatId(event) {
@@ -44229,6 +44325,8 @@ async function sendCenterMessage(rawText, options) {
       : !routerDisableOverride)
     : fallbackSwarmRequested;
   const requestMetadata = mergedMetadata ? { ...mergedMetadata } : {};
+  if (chatReadonly[chatId]) requestMetadata.readonly = true;
+  else delete requestMetadata.readonly;
   requestMetadata.thinking = !!thinkingRequested;
   if (thinkingRequested) requestMetadata.reasoning_effort = normalizeReasoningEffort(reasoningEffortRequested);
   else delete requestMetadata.reasoning_effort;
@@ -45341,6 +45439,7 @@ function finishStreamingFor(chatId, options) {
   if (state.activeChat === chatId) {
     document.querySelectorAll('.message.assistant.streaming').forEach(el => el.classList.remove('streaming'));
     renderMessages();
+    if (completedNormally && chatReadonly[chatId]) replayChatReadonlyRingAnimation(chatId);
   }
   if (isFirstSuccessfulAssistantResponse) {
     const firstResponseMessage = completedSessionAssistantMessages.find(message => (
@@ -46167,7 +46266,7 @@ async function saveRuntimeHostOverride() {
   setRuntimeHostStatus('', false);
   let failurePrefix = '保存服务地址失败：';
   try {
-    if (runtimeHostIsLocalEnabled() && !localServiceEnabled) {
+    if (localServiceEnabled) {
       failurePrefix = '停止本地服务失败，未保存服务地址：';
       await stopRuntimeLocalServerBeforeHostChange();
       failurePrefix = '保存服务地址失败：';
@@ -46198,11 +46297,12 @@ async function saveRuntimeHostOverride() {
 async function resetRuntimeHostOverride() {
   if (!runtimeHostConfigIsAvailable()) return;
   if (runtimeHostRequestPending) return;
+  const localServiceEnabled = runtimeHostIsLocalEnabled() && readRuntimeLocalServerPrefs().enabled;
   setRuntimeHostPending(true);
   setRuntimeHostStatus('', false);
   let failurePrefix = '恢复默认服务地址失败：';
   try {
-    if (runtimeHostIsLocalEnabled()) {
+    if (localServiceEnabled) {
       failurePrefix = '停止本地服务失败，未恢复默认值：';
       await stopRuntimeLocalServerBeforeHostChange();
     }
@@ -49465,6 +49565,7 @@ async function confirmDeleteAgent() {
       delete chatAgents[cid];
       delete chatModels[cid];
       delete chatDrafts[cid];
+      delete chatReadonly[cid];
       clearQueuedCenterQueuesForChat(cid);
       delete chatStreaming[cid];
       stopChatRestorePolling(cid);
@@ -69860,6 +69961,7 @@ function tlViewDo() {
   chatVerify[id] = !!p.verify && !!p.thinking;
   chatHtmlOutput[id] = false;
   chatSwarm[id] = false;
+  chatReadonly[id] = false;
   saveChats();
   switchChat(id);
   renderChatList();

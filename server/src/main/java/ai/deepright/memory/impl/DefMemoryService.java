@@ -174,10 +174,10 @@ public class DefMemoryService extends BaseFunction implements MemoryService {
     }
 
     protected Boolean allowedUpdateMemory(WorkflowTask workTask) throws Exception {
-        // 不为非定时任务或Task的后台任务、不为归纳Skills、不为Profile整理
+        // 不为只读模式，不为非定时任务或Task的后台任务、不为归纳Skills、不为Profile整理
         // 知识库整理部分由KnowledgeService决策
         // Original为原始请求，Query为改写请求（等同Answer），不保存无价值（信息过载或无用）记忆
-        return (!FeatureFlag.isDaemon(workTask) || FeatureFlag.isCron(workTask) || FeatureFlag.isTask(workTask)) && !FeatureFlag.isProfileCommit(workTask) && !FeatureFlag.isKnowledgeCommit(workTask) && !FeatureFlag.isSkillExtract(workTask) && ((!ComplexityUtils.score(workTask.getOriginal() + System.lineSeparator() + workTask.getQuery()).is(ComplexityMode.FAST_REPLY)));
+        return !FeatureFlag.isReadonly(workTask) && (!FeatureFlag.isDaemon(workTask) || FeatureFlag.isCron(workTask) || FeatureFlag.isTask(workTask)) && !FeatureFlag.isProfileCommit(workTask) && !FeatureFlag.isKnowledgeCommit(workTask) && !FeatureFlag.isSkillExtract(workTask) && ((!ComplexityUtils.score(workTask.getOriginal() + System.lineSeparator() + workTask.getQuery()).is(ComplexityMode.FAST_REPLY)));
     }
 
     protected Boolean allowedRead(WorkflowTask workTask) throws Exception {
@@ -288,8 +288,11 @@ public class DefMemoryService extends BaseFunction implements MemoryService {
                     // 初始化
                     data = this.memoryService.init(this.workTask);
                     try {
-                        // 被动更新
-                        new MemorySetExec(this.redis4array, String.class.cast(data), this.expired, this.timeout, this.circle, this.key).doExec();
+                        // 不为只读时被动更新
+                        if (!FeatureFlag.isReadonly(this.workTask)) {
+                            // 被动更新
+                            new MemorySetExec(this.redis4array, String.class.cast(data), this.expired, this.timeout, this.circle, this.key).doExec();
+                        }
                     } catch (Exception e) {
                         WorkflowException.dolog(e);
                     }

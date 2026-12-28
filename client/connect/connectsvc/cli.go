@@ -731,6 +731,6 @@ func PrintHelp(w io.Writer, binary string) {
 	fmt.Fprintf(w, "  %s list-meta\n", binary)
 	fmt.Fprintf(w, "  %s meta-create --key feishu --meta \"{\\\"token\\\":\\\"...\\\"}\" --stream true --callback ignored --agent A --chatId chat-001 --model OpenAI\n", binary)
 	fmt.Fprintf(w, "  %s add-request --key feishu --externalId ext-1 --content \"HELLO WORLD\" --artifacts \"/tmp/a.txt,/tmp/b.txt\" --original \"{\\\"text\\\":\\\"HELLO WORLD\\\"}\" --status 0 --created 1777852800\n", binary)
-	fmt.Fprintf(w, "  %s add-request --key feishu --content \"提取结构化消息\" --schema \"{\\\"type\\\":\\\"object\\\",\\\"properties\\\":{\\\"reply\\\":{\\\"type\\\":\\\"string\\\"}}}\"\n", binary)
+	fmt.Fprintf(w, "  %s add-request --key feishu --content \"Extract a structured message\" --schema \"{\\\"type\\\":\\\"object\\\",\\\"properties\\\":{\\\"reply\\\":{\\\"type\\\":\\\"string\\\"}}}\"\n", binary)
 	fmt.Fprintf(w, "  %s add-response --key feishu --request-id 1 --response \"HELLO WORLD\"\n", binary)
 }

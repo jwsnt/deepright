@@ -1884,56 +1884,39 @@ func resolveProxySkillExtractRound() int {
 	return 10
 }
 
-func normalizeConfiguredSkillNames(input interface{}) []string {
-	switch value := input.(type) {
-	case []string:
-		out := make([]string, 0, len(value))
-		for _, item := range value {
-			item = strings.TrimSpace(item)
-			if item != "" {
-				out = append(out, item)
-			}
-		}
-		return out
-	case []interface{}:
-		out := make([]string, 0, len(value))
-		for _, item := range value {
-			text := strings.TrimSpace(fmt.Sprint(item))
-			if text == "" || text == "<nil>" {
-				continue
-			}
-			out = append(out, text)
-		}
-		return out
-	case string:
-		value = strings.TrimSpace(value)
-		if value == "" {
-			return nil
-		}
-		return []string{value}
-	default:
-		return nil
-	}
-}
-
-func configuredProxySkillNames() []string {
+func configuredProxySkills() []agentcore.Skill {
 	for _, path := range proxyConfigPaths() {
 		data, err := os.ReadFile(path)
 		if err != nil {
 			continue
 		}
 		var raw struct {
-			Skills interface{} `json:"skills"`
+			Skills []struct {
+				Name  string `json:"name"`
+				Alias string `json:"alias"`
+			} `json:"skills"`
 		}
 		if err := json.Unmarshal(data, &raw); err != nil {
 			continue
 		}
-		return normalizeConfiguredSkillNames(raw.Skills)
+		skills := make([]agentcore.Skill, 0, len(raw.Skills))
+		for _, item := range raw.Skills {
+			name := normalizeConfiguredProxySkillName(item.Name)
+			if name == "" {
+				continue
+			}
+			skills = append(skills, agentcore.Skill{Name: name, Alias: strings.TrimSpace(item.Alias)})
+		}
+		return skills
 	}
 	return nil
 }
 
 func buildProxyRuntimeSkillNames(base []string) []string {
+	return buildProxyRuntimeSkillNamesWithConfigured(base, configuredProxySkills())
+}
+
+func buildProxyRuntimeSkillNamesWithConfigured(base []string, configured []agentcore.Skill) []string {
 	out := make([]string, 0, len(base)+5)
 	seen := make(map[string]struct{}, len(base)+4)
 	seedreamEnabled := proxySeedreamSkillEnabled()
@@ -1955,8 +1938,8 @@ func buildProxyRuntimeSkillNames(base []string) []string {
 	for _, name := range base {
 		appendIfMissing(name, true)
 	}
-	for _, name := range configuredProxySkillNames() {
-		appendIfMissing(normalizeConfiguredProxySkillName(name), true)
+	for _, skill := range configured {
+		appendIfMissing(skill.Name, true)
 	}
 	appendIfMissing(seedreamInternalSkillName, seedreamEnabled)
 	for _, item := range []struct {
@@ -1972,6 +1955,19 @@ func buildProxyRuntimeSkillNames(base []string) []string {
 	}
 	agentcore.SortSkillNames(out)
 	return out
+}
+
+func applyProxyConfiguredSkillAliases(options []agentcore.SkillMenuOption, configured []agentcore.Skill) []agentcore.SkillMenuOption {
+	aliases := make(map[string]string, len(configured))
+	for _, skill := range configured {
+		aliases[skill.Name] = skill.Alias
+	}
+	for index := range options {
+		if alias, exists := aliases[options[index].Name]; exists {
+			options[index].Alias = alias
+		}
+	}
+	return options
 }
 
 func proxySandboxExecutableCandidates(raw, mode string) []string {
@@ -3086,10 +3082,13 @@ func (p *ProxyServer) HandleSkills(w http.ResponseWriter, r *http.Request) {
 
 	for _, a := range metadata.Agents {
 		if a.AgentID == agentID {
-			names := buildProxyRuntimeSkillNames(agentcore.SkillNames(a.Skills))
+			configured := configuredProxySkills()
+			baseNames := agentcore.SkillNames(a.Skills)
+			names := buildProxyRuntimeSkillNamesWithConfigured(baseNames, configured)
 			if r.URL.Query().Get("includeAlias") == "1" {
 				w.Header().Set("Content-Type", "application/json")
-				_ = json.NewEncoder(w).Encode(agentcore.SkillMenuOptions(a.Skills, names))
+				options := agentcore.SkillMenuOptions(a.Skills, names)
+				_ = json.NewEncoder(w).Encode(applyProxyConfiguredSkillAliases(options, configured))
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")

@@ -1,5 +1,6 @@
 ---
 name: __internal_remote
+alias: SSH
 description: 通过受管SSH会话连接用户指定的远程主机，执行授权命令并完成受控的文件上传或下载
 ---
 

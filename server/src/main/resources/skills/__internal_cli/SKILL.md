@@ -1,5 +1,6 @@
 ---
-name: __internal_cli
+name: __internal_cli_gui
+alias: CLI Site
 description: 当用户要求为CLI命令制作网页、可视化操作面板、参数表单、命令包装器或降低终端使用门槛时使用，适用于文件处理、查询、转换、生成和其他可由受支持执行接口调用的命令
 ---
 

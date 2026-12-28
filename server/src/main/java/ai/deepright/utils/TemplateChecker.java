@@ -15,6 +15,7 @@ public class TemplateChecker {
             "#mcp",
             "#browser",
             "#remote",
+            "#email",
             "#image",
             "#email",
             "#feishu",

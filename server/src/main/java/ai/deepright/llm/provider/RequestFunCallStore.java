@@ -1,5 +1,6 @@
 package ai.deepright.llm.provider;
 
+import ai.deepright.feature.FeatureFlag;
 import ai.open.right.utils.JsonUtils;
 import ai.open.right.utils.SplitUtils;
 import ai.open.right.workflow.config.NamesService;
@@ -23,7 +24,8 @@ public class RequestFunCallStore {
     public static final String SOURCE = "cli@sub";
 
     public static void shouldStoreFunCallData(ProviderRequest request, ProviderFunCallRequest funCallRequest, ProviderFunCallResponse funCallResponse, HistoryStore historyStore, NamesService namesService) throws Exception {
-        if (StringUtils.equalsIgnoreCase(RequestFunCallStore.SOURCE, SplitUtils.join(namesService.decode(funCallRequest.getName())))) {
+        // 不为只读
+        if (!FeatureFlag.isReadonly(request.getMessage()) && StringUtils.equalsIgnoreCase(RequestFunCallStore.SOURCE, SplitUtils.join(namesService.decode(funCallRequest.getName())))) {
             // 去掉无法解析的Reason
             String r = !StringUtils.equalsIgnoreCase(ProviderRequest.REQUEST_GOOGLE, request.getApi()) ? funCallRequest.getReason() : "";
             Map<String, Object> subData = JsonUtils.transfer(funCallRequest.getArgs(), Map.class);

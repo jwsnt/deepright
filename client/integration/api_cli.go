@@ -76,8 +76,8 @@ func printIntegrationAPIHelp() {
 	fmt.Println("  integration api <command> [options]")
 	fmt.Println("")
 	fmt.Println("Description:")
-	fmt.Println("  统一把 integration HTTP 接口收口成 CLI 命令。")
-	fmt.Println("  其中已存在的本地 CLI 会优先复用；其余命令通过本机 integration HTTP 服务调用。")
+	fmt.Println("  Expose Integration HTTP endpoints through CLI commands.")
+	fmt.Println("  Existing local CLI commands are reused when available; other commands call the local Integration HTTP service.")
 	fmt.Println("")
 	fmt.Println("Common options:")
 	fmt.Println("  --addr URL        Integration HTTP base address, default http://127.0.0.1:<runtime port>")
@@ -444,7 +444,7 @@ func printIntegrationAPIWhisperHelp(stdout io.Writer) {
 	fmt.Fprintln(stdout, "Usage:")
 	fmt.Fprintln(stdout, "  integration api whisper <check|list|create|cancel|restart|delete|log> [options]")
 	fmt.Fprintln(stdout, "")
-	fmt.Fprintln(stdout, "功能：提取音频文字。任务与其余四类模型任务共用等待队列；等待名额时为 queued，取得名额才变为 running。")
+	fmt.Fprintln(stdout, "Description: Transcribe audio to text. This task shares the model queue with the other four task types; it stays queued while waiting for a slot and becomes running when a slot is available.")
 	fmt.Fprintln(stdout, "")
 	fmt.Fprintln(stdout, "Commands:")
 	fmt.Fprintln(stdout, "  check       Check whether the controlled environment can run Whisper")
@@ -610,7 +610,7 @@ func printIntegrationAPIRembgHelp(stdout io.Writer) {
 	fmt.Fprintln(stdout, "Usage:")
 	fmt.Fprintln(stdout, "  integration api rembg <check|list|create|cancel|restart|delete|log> [options]")
 	fmt.Fprintln(stdout, "")
-	fmt.Fprintln(stdout, "功能：提取图片主体。任务与其余四类模型任务共用等待队列；等待名额时为 queued，取得名额才变为 running。")
+	fmt.Fprintln(stdout, "Description: Extract the subject from images. This task shares the model queue with the other four task types; it stays queued while waiting for a slot and becomes running when a slot is available.")
 	fmt.Fprintln(stdout, "")
 	fmt.Fprintln(stdout, "Commands:")
 	fmt.Fprintln(stdout, "  check       Check whether the controlled environment can run rembg")
@@ -787,7 +787,7 @@ func printIntegrationAPIVoxCPMHelp(stdout io.Writer) {
 	fmt.Fprintln(stdout, "Usage:")
 	fmt.Fprintln(stdout, "  integration api voxcpm <check|list|create|cancel|restart|delete|log> [options]")
 	fmt.Fprintln(stdout, "")
-	fmt.Fprintln(stdout, "功能：文字转语音。任务与其余四类模型任务共用等待队列；等待名额时为 queued，取得名额才变为 running。")
+	fmt.Fprintln(stdout, "Description: Convert text to speech. This task shares the model queue with the other four task types; it stays queued while waiting for a slot and becomes running when a slot is available.")
 	fmt.Fprintln(stdout, "")
 	fmt.Fprintln(stdout, "Commands:")
 	fmt.Fprintln(stdout, "  check       Check whether the controlled environment can run VoxCPM")
@@ -961,8 +961,8 @@ func printIntegrationAPIAgentHelp() {
 	fmt.Println("  integration api agent create --agentId ID --name PATH --type 0|1 [--addr URL]")
 	fmt.Println("")
 	fmt.Println("Notes:")
-	fmt.Println("  export/import/copy 直接复用现有本地 CLI 实现。")
-	fmt.Println("  init/delete/create 通过运行中的 integration HTTP 服务调用对应 API。")
+	fmt.Println("  export/import/copy reuse the existing local CLI implementations.")
+	fmt.Println("  init/delete/create call the corresponding API through a running Integration HTTP service.")
 }
 
 func runIntegrationAPIAgentCLI(args []string, stdout, stderr io.Writer) int {
@@ -1020,8 +1020,8 @@ func printIntegrationAPIConnectHelp() {
 	fmt.Println("  integration api connect <subcommand> [options]")
 	fmt.Println("")
 	fmt.Println("Notes:")
-	fmt.Println("  直接复用现有 integration connect CLI，并对齐到 /api/connect/meta、/api/connect/request、/api/connect/response。")
-	fmt.Println("  可用子命令仍为 meta-create/meta-update/meta-delete/meta-get/meta-list/add-request/request-list/add-response/response-list。")
+	fmt.Println("  Reuses the existing integration connect CLI and maps commands to /api/connect/meta, /api/connect/request, and /api/connect/response.")
+	fmt.Println("  Supported subcommands are meta-create/meta-update/meta-delete/meta-get/meta-list/add-request/request-list/add-response/response-list.")
 }
 
 func runIntegrationAPIConnectCLI(args []string) int {
@@ -1044,8 +1044,8 @@ func printIntegrationAPICronHelp() {
 	fmt.Println("  integration api cron detail-status --agentId ID --detailId ID --status N [--addr URL]")
 	fmt.Println("")
 	fmt.Println("Notes:")
-	fmt.Println("  create/create-cron/detail-metadata/detail-list/delete/detail-delete 复用现有 cron CLI。")
-	fmt.Println("  detail-status 通过运行中的 integration HTTP 服务调用 /api/cron/detail/status。")
+	fmt.Println("  create/create-cron/detail-metadata/detail-list/delete/detail-delete reuse the existing cron CLI.")
+	fmt.Println("  detail-status calls /api/cron/detail/status through a running Integration HTTP service.")
 }
 
 func runIntegrationAPICronCLI(args []string, stdout, stderr io.Writer) int {
@@ -1100,8 +1100,8 @@ func printIntegrationAPIPluginsHelp() {
 	fmt.Println("  integration api plugins log --key KEY [--last N] [--output PATH]")
 	fmt.Println("")
 	fmt.Println("Notes:")
-	fmt.Println("  start/stop/exec/status 直接复用现有 plugins CLI。")
-	fmt.Println("  meta/config/log 通过运行中的 integration HTTP 服务调用对应 API。")
+	fmt.Println("  start/stop/exec/status reuse the existing plugins CLI.")
+	fmt.Println("  meta/config/log call the corresponding API through a running Integration HTTP service.")
 }
 
 func runIntegrationAPIPluginsCLI(args []string, stdout, stderr io.Writer) int {
@@ -1160,8 +1160,8 @@ func printIntegrationAPITokenHelp() {
 	fmt.Println("  integration api token set --body-file PATH [--addr URL]")
 	fmt.Println("")
 	fmt.Println("Notes:")
-	fmt.Println("  get 对应 GET /api/token。")
-	fmt.Println("  set 对应 POST /api/token；请求体需要与 HTTP API 一致。")
+	fmt.Println("  get calls GET /api/token.")
+	fmt.Println("  set calls POST /api/token; the request body must match the HTTP API schema.")
 }
 
 func runIntegrationAPITokenCLI(args []string, stdout, stderr io.Writer) int {

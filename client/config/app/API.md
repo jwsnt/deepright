@@ -86,7 +86,7 @@ integration api cancel --chat chat-001
 | GET | `/api/swarm_agent` | 返回 swarm Agent 列表 | `integration api swarm-agent` |
 | GET | `/api/deviceId` | 返回 deviceId | `integration api device-id` |
 | GET | `/api/folder` | 打开 Agent 目录或绝对路径 | `integration api folder` |
-| GET | `/api/skills` | 返回技能列表 | `integration api skills` |
+| GET | `/api/skills` | 返回技能列表；`includeAlias=1` 时返回菜单用 name/alias 对象 | `integration api skills` |
 | POST | `/api/skill_state` | 切换技能目录状态 | `integration api skill-state` |
 | GET | `/api/files` | 浏览文件列表 | `integration api files` |
 | GET | `/api/data` | 读取文本文件 | `integration api data` |
@@ -396,7 +396,7 @@ integration api kill --agentId demo-agent --chatId chat-001 --cmd 'sleep 10'
 - `/api/swarm_agent`：swarm Agent 列表。`curl 'http://localhost:#port/api/swarm_agent'` ｜ `integration api swarm-agent`
 - `/api/deviceId`：deviceId。`curl 'http://localhost:#port/api/deviceId'` ｜ `integration api device-id`
 - `/api/folder`：打开 Agent workspace 或绝对路径。`curl 'http://localhost:#port/api/folder?agentId=demo-agent'` / `curl 'http://localhost:#port/api/folder?path=/Users/me/Desktop'` ｜ `integration api folder --agentId demo-agent` / `integration api folder --path /Users/me/Desktop`
-- `/api/skills`：技能列表；常用参数 `agentId`、`chatId`。`curl 'http://localhost:#port/api/skills?agentId=demo-agent&chatId=chat-001'` ｜ `integration api skills --agentId demo-agent --chatId chat-001`
+- `/api/skills`：技能列表；常用参数 `agentId`、`chatId`。默认返回规范 name 字符串数组；添加 `includeAlias=1` 后返回菜单项对象，非空 alias 仅用于显示。菜单请求示例：`curl 'http://localhost:#port/api/skills?agentId=demo-agent&chatId=chat-001&includeAlias=1'`。配置技能使用 `config/config.json.skills` 对象项 `{ "name": "__internal_cli_gui", "alias": "为CLI制作图形界面" }`。
 - `/api/skill_state`：切换技能目录禁用状态；HTTP body 形如 `{"chatId":"chat-001","path":"/abs/skills/demo","disabled":true}` ｜ `integration api skill-state --chatId chat-001 --path /abs/skills/demo --disabled true`
 - `/api/files`：文件列表。`curl 'http://localhost:#port/api/files?path=/abs/workspace'` ｜ `integration api files --path /abs/workspace`
 - `/api/data`：读取文本文件。`curl 'http://localhost:#port/api/data?path=/abs/workspace/USER.md'` ｜ `integration api data --path /abs/workspace/USER.md`

@@ -12,6 +12,7 @@
             "agentId": "#agentId",
             "device": "#device",
             "origin": "#origin",
+            "email": "#email",
             "chat": "#chat",
             "user": "#user",
             "soul": "#soul",

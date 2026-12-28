@@ -107,7 +107,8 @@ public class CliInsertRag extends RagCondition implements CliInsertService, RagS
     }
 
     protected void storeHistory(RagConfig ragConfig, RagData ragData, List<HistoryPair> histories) throws Exception {
-        if (ragData.getRequest().getContainHistories()) {
+        // 不为只读时才能插入
+        if (!FeatureFlag.isReadonly(ragData.getQuery()) && ragData.getRequest().getContainHistories()) {
             this.historyStore.store(ragData.getRequest().getMessage(), ragData.getRequest().getRepositories(), histories, ragData.getRequest().getExpired(), ragData.getRequest().getHistories());
         }
     }
