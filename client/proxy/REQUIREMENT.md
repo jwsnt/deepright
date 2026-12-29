@@ -911,6 +911,12 @@ data: [DONE]
 
 
 
+
+### 迭代 20261229-3：SSE 选区追加便签的 Proxy 边界
+> 新增自 ./iteration/20261229-3/REQUIREMENT.md
++ Site 点击 SSE 选区工具栏或文件/URL 操作浮层中的 `便签` 只在浏览器内追加所选文字、路径或 URL，不调用 Proxy，不新增请求、metadata、数据库结构、便签存储或日志类别。
++ Proxy 继续按现有合同转发普通聊天请求及 SSE；之后用户主动发送便签内容时按现有 Agent/Chat、取消、日志和恢复流程处理。
+
 ### 撰写手册
 + 编写USER_GUIDE.md
 

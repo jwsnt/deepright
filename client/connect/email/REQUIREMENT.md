@@ -125,6 +125,10 @@
 ### 邮件立即触发
 > 新增自 ./iteration/20260521-2/REQUIREMENT.md
 + 邮件插件收到邮件后立即触发add-request命令
++ 邮件正文与该封邮件的MIME图片/附件必须在一次解析完成后写入同一条add-request
++ Integration按 `config/config.json.email.append_interval` 秒为邮件请求划分批次，只合并同一窗口内的邮件；窗口外的旧邮件不得串入后续邮件任务
++ `append_interval` 缺省为30秒，必须是正整数；邮件请求以插件实际接收时间为批次依据，不使用可能较早的邮件Date头
++ 仅附件邮件若在一个 `append_interval` 窗口内没有可处理文本，则将该批请求标记过期，不得留待后续邮件合并
 
 ### 邮件解码RFC 2047
 > 新增自 ./iteration/20260521-3/REQUIREMENT.md

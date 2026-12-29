@@ -73,7 +73,8 @@ func HumanizeLogEntry(at, content string) string {
 			sharedutil.HumanParam("来源插件", fields["key"]),
 			sharedutil.HumanParam("会话", firstNonEmptyFeishu(fields["chat_id"], fields["target"])),
 			sharedutil.HumanParam("消息编号", fields["message_id"]),
-			sharedutil.HumanParam("附件数量", fields["count"]),
+			sharedutil.HumanParam("合并消息数", fields["count"]),
+			sharedutil.HumanParam("附件数量", fields["artifact_count"]),
 			sharedutil.HumanParam("内容", fields["content"]),
 		}
 		return sharedutil.HumanLogLine(at, params, "把飞书消息整理成待处理任务")

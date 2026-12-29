@@ -21,9 +21,10 @@ import (
 )
 
 const (
-	localFeishuScanInterval      = 30 * time.Second
-	localFeishuExpireWindow      = 10 * time.Minute
-	localFeishuMaxServiceRetries = 3
+	localFeishuScanInterval          = 30 * time.Second
+	localFeishuDefaultAppendInterval = 30 * time.Second
+	localFeishuExpireWindow          = 10 * time.Minute
+	localFeishuMaxServiceRetries     = 3
 	// This is a total-attempt limit: the initial acknowledgement plus at most
 	// two later retries. It is persisted with the acknowledgement so a restart
 	// cannot reset the budget.
@@ -32,13 +33,14 @@ const (
 )
 
 type localFeishuService struct {
-	name        string
-	client      feishusvc.ConnectClient
-	factory     feishusvc.SessionFactory
-	logger      *log.Logger
-	messageLog  io.Writer
-	downloadDir string
-	stateFile   string
+	name           string
+	client         feishusvc.ConnectClient
+	factory        feishusvc.SessionFactory
+	logger         *log.Logger
+	messageLog     io.Writer
+	downloadDir    string
+	stateFile      string
+	appendInterval time.Duration
 
 	heartbeatInterval time.Duration
 	heartbeatTimeout  time.Duration
@@ -56,6 +58,7 @@ type localFeishuService struct {
 type localFeishuState struct {
 	Pending                 map[string]localFeishuPendingMessage         `json:"pending"`
 	Pushed                  map[string]int64                             `json:"pushed"`
+	ClosedThrough           map[string]int64                             `json:"closedThrough,omitempty"`
 	Acknowledging           map[string]localFeishuPendingAcknowledgement `json:"acknowledging"`
 	Acknowledged            map[string]int64                             `json:"acknowledged"`
 	AcknowledgementFailures map[string]localFeishuFailedAcknowledgement  `json:"acknowledgementFailures"`
@@ -141,10 +144,15 @@ func newLocalFeishuService(flags map[string]string, logger *log.Logger, messageL
 	downloadDir := downloadDirForLogLocalFeishu(connectsvc.FirstValue(flags, "log-file"))
 	stateFile := stateFileForLogLocalFeishu(connectsvc.FirstValue(flags, "log-file"))
 
+	connectBinary := resolveConnectBinaryLocalFeishu(flags)
+	appendInterval, err := readAppendIntervalLocalFeishu(connectBinary)
+	if err != nil {
+		return nil, err
+	}
 	svc := &localFeishuService{
 		name: connectsvc.FirstValue(flags, "name"),
 		client: &feishusvc.CLIConnectClient{
-			Binary:   resolveConnectBinaryLocalFeishu(flags),
+			Binary:   connectBinary,
 			Prefix:   resolveConnectPrefixLocalFeishu(flags),
 			BaseArgs: baseArgs,
 		},
@@ -153,6 +161,7 @@ func newLocalFeishuService(flags map[string]string, logger *log.Logger, messageL
 		messageLog:        messageLog,
 		downloadDir:       downloadDir,
 		stateFile:         stateFile,
+		appendInterval:    appendInterval,
 		heartbeatInterval: time.Duration(heartbeatIntervalSec) * time.Second,
 		heartbeatTimeout:  time.Duration(heartbeatTimeoutSec) * time.Second,
 		reconnectDelay:    time.Duration(reconnectMS) * time.Millisecond,
@@ -175,6 +184,38 @@ func newLocalFeishuService(flags map[string]string, logger *log.Logger, messageL
 		return nil, err
 	}
 	return svc, nil
+}
+
+func readAppendIntervalLocalFeishu(connectBinary string) (time.Duration, error) {
+	configPath, ok := connectsvc.ResolveRuntimeConfigPathFromConnectBin(connectBinary)
+	if !ok {
+		return localFeishuDefaultAppendInterval, nil
+	}
+	body, err := os.ReadFile(configPath)
+	if err != nil {
+		return 0, fmt.Errorf("read config/config.json: %w", err)
+	}
+	var root map[string]json.RawMessage
+	if err := json.Unmarshal(body, &root); err != nil {
+		return 0, fmt.Errorf("parse config/config.json: %w", err)
+	}
+	feishuRaw, ok := root["feishu"]
+	if !ok {
+		return localFeishuDefaultAppendInterval, nil
+	}
+	var feishu map[string]json.RawMessage
+	if err := json.Unmarshal(feishuRaw, &feishu); err != nil {
+		return 0, fmt.Errorf("config/config.json feishu must be an object")
+	}
+	appendRaw, ok := feishu["append_interval"]
+	if !ok {
+		return localFeishuDefaultAppendInterval, nil
+	}
+	var seconds int64
+	if err := json.Unmarshal(appendRaw, &seconds); err != nil || seconds <= 0 || seconds > int64((time.Duration(1<<63-1))/time.Second) {
+		return 0, errors.New("config/config.json feishu.append_interval must be a positive integer number of seconds")
+	}
+	return time.Duration(seconds) * time.Second, nil
 }
 
 func (s *localFeishuService) ensureDirs() error {
@@ -459,6 +500,10 @@ func (s *localFeishuService) storePending(message feishusvc.IncomingMessage, rec
 	if _, failed := s.state.AcknowledgementFailures[externalID]; failed {
 		return nil
 	}
+	chatKey := pendingChatKeyLocalFeishu(item)
+	if closedThrough := s.state.ClosedThrough[chatKey]; closedThrough > 0 && item.MessageAt < closedThrough {
+		return nil
+	}
 	if existing, ok := s.state.Pending[externalID]; ok {
 		item = mergePendingMessageLocalFeishu(existing, item)
 	}
@@ -515,13 +560,14 @@ func (s *localFeishuService) flushPending(ctx context.Context, name string) erro
 }
 
 func (s *localFeishuService) pushRequest(ctx context.Context, name string, message feishusvc.IncomingMessage, group []localFeishuPendingMessage) (connectsvc.Request, error) {
+	appendInterval := s.appendWindow()
 	envelope := localFeishuPushEnvelope{
 		Source:     feishusvc.DefaultName,
 		ReceivedAt: s.now().Format(time.RFC3339),
 		Message:    message,
 		Pending:    append([]localFeishuPendingMessage(nil), group...),
 		GroupedBy:  "chat_id",
-		WindowSecs: int(s.scanInterval / time.Second),
+		WindowSecs: int(appendInterval / time.Second),
 		ExpireSecs: int(s.expireWindow / time.Second),
 	}
 	rawPayload, err := json.Marshal(envelope)
@@ -622,10 +668,31 @@ func (s *localFeishuService) queueAcknowledgement(key string, request connectsvc
 	if len(externalIDs) == 0 {
 		return errors.New("acknowledgement external ids are required")
 	}
+	windowMS := s.appendWindow().Milliseconds()
+	if windowMS <= 0 {
+		windowMS = localFeishuDefaultAppendInterval.Milliseconds()
+	}
+	firstMessageAt := int64(0)
+	chatKey := ""
+	for _, item := range group {
+		messageAt := pendingMessageAtLocalFeishu(item, s.now())
+		if firstMessageAt == 0 || messageAt < firstMessageAt {
+			firstMessageAt = messageAt
+		}
+		if chatKey == "" {
+			chatKey = pendingChatKeyLocalFeishu(item)
+		}
+	}
 
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
 	s.pruneStateLocked()
+	if firstMessageAt > 0 && chatKey != "" {
+		closedThrough := firstMessageAt + windowMS
+		if closedThrough > s.state.ClosedThrough[chatKey] {
+			s.state.ClosedThrough[chatKey] = closedThrough
+		}
+	}
 	s.state.Acknowledging[key] = localFeishuPendingAcknowledgement{
 		Request:        request,
 		ExternalIDs:    externalIDs,
@@ -885,6 +952,11 @@ func isDuplicateAddRequestErrorLocalFeishu(err error) bool {
 }
 
 func (s *localFeishuService) buildReadyGroupsLocked() [][]localFeishuPendingMessage {
+	now := s.now()
+	expireWindow := s.expireWindow
+	if expireWindow <= 0 {
+		expireWindow = localFeishuExpireWindow
+	}
 	groupsByChat := make(map[string][]localFeishuPendingMessage)
 	keys := make([]string, 0, len(s.state.Pending))
 	for key := range s.state.Pending {
@@ -893,10 +965,11 @@ func (s *localFeishuService) buildReadyGroupsLocked() [][]localFeishuPendingMess
 	sort.Strings(keys)
 	for _, key := range keys {
 		item := s.state.Pending[key]
-		chatKey := strings.TrimSpace(item.ChatID)
-		if chatKey == "" {
-			chatKey = "__default__"
+		messageAt := pendingMessageAtLocalFeishu(item, now)
+		if now.Sub(time.UnixMilli(messageAt)) > expireWindow {
+			continue
 		}
+		chatKey := pendingChatKeyLocalFeishu(item)
 		groupsByChat[chatKey] = append(groupsByChat[chatKey], item)
 	}
 
@@ -907,17 +980,18 @@ func (s *localFeishuService) buildReadyGroupsLocked() [][]localFeishuPendingMess
 	sort.Strings(chatIDs)
 
 	out := make([][]localFeishuPendingMessage, 0, len(chatIDs))
+	window := s.appendWindow()
 	for _, chatID := range chatIDs {
 		items := groupsByChat[chatID]
 		sort.Slice(items, func(i, j int) bool {
-			if items[i].MessageAt == items[j].MessageAt {
+			leftAt := pendingMessageAtLocalFeishu(items[i], now)
+			rightAt := pendingMessageAtLocalFeishu(items[j], now)
+			if leftAt == rightAt {
 				return items[i].ExternalID < items[j].ExternalID
 			}
-			return items[i].MessageAt < items[j].MessageAt
+			return leftAt < rightAt
 		})
-		if group := selectReadyGroupLocalFeishu(items); len(group) > 0 {
-			out = append(out, group)
-		}
+		out = append(out, selectReadyGroupsLocalFeishu(items, now, window)...)
 	}
 	return out
 }
@@ -926,10 +1000,7 @@ func (s *localFeishuService) collectExpiredLocked() []localFeishuPendingMessage 
 	now := s.now()
 	out := make([]localFeishuPendingMessage, 0)
 	for _, item := range s.state.Pending {
-		messageAt := time.UnixMilli(item.MessageAt)
-		if messageAt.IsZero() {
-			messageAt = now
-		}
+		messageAt := time.UnixMilli(pendingMessageAtLocalFeishu(item, now))
 		if now.Sub(messageAt) > s.expireWindow {
 			out = append(out, item)
 		}
@@ -949,6 +1020,9 @@ func (s *localFeishuService) pruneStateLocked() {
 	}
 	if s.state.Pushed == nil {
 		s.state.Pushed = map[string]int64{}
+	}
+	if s.state.ClosedThrough == nil {
+		s.state.ClosedThrough = map[string]int64{}
 	}
 	if s.state.Acknowledging == nil {
 		s.state.Acknowledging = map[string]localFeishuPendingAcknowledgement{}
@@ -981,6 +1055,12 @@ func (s *localFeishuService) pruneStateLocked() {
 			delete(s.state.AcknowledgementFailures, key)
 		}
 	}
+	cutoffMS := s.now().Add(-24 * time.Hour).UnixMilli()
+	for chatID, timestamp := range s.state.ClosedThrough {
+		if strings.TrimSpace(chatID) == "" || timestamp < cutoffMS {
+			delete(s.state.ClosedThrough, chatID)
+		}
+	}
 }
 
 func (s *localFeishuService) loadState() error {
@@ -992,6 +1072,7 @@ func (s *localFeishuService) loadState() error {
 			s.state = localFeishuState{
 				Pending:                 map[string]localFeishuPendingMessage{},
 				Pushed:                  map[string]int64{},
+				ClosedThrough:           map[string]int64{},
 				Acknowledging:           map[string]localFeishuPendingAcknowledgement{},
 				Acknowledged:            map[string]int64{},
 				AcknowledgementFailures: map[string]localFeishuFailedAcknowledgement{},
@@ -1009,6 +1090,9 @@ func (s *localFeishuService) loadState() error {
 	}
 	if state.Pushed == nil {
 		state.Pushed = map[string]int64{}
+	}
+	if state.ClosedThrough == nil {
+		state.ClosedThrough = map[string]int64{}
 	}
 	if state.Acknowledging == nil {
 		state.Acknowledging = map[string]localFeishuPendingAcknowledgement{}
@@ -1076,7 +1160,7 @@ func normalizePendingTypeLocalFeishu(messageType, content string, artifacts []st
 		return "text"
 	case "image":
 		return "image"
-	case "file":
+	case "file", "media", "video", "audio":
 		return "file"
 	}
 	content = strings.TrimSpace(content)
@@ -1148,16 +1232,94 @@ func mergePendingMessageLocalFeishu(existing, incoming localFeishuPendingMessage
 	return out
 }
 
-func selectReadyGroupLocalFeishu(items []localFeishuPendingMessage) []localFeishuPendingMessage {
+func selectReadyGroupsLocalFeishu(items []localFeishuPendingMessage, now time.Time, window time.Duration) [][]localFeishuPendingMessage {
 	if len(items) == 0 {
 		return nil
 	}
-	for _, item := range items {
-		if item.Type == "text" && strings.TrimSpace(item.Content) != "" && strings.TrimSpace(item.Content) != "[image]" && strings.TrimSpace(item.Content) != "[file]" {
-			return append([]localFeishuPendingMessage(nil), items...)
+	if window <= 0 {
+		window = localFeishuDefaultAppendInterval
+	}
+	windowMS := window.Milliseconds()
+	assigned := make([]bool, len(items))
+	groups := make([][]localFeishuPendingMessage, 0)
+	for anchorIndex, anchor := range items {
+		if assigned[anchorIndex] {
+			continue
+		}
+		anchorAt := pendingMessageAtLocalFeishu(anchor, now)
+		if anchorAt <= 0 {
+			continue
+		}
+		cutoffAt := anchorAt + windowMS
+
+		group := make([]localFeishuPendingMessage, 0)
+		groupIndexes := make([]int, 0)
+		latestReceivedAt := int64(0)
+		hasText := false
+		for index, item := range items {
+			if assigned[index] {
+				continue
+			}
+			messageAt := pendingMessageAtLocalFeishu(item, now)
+			if messageAt < anchorAt || messageAt >= cutoffAt {
+				continue
+			}
+			if isTextPendingLocalFeishu(item) {
+				hasText = true
+			}
+			group = append(group, item)
+			groupIndexes = append(groupIndexes, index)
+			if item.ReceivedAt > latestReceivedAt {
+				latestReceivedAt = item.ReceivedAt
+			}
+		}
+		if len(group) == 0 || !hasText {
+			continue
+		}
+
+		// Wait out one batch window after the latest event was downloaded and
+		// stored. This lets split text/media events arrive together before the
+		// text is sent to Connect.
+		if latestReceivedAt > 0 && now.UnixMilli()-latestReceivedAt < windowMS {
+			continue
+		}
+
+		groups = append(groups, group)
+		for _, index := range groupIndexes {
+			assigned[index] = true
 		}
 	}
-	return nil
+	return groups
+}
+
+func isTextPendingLocalFeishu(item localFeishuPendingMessage) bool {
+	content := strings.TrimSpace(item.Content)
+	return item.Type == "text" && content != "" && content != "[image]" && content != "[file]"
+}
+
+func pendingChatKeyLocalFeishu(item localFeishuPendingMessage) string {
+	chatKey := strings.TrimSpace(item.ChatID)
+	if chatKey == "" {
+		return "__default__"
+	}
+	return chatKey
+}
+
+func pendingMessageAtLocalFeishu(item localFeishuPendingMessage, fallback time.Time) int64 {
+	if item.MessageAt > 0 {
+		return item.MessageAt
+	}
+	if item.ReceivedAt > 0 {
+		return item.ReceivedAt
+	}
+	return fallback.UnixMilli()
+}
+
+func (s *localFeishuService) appendWindow() time.Duration {
+	if s != nil && s.appendInterval > 0 {
+		return s.appendInterval
+	}
+	return localFeishuDefaultAppendInterval
 }
 
 func buildPushInputLocalFeishu(group []localFeishuPendingMessage, now time.Time) (feishusvc.IncomingMessage, error) {
@@ -1247,6 +1409,7 @@ func structuredPushLogLocalFeishu(key string, message feishusvc.IncomingMessage,
 		"external_id=" + quoteLogValueLocalFeishu(message.ExternalID),
 		"message_id=" + quoteLogValueLocalFeishu(message.MessageID),
 		"count=" + strconv.Itoa(len(group)),
+		"artifact_count=" + strconv.Itoa(len(message.Artifacts)),
 		"content=" + quoteLogValueLocalFeishu(message.Content),
 	}
 	if len(message.Artifacts) > 0 {
@@ -1263,6 +1426,7 @@ func structuredPushFailureLogLocalFeishu(key string, message feishusvc.IncomingM
 		"external_id=" + quoteLogValueLocalFeishu(message.ExternalID),
 		"message_id=" + quoteLogValueLocalFeishu(message.MessageID),
 		"count=" + strconv.Itoa(len(group)),
+		"artifact_count=" + strconv.Itoa(len(message.Artifacts)),
 		"content=" + quoteLogValueLocalFeishu(message.Content),
 		"err=" + quoteLogValueLocalFeishu(err.Error()),
 	}

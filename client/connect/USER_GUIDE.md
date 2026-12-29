@@ -488,6 +488,7 @@ curl "http://127.0.0.1:18080/api/connect/health"
 - 例如 `content` 为 `"{\"text\":\"你好\"}"` 时，最终提取出的消息内容为 `你好`
 - 图片消息会提取 `image_key`，调用飞书下载接口拉取内容并落到本地 `feishu_artifacts` 目录，再把本地文件路径作为 `artifacts` 推送给 `connect`
 - 文件消息会提取 `file_key`，调用飞书下载接口拉取内容并落到本地 `feishu_artifacts` 目录，再把本地文件路径作为 `artifacts` 推送给 `connect`
+- `media` 视频/音频消息会提取 `file_key` 下载媒体文件；若同时提供 `image_key`，也会下载封面图片，并把成功下载的路径作为 `artifacts` 推送给 `connect`
 - feishu 推送到 `connect` 时：
   - `externalId` 使用 `create_time + content` 的 MD5，作为唯一键
   - `request` 使用提取后的文本内容

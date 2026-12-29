@@ -689,12 +689,11 @@ func (s *FeishuSession) Run(ctx context.Context) error {
 			}
 			if len(parsed.attachments) > 0 && s.downloader != nil {
 				resolved, resolveErr := s.resolveAttachments(ctx, parsed.attachments)
+				parsed.message.Artifacts = resolved
 				if resolveErr != nil {
 					if s.logger != nil {
 						s.logger.Printf("stage=resolve-attachments event_id=%s message_id=%s err=%v", parsed.message.EventID, parsed.message.MessageID, resolveErr)
 					}
-				} else {
-					parsed.message.Artifacts = resolved
 				}
 			}
 			select {
@@ -740,14 +739,19 @@ func (s *FeishuSession) resolveAttachments(ctx context.Context, refs []attachmen
 		return nil, nil
 	}
 	out := make([]string, 0, len(refs))
+	var failures []string
 	for _, ref := range refs {
 		path, err := s.downloadAttachment(ctx, ref)
 		if err != nil {
-			return nil, err
+			failures = append(failures, fmt.Sprintf("%s %s: %v", ref.kind, ref.key, err))
+			continue
 		}
 		if strings.TrimSpace(path) != "" {
 			out = append(out, path)
 		}
+	}
+	if len(failures) > 0 {
+		return out, fmt.Errorf("download Feishu attachments: %s", strings.Join(failures, "; "))
 	}
 	return out, nil
 }
@@ -979,6 +983,23 @@ func normalizeMessageContent(messageType, raw string) (string, []attachmentRef) 
 					label = strings.TrimSpace(mediaBody.FileName)
 				}
 				return label, []attachmentRef{{kind: "file", key: strings.TrimSpace(mediaBody.FileKey)}}
+			}
+		case "media", "video", "audio":
+			attachments := make([]attachmentRef, 0, 2)
+			if fileKey := strings.TrimSpace(mediaBody.FileKey); fileKey != "" {
+				attachments = append(attachments, attachmentRef{kind: "file", key: fileKey})
+			}
+			if imageKey := strings.TrimSpace(mediaBody.ImageKey); imageKey != "" {
+				attachments = append(attachments, attachmentRef{kind: "image", key: imageKey})
+			}
+			if len(attachments) > 0 {
+				label := "[file]"
+				if fileName := strings.TrimSpace(mediaBody.FileName); fileName != "" {
+					label = fileName
+				} else if strings.TrimSpace(mediaBody.FileKey) == "" {
+					label = "[image]"
+				}
+				return label, attachments
 			}
 		}
 	}

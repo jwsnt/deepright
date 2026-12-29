@@ -23852,14 +23852,10 @@ func buildConnectRequestTaskContent(reqs []connectsvc.Request) string {
 			label := "[file]"
 			lower := strings.ToLower(artifact)
 			switch {
-			case strings.HasPrefix(requestText, "[image]"):
-				label = "[image]"
-			case strings.HasPrefix(requestText, "[file]"):
-				label = "[file]"
 			case strings.HasSuffix(lower, ".png"), strings.HasSuffix(lower, ".jpg"), strings.HasSuffix(lower, ".jpeg"), strings.HasSuffix(lower, ".gif"), strings.HasSuffix(lower, ".webp"), strings.HasSuffix(lower, ".bmp"), strings.HasSuffix(lower, ".svg"):
 				label = "[image]"
 			}
-			if strings.Contains(requestText, label+artifact) {
+			if strings.Contains(requestText, "[image]"+artifact) || strings.Contains(requestText, "[file]"+artifact) {
 				continue
 			}
 			parts = append(parts, label+artifact)
@@ -24982,8 +24978,36 @@ func syncConnectPendingRequests(cfg *Config, svc *connectsvc.Service) {
 		Service:          svc,
 		QueryDB:          cronDB,
 		Logger:           log.Printf,
+		SelectRequests:   selectConnectPendingRequestBatch,
 		BuildTextContent: buildConnectRequestTextContent,
 		DecidePlan: func(meta connectsvc.Meta, reqs []connectsvc.Request, now time.Time, textContent string) (*connectsvc.PendingRequestPlan, error) {
+			source := strings.ToLower(strings.TrimSpace(firstNonEmpty(meta.Key, meta.Name)))
+			if source == "email" && strings.TrimSpace(textContent) == "" {
+				interval, err := integrationAppendInterval(source)
+				if err != nil {
+					return nil, err
+				}
+				receivedRequests, err := requestsWithReceivedAt(reqs)
+				if err != nil {
+					return nil, err
+				}
+				oldest, err := connectsvc.OldestRequestTime(receivedRequests)
+				if err != nil || now.Sub(oldest) < interval {
+					return nil, err
+				}
+				return &connectsvc.PendingRequestPlan{
+					DetailStarted: policy.ExpiredDetailState,
+					NextStatus:    connectsvc.RequestStatusExpired,
+					Notify:        false,
+				}, nil
+			}
+			if source == "feishu" || source == "email" {
+				processedRequests, err := requestsWithReceivedAt(reqs)
+				if err != nil {
+					return nil, err
+				}
+				reqs = processedRequests
+			}
 			return connectsvc.DecidePendingPluginPlan(meta, reqs, now, textContent, policy)
 		},
 		CreateTask: func(meta *connectsvc.Meta, reqs []connectsvc.Request, detailStarted int) (any, string, error) {

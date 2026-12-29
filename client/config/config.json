@@ -80,10 +80,12 @@
     }
   },
   "feishu": {
-    "lastMessage": 72
+    "lastMessage": 72,
+    "append_interval": 120
   },
   "email": {
-    "lastMessage": 72
+    "lastMessage": 72,
+    "append_interval": 120
   },
   "associated": [
     "remote"

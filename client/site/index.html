@@ -306,6 +306,9 @@ a{color:var(--accent);text-decoration:none}
 .quick-fan-action.started:hover,.quick-fan-action.started:focus-visible{border-color:#4ade80;color:#86efac}
 .quick-fan-action.loading{border-style:dashed;color:var(--text-secondary);cursor:progress;box-shadow:none}
 .quick-fan-action.loading:hover,.quick-fan-action.loading:focus-visible{transform:none;border-color:var(--fan-menu-border);color:var(--text-secondary);outline:none}
+.quick-fan-action.loading .quick-fan-glyph{animation:quickFanLoadingTextBlink 2.4s ease-in-out infinite}
+@keyframes quickFanLoadingTextBlink{0%,100%{opacity:1}50%{opacity:.46}}
+@media (prefers-reduced-motion:reduce){.quick-fan-action.loading .quick-fan-glyph{animation:none;opacity:1}}
 @keyframes quickFanStartedPulse{0%,100%{box-shadow:0 0 0 1px rgba(52,199,89,.16),0 0 14px rgba(52,199,89,.22),0 0 26px rgba(52,199,89,.12);filter:brightness(1)}50%{box-shadow:0 0 0 1px rgba(74,222,128,.34),0 0 22px rgba(74,222,128,.38),0 0 40px rgba(74,222,128,.22);filter:brightness(1.18)}}
 .quick-fan-glyph{display:flex;align-items:center;justify-content:center;width:100%;padding:0 var(--fan-glyph-padding,10px);font-size:var(--fan-glyph-font-size,12px);font-weight:700;letter-spacing:var(--fan-glyph-letter-spacing,.08em);text-transform:var(--fan-glyph-transform,uppercase);line-height:1.1;text-align:center;white-space:nowrap}
 .browser-instance-init-badge{position:absolute;right:-5px;bottom:-5px;width:18px;height:18px;padding:0;border-radius:50%;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,rgba(248,255,253,.98),rgba(221,246,238,.94));border:1px solid rgba(37,184,136,.34);box-shadow:0 10px 24px rgba(91,34,29,.14),0 0 0 1px rgba(37,184,136,.12),inset 0 1px 0 rgba(255,255,255,.94);opacity:0;transform:scale(.72);pointer-events:none;cursor:pointer;transition:opacity .24s ease,transform .24s ease,filter .18s ease;z-index:9}
@@ -2144,7 +2147,13 @@ body.queued-center-sort-active,body.queued-center-sort-active *{user-select:none
 .sticky-note-head{display:flex;align-items:center;gap:8px;min-height:28px;padding:0 2px 10px;border-bottom:1px dashed color-mix(in srgb,var(--accent) 20%,var(--border) 80%);color:var(--text-primary)}
 .sticky-note-head svg{width:16px;height:16px;color:var(--accent);fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.sticky-note-head strong{font-size:13px;letter-spacing:.02em}.sticky-note-head span{margin-left:auto;max-width:130px;overflow:hidden;color:var(--text-muted);font-size:10px;text-overflow:ellipsis;white-space:nowrap}
 .sticky-note-compose{position:relative;display:flex;flex:1;min-height:0;margin-top:10px;border-radius:12px;transition:box-shadow .18s ease,background .18s ease}.sticky-note-compose.drag-over{background:rgba(var(--accent-rgb),.08);box-shadow:inset 0 0 0 1px var(--accent)}.sticky-note-input{flex:1;min-height:0;max-height:none;padding:2px 4px;overflow:auto;text-align:left;scrollbar-gutter:stable}.sticky-note-input,.sticky-note-input *{text-align:left}.sticky-note-input:empty::before{content:attr(data-placeholder);color:var(--text-muted)}.sticky-note-input .at-bubble .bubble-label{max-width:188px}.sticky-note-input .at-bubble[data-prefix="[URL:"]{--input-bubble-bg-start:color-mix(in srgb,var(--accent) 16%,var(--bg-card) 84%);--input-bubble-bg-end:color-mix(in srgb,var(--accent) 8%,var(--bg-input) 92%);--input-bubble-border:color-mix(in srgb,var(--accent) 32%,var(--border) 68%);--input-bubble-text:var(--accent)}
-.sticky-note-actions{display:flex;justify-content:flex-end;gap:8px;padding-top:12px;border-top:1px dashed color-mix(in srgb,var(--accent) 20%,var(--border) 80%)}.sticky-note-actions button{height:28px;padding:0 9px;border:1px solid color-mix(in srgb,var(--accent) 24%,var(--border) 76%);border-radius:9px;background:color-mix(in srgb,var(--bg-input) 86%,var(--accent) 14%);color:var(--text-primary);font:600 10px/1 inherit;cursor:pointer;transition:transform .16s ease,filter .16s ease,background .16s ease}.sticky-note-actions button:hover,.sticky-note-actions button:focus-visible{outline:none;transform:translateY(-1px);filter:brightness(1.05);background:color-mix(in srgb,var(--bg-card) 76%,var(--accent) 24%)}.sticky-note-actions .sticky-note-clear{color:var(--error);border-color:color-mix(in srgb,var(--error) 34%,var(--border) 66%)}
+.sticky-note-actions{display:flex;justify-content:flex-end;gap:8px;padding-top:12px;border-top:1px dashed color-mix(in srgb,var(--accent) 20%,var(--border) 80%)}.sticky-note-actions button{height:28px;padding:0 9px;border:1px solid color-mix(in srgb,var(--accent) 24%,var(--border) 76%);border-radius:9px;background:color-mix(in srgb,var(--bg-input) 86%,var(--accent) 14%);color:var(--text-primary);font:600 10px/1 inherit;cursor:pointer;transition:transform .16s ease,filter .16s ease,background .16s ease}.sticky-note-actions button:hover,.sticky-note-actions button:focus-visible{outline:none;transform:translateY(-1px);filter:brightness(1.05);background:color-mix(in srgb,var(--bg-card) 76%,var(--accent) 24%)}.sticky-note-actions button:disabled{cursor:progress;opacity:.6}.sticky-note-actions .sticky-note-clear{color:var(--error);border-color:color-mix(in srgb,var(--error) 34%,var(--border) 66%)}
+.sticky-note-new-chat-flight{position:fixed;z-index:2147483647;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:0 9px;border:1px solid color-mix(in srgb,var(--accent) 24%,var(--border) 76%);border-radius:9px;background:color-mix(in srgb,var(--bg-input) 86%,var(--accent) 14%);color:var(--text-primary);font-family:inherit;font-size:10px;font-weight:600;line-height:1;white-space:nowrap;pointer-events:none;transform-origin:center;will-change:transform,opacity}
+.sticky-note-selection-flight{justify-content:flex-start;overflow:hidden;padding:0 10px;text-overflow:ellipsis}
+.sticky-note-new-chat-arrival{animation:stickyNoteNewChatArrival .72s ease-out both}@keyframes stickyNoteNewChatArrival{0%,100%{box-shadow:0 0 0 0 rgba(var(--accent-rgb),0)}35%{box-shadow:0 0 0 5px rgba(var(--accent-rgb),.2),0 0 18px rgba(var(--accent-rgb),.24)}}
+.sticky-note-selection-arrival{animation:stickyNoteNewChatArrival .72s ease-out both}
+@media (prefers-reduced-motion:reduce){.sticky-note-new-chat-arrival{animation:none}}
+@media (prefers-reduced-motion:reduce){.sticky-note-selection-arrival{animation:none}}
 .sticky-note-confirm{position:absolute;inset:0;z-index:6;display:flex;align-items:center;justify-content:center;padding:22px;border-radius:inherit;background:rgba(20,24,35,.3);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .18s ease,visibility 0s linear .18s}.sticky-note-confirm.show{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .18s ease,visibility 0s linear 0s}.sticky-note-confirm-card{width:100%;padding:17px;border:1px solid color-mix(in srgb,var(--error) 22%,var(--border) 78%);border-radius:16px;background:var(--bg-card);box-shadow:0 20px 46px rgba(18,18,18,.22);text-align:center}.sticky-note-confirm-card strong{display:block;font-size:14px;color:var(--text-primary)}.sticky-note-confirm-card p{margin:8px 0 0;color:var(--text-secondary);font-size:11px;line-height:1.55}.sticky-note-confirm-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}.sticky-note-confirm-actions button{height:29px;padding:0 12px;border:1px solid var(--border);border-radius:9px;background:var(--bg-input);color:var(--text-primary);font:600 11px/1 inherit;cursor:pointer}.sticky-note-confirm-actions .danger{border-color:var(--error);background:var(--error);color:#fff}
 [data-theme="dark"] .sticky-note-panel{background:linear-gradient(150deg,rgba(24,34,52,.97),rgba(11,22,39,.97));border-color:rgba(97,209,255,.28);box-shadow:0 30px 76px rgba(0,0,0,.46),inset 0 1px 0 rgba(255,255,255,.07)}[data-theme="dark"] .sticky-note-trigger{background:linear-gradient(145deg,rgba(29,55,86,.98),rgba(15,31,57,.98));border-color:rgba(94,218,255,.64);color:#baf4ff;box-shadow:0 12px 28px rgba(0,0,0,.36),0 0 20px rgba(0,212,255,.15),inset 0 1px 0 rgba(255,255,255,.1)}
 @media (max-height:620px){.sticky-note-panel{top:12px;bottom:auto}}
@@ -2164,6 +2173,7 @@ body.queued-center-sort-active,body.queued-center-sort-active *{user-select:none
 .page-annotation-toolbar-btn:hover{transform:translateY(-1px);opacity:.92}
 .page-annotation-toolbar-btn:active{transform:translateY(0)}
 .page-annotation-toolbar-btn.delete,.sel-file-bubble .sel-file-bubble-btn.danger{background:linear-gradient(135deg,#d86943,#bc4c2a);color:#fff;box-shadow:0 10px 20px rgba(188,76,42,.22)}
+.page-annotation-toolbar-btn.note{background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 76%,#7ddfff 24%),color-mix(in srgb,var(--accent) 88%,#fff 12%))}
 .page-annotation-toolbar-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .page-annotation-toolbar-btn.onboarding-page-annotation-tour-target,.sel-file-bubble-btn.onboarding-page-annotation-tour-target{transform:translateY(-1px) scale(1.04);box-shadow:0 0 0 3px rgba(var(--accent-rgb),.22),0 14px 28px rgba(var(--accent-rgb),.32);animation:pageAnnotationTourTargetPulse 1.1s ease-in-out infinite}
 @keyframes pageAnnotationTourTargetPulse{0%,100%{filter:brightness(1);opacity:1}50%{filter:brightness(1.12);opacity:.9}}
@@ -2383,9 +2393,11 @@ body.queued-center-sort-active,body.queued-center-sort-active *{user-select:none
 .settings-version{display:inline-flex;align-items:center;min-height:20px;padding:2px 7px;border:1px solid color-mix(in srgb,var(--border) 84%,var(--accent) 16%);border-radius:999px;background:color-mix(in srgb,var(--modal-field-bg) 88%,transparent);color:var(--text-muted);font-size:11px;font-weight:700;letter-spacing:.03em;line-height:1;white-space:nowrap;user-select:none}
 .settings-copy-btn{width:20px;height:20px;border:none;border-radius:999px;background:transparent;color:var(--text-muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:var(--transition);padding:0}
 .settings-copy-btn svg{width:14px;height:14px;animation:settingsCopySpin 6s linear infinite}
-.settings-host-btn svg,.settings-voice-btn svg,.settings-env-btn svg,.settings-url-guide-btn svg,.settings-compression-btn svg{animation:none}
+.settings-host-btn svg,.settings-voice-btn svg,.settings-env-btn svg,.settings-url-guide-btn svg,.settings-compression-btn svg,.settings-ad-btn svg{animation:none}
 .settings-compression-btn{width:20px;height:20px;padding:0;border:0;border-radius:999px;background:transparent}
 .settings-compression-btn svg{width:14px;height:14px}
+.settings-ad-btn{width:20px;height:20px;padding:0;border:0;border-radius:999px;background:transparent}
+.settings-ad-btn svg{width:14px;height:14px}
 .settings-copy-btn:hover{color:var(--text-primary);background:rgba(var(--accent-rgb),.08)}
 .settings-voice-overlay{position:absolute;inset:14px;display:flex;align-items:center;justify-content:center;padding:8px;box-sizing:border-box;background:linear-gradient(180deg,rgba(238,246,255,.74),rgba(228,239,255,.78));backdrop-filter:blur(10px) saturate(138%);-webkit-backdrop-filter:blur(10px) saturate(138%);border-radius:20px;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .22s ease,visibility 0s linear .22s;z-index:40}
 .settings-voice-overlay.show{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .22s ease}
@@ -2450,11 +2462,21 @@ body.queued-center-sort-active,body.queued-center-sort-active *{user-select:none
 .settings-url-guide-close:hover,.settings-url-guide-close:focus-visible{color:var(--accent);border-color:rgba(var(--accent-rgb),.34);outline:none}
 .settings-panel.image-compression-active{width:min(560px,calc(100vw - 32px));max-height:none;padding:0;background:transparent;border-color:transparent;box-shadow:none;overflow:visible}
 .settings-panel.image-compression-active .settings-form{opacity:0;transform:translateY(-12px) scale(.985);filter:blur(7px);pointer-events:none;user-select:none;max-height:0;overflow:hidden;margin:0}
+.settings-panel.ad-preview-active{width:min(470px,calc(100vw - 32px));max-height:none;padding:0;background:transparent;border-color:transparent;box-shadow:none;overflow:visible}
+.settings-panel.ad-preview-active .settings-form{opacity:0;transform:translateY(-12px) scale(.985);filter:blur(7px);pointer-events:none;user-select:none;max-height:0;overflow:hidden;margin:0}
 .settings-image-compression-overlay{position:absolute;inset:14px;display:flex;align-items:center;justify-content:center;padding:8px;box-sizing:border-box;background:linear-gradient(180deg,rgba(238,246,255,.74),rgba(228,239,255,.78));backdrop-filter:blur(10px) saturate(138%);-webkit-backdrop-filter:blur(10px) saturate(138%);border-radius:20px;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .22s ease,visibility 0s linear .22s;z-index:40}
 .settings-image-compression-overlay.show{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .22s ease,visibility 0s linear 0s}
 .settings-panel.image-compression-active .settings-image-compression-overlay{position:relative;inset:auto;padding:0;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;border-radius:0}
+.settings-panel.ad-preview-active .settings-ad-overlay{position:relative;inset:auto;padding:0;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;border-radius:0}
 .settings-image-compression-card{width:100%;max-height:min(88vh,680px);overflow:auto;display:flex;flex-direction:column;gap:13px;padding:20px;box-sizing:border-box;border-radius:24px;border:1px solid rgba(var(--accent-rgb),.18);background:linear-gradient(180deg,rgba(255,252,249,.97),rgba(249,236,226,.94));box-shadow:0 24px 60px rgba(91,34,29,.16),inset 0 1px 0 rgba(255,255,255,.82);transform:translateY(10px) scale(.985);transition:transform .24s cubic-bezier(.22,1,.36,1),opacity .24s ease}
 .settings-image-compression-overlay.show .settings-image-compression-card{transform:translateY(0) scale(1)}
+.settings-ad-form{display:flex;flex-direction:column;gap:13px}
+.settings-ad-field{display:flex;flex-direction:column;gap:7px;color:var(--text-secondary);font-size:12px;font-weight:650}
+.settings-ad-field input,.settings-ad-field select{width:100%;min-height:40px;padding:9px 12px;box-sizing:border-box;border:1px solid var(--modal-field-border);border-radius:13px;background:var(--modal-field-bg);color:var(--text-primary);font:inherit;font-weight:500;outline:none;transition:var(--transition)}
+.settings-ad-field input:focus,.settings-ad-field select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(var(--accent-soft-rgb),.14)}
+.settings-ad-hint{color:var(--text-muted);font-size:11px;line-height:1.5;font-weight:400}
+.settings-ad-error{min-height:18px;color:var(--error);font-size:12px;line-height:1.5}
+.settings-ad-actions{display:flex;justify-content:flex-end;gap:8px;padding-top:4px}
 .settings-image-compression-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .settings-image-compression-kicker{font-size:10px;font-weight:750;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
 .settings-image-compression-title{margin-top:4px;font-size:19px;font-weight:750;color:var(--text-primary)}
@@ -3246,13 +3268,14 @@ body.queued-center-sort-active,body.queued-center-sort-active *{user-select:none
 [data-theme="dark"] .settings-media-overlay{background:linear-gradient(180deg,rgba(8,16,30,.82),rgba(7,15,29,.86))}
 [data-theme="dark"] .settings-panel.media-config-active{background:transparent;border-color:transparent;box-shadow:none}
 [data-theme="dark"] .settings-panel.curl-import-active{background:transparent;border-color:transparent;box-shadow:none}
-[data-theme="dark"] .settings-panel.system-env-active,[data-theme="dark"] .settings-panel.url-session-guide-active,[data-theme="dark"] .settings-panel.image-compression-active{background:transparent;border-color:transparent;box-shadow:none}
+[data-theme="dark"] .settings-panel.system-env-active,[data-theme="dark"] .settings-panel.url-session-guide-active,[data-theme="dark"] .settings-panel.image-compression-active,[data-theme="dark"] .settings-panel.ad-preview-active{background:transparent;border-color:transparent;box-shadow:none}
 [data-theme="dark"] .settings-image-compression-overlay{background:linear-gradient(180deg,rgba(8,16,30,.82),rgba(7,15,29,.86))}
 [data-theme="dark"] .settings-image-compression-card{border-color:rgba(169,190,227,.18);background:linear-gradient(180deg,rgba(16,27,46,.96),rgba(10,20,38,.92));box-shadow:0 28px 64px rgba(0,0,0,.36),inset 0 1px 0 rgba(255,255,255,.08)}
 [data-theme="dark"] .settings-image-compression-close{background:rgba(255,255,255,.08);color:#d4def2;box-shadow:none}
 [data-theme="dark"] .settings-image-compression-close:hover,[data-theme="dark"] .settings-image-compression-close:focus-visible{background:rgba(255,255,255,.14);color:#f4f7ff}
 [data-theme="dark"] .settings-image-compression-row{border-color:rgba(169,190,227,.14);background:rgba(255,255,255,.035)}
 [data-theme="dark"] .settings-image-compression-param select{border-color:rgba(169,190,227,.2);background:rgba(11,24,44,.72);color:#ecf3ff}
+[data-theme="dark"] .settings-ad-field input,[data-theme="dark"] .settings-ad-field select{border-color:rgba(169,190,227,.2);background:rgba(11,24,44,.72);color:#ecf3ff}
 [data-theme="dark"] .settings-media-card{border-color:rgba(169,190,227,.18);background:linear-gradient(180deg,rgba(16,27,46,.96),rgba(10,20,38,.92));box-shadow:0 28px 64px rgba(0,0,0,.36),inset 0 1px 0 rgba(255,255,255,.08)}
 [data-theme="dark"] .settings-media-kicker{color:#78d9ff}
 [data-theme="dark"] .settings-media-close{background:rgba(255,255,255,.08);color:#d4def2;box-shadow:none}
@@ -5962,7 +5985,7 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
       <div class="at-skill-panel" id="stickyNoteAtSkillPanel"></div><div class="at-skill-panel" id="stickyNoteAtAgentPanel"></div>
       <div class="sticky-note-input input-editable" id="stickyNoteInput" contenteditable="true" data-placeholder="记录转瞬即逝的想法" oninput="handleInput(this)" onkeydown="handleStickyNoteKey(event)"></div>
     </div>
-    <footer class="sticky-note-actions"><button type="button" onclick="transferStickyNote('chat')">对话框</button><button type="button" onclick="transferStickyNote('memo')">备忘录</button><button type="button" class="sticky-note-clear" onclick="requestStickyNoteClear()">清空</button></footer>
+    <footer class="sticky-note-actions"><button type="button" class="sticky-note-new-chat" id="stickyNoteNewChatBtn" onclick="createChatFromStickyNote(event)" title="新建会话并发送便签内容">新会话</button><button type="button" onclick="transferStickyNote('chat')">对话框</button><button type="button" onclick="transferStickyNote('memo')">备忘录</button><button type="button" class="sticky-note-clear" onclick="requestStickyNoteClear()">清空</button></footer>
     <div class="sticky-note-confirm" id="stickyNoteClearConfirm" role="dialog" aria-modal="true" aria-labelledby="stickyNoteClearTitle"><div class="sticky-note-confirm-card"><strong id="stickyNoteClearTitle">清空当前便签？</strong><div class="sticky-note-confirm-actions"><button type="button" onclick="cancelStickyNoteClear()">取消</button><button type="button" class="danger" onclick="confirmStickyNoteClear()">清空</button></div></div></div>
   </section>
 </aside>
@@ -6183,6 +6206,7 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
 </div>
 <div class="page-annotation-toolbar" id="pageAnnotationToolbar" aria-hidden="true">
   <button class="page-annotation-toolbar-btn" id="pageAnnotationToolbarBtn" type="button" onclick="openPageAnnotationFromSelection(this)">标注</button>
+  <button class="page-annotation-toolbar-btn note" id="pageAnnotationToolbarNoteBtn" type="button" onclick="appendPageAnnotationSelectionToStickyNote()" title="追加到便签">便签</button>
   <button class="page-annotation-toolbar-btn delete" id="pageAnnotationToolbarDeleteBtn" type="button" onclick="deletePageAnnotationFromSelection()" hidden>删除</button>
 </div>
 <div class="overlay message-edit-overlay" id="pageAnnotationOverlay" data-overlay-base data-overlay-domain="global" data-overlay-order="33" onclick="handlePageAnnotationOverlayClick(event)" aria-hidden="true">
@@ -6813,7 +6837,7 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
 <div class="delete-confirm-overlay" id="deleteConfirmOverlay" data-overlay-base data-overlay-domain="center" data-overlay-order="40">
   <div class="delete-confirm delete-confirm-centered" id="deleteConfirm">
     <p class="delete-confirm-title">确定删除该会话？</p>
-    <p class="delete-confirm-subtitle">删除后会清空该会话的本地消息、草稿和关联状态，且无法恢复。</p>
+    <p class="delete-confirm-subtitle">清空该会话的本地消息、草稿和关联状态</p>
     <div class="delete-confirm-actions">
       <button class="btn btn-secondary" id="deleteConfirmCancelBtn" type="button">取消</button>
       <button class="btn btn-primary delete-confirm-danger-btn" id="deleteConfirmConfirmBtn" type="button">删除</button>
@@ -7591,6 +7615,9 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
           <button class="settings-copy-btn settings-compression-btn" id="settingsImageCompressionBtn" type="button" onclick="openImageCompressionPanel(event)" title="压缩管理" aria-label="压缩管理" aria-controls="imageCompressionOverlay">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3H4v3M17 3h3v3M4 18v3h3M20 18v3h-3"/><path d="M8 8h8v8H8zM4 12h4M16 12h4M12 4v4M12 16v4"/></svg>
           </button>
+          <button class="settings-copy-btn settings-ad-btn" id="settingsAdPreviewBtn" type="button" onclick="openAdPreviewPanel(event)" title="广告预览" aria-label="广告预览" aria-controls="adPreviewOverlay">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13V9a2 2 0 0 1 2-2h2l9-4v16l-9-4H6a2 2 0 0 1-2-2Z"/><path d="M8 15l1.5 6h3L11 16M20 8a5 5 0 0 1 0 6"/></svg>
+          </button>
           <span class="settings-version" id="settingsVersion" hidden aria-label="版本号"></span>
         </div>
         <div class="form-group">
@@ -7703,7 +7730,7 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
           <div>
             <div class="settings-env-kicker">System Environment</div>
             <div class="settings-env-title">系统环境变量</div>
-            <div class="settings-env-subtitle">自定义值优先于启动时检测值；时区使用 IANA 标识，其他变量仅限英文字母和数字。</div>
+            <div class="settings-env-subtitle">自定义值优先于启动时检测值；国家/地区可填写文本，时区使用 IANA 标识，系统语言、品牌和型号仅限英文字母和数字。</div>
           </div>
           <button class="settings-env-close" type="button" onclick="closeSystemEnvironmentPanel()" title="关闭" aria-label="关闭">
             <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
@@ -7840,6 +7867,36 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
         <div class="settings-image-compression-footer">
           <button class="btn btn-secondary" type="button" onclick="closeImageCompressionPanel()">取消</button>
           <button class="btn btn-primary settings-image-compression-save" id="imageCompressionSaveAllBtn" type="button" onclick="saveAllMediaCompressionSettings()">保存</button>
+        </div>
+      </section>
+    </div>
+    <div class="settings-image-compression-overlay settings-ad-overlay" id="adPreviewOverlay" aria-hidden="true" onclick="handleAdPreviewOverlayClick(event)">
+      <section class="settings-image-compression-card settings-ad-card" id="adPreviewCard" role="dialog" aria-modal="true" aria-labelledby="adPreviewTitle" onclick="event.stopPropagation()">
+        <div class="settings-image-compression-head">
+          <div>
+            <div class="settings-image-compression-kicker">Ad Preview</div>
+            <div class="settings-image-compression-title" id="adPreviewTitle">广告预览</div>
+          </div>
+          <button class="settings-image-compression-close" type="button" onclick="closeAdPreviewPanel()" title="关闭" aria-label="关闭">
+            <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="settings-ad-form">
+          <label class="settings-ad-field" for="adPreviewURLInput">
+            <span>广告 URL</span>
+            <input id="adPreviewURLInput" type="url" inputmode="url" autocomplete="url" placeholder="https://example.com" oninput="syncAdPreviewDraft()" onkeydown="handleAdPreviewURLKeydown(event)">
+          </label>
+          <label class="settings-ad-field" for="adPreviewPositionSelect">
+            <span>展示位置</span>
+            <select id="adPreviewPositionSelect" onchange="syncAdPreviewDraft()" disabled>
+              <option value="">正在读取 config.json…</option>
+            </select>
+          </label>
+          <div class="settings-ad-error" id="adPreviewError" aria-live="polite"></div>
+          <div class="settings-ad-actions">
+            <button class="btn btn-secondary" type="button" onclick="closeAdPreviewPanel()">取消</button>
+            <button class="btn btn-primary" id="adPreviewRunBtn" type="button" onclick="previewAdURL(event)" disabled>预览</button>
+          </div>
         </div>
       </section>
     </div>
@@ -9337,6 +9394,7 @@ let chatDrafts = {};
 // chat payload so rich attachment bubbles survive a reload and app restart.
 let chatStickyNotes = {};
 let stickyNotePersistTimer = 0;
+let stickyNoteNewChatPending = false;
 let stickyNoteState = { open: false };
 let centerMessageEditState = {
   visible: false,
@@ -11385,9 +11443,10 @@ function capturePageAnnotationSelection() {
   const end = resolvePageAnnotationOffset(content, range.endContainer, range.endOffset);
   const quote = range.toString();
   if (start < 0 || end <= start || !quote.trim()) return null;
+  const rect = range.getBoundingClientRect();
   const existing = getPageAnnotationsForTarget(target.chatId, targetId)
     .find(annotation => annotation.start === start && annotation.end === end && annotation.quote === quote) || null;
-  return { chatId: target.chatId, targetId, start, end, quote, existing };
+  return { chatId: target.chatId, targetId, start, end, quote, existing, rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height } };
 }
 
 function rememberPageAnnotationSelection(selectionState) {
@@ -11459,6 +11518,92 @@ function deletePageAnnotationFromSelection() {
   const selected = pageAnnotationState.selection;
   if (!selected || !selected.existing) return false;
   return deletePageAnnotation(selected.existing.id);
+}
+
+function buildStickyNoteAppendFragment(text, bubbleTargetKind) {
+  const fragment = document.createDocumentFragment();
+  const lines = String(text || '').split(/\r\n|\r|\n/);
+  lines.forEach((line, lineIndex) => {
+    if (lineIndex > 0) fragment.appendChild(document.createElement('br'));
+    if (!line) return;
+    let matches = [];
+    if (bubbleTargetKind && lines.length === 1) {
+      if (bubbleTargetKind === 'file') {
+        const filePath = extractMessageFilePath(line);
+        if (filePath) matches = [{ start: 0, end: line.length, text: line, href: line, filePath, kind: 'file' }];
+      } else if (bubbleTargetKind === 'url') {
+        const link = resolveMessageHttpLink(line);
+        if (link) matches = [{ start: 0, end: line.length, text: line, href: link.href, kind: 'http' }];
+      }
+    }
+    if (!matches.length) {
+      fragment.appendChild(document.createTextNode(line));
+      return;
+    }
+    let cursor = 0;
+    matches.forEach(match => {
+      const start = Math.max(cursor, Number(match.start) || 0);
+      const end = Number(match.end) || start;
+      if (start > cursor) fragment.appendChild(document.createTextNode(line.slice(cursor, start)));
+      if (end <= start) return;
+      const bubble = buildAutoInputBubble(document, match);
+      if (bubbleTargetKind === 'file') {
+        bubble.setAttribute('data-prefix', '[FILE:');
+        bubble.setAttribute('data-suffix', ']');
+      }
+      fragment.appendChild(bubble);
+      cursor = end;
+    });
+    if (cursor < line.length) fragment.appendChild(document.createTextNode(line.slice(cursor)));
+  });
+  return fragment;
+}
+
+function appendTextToStickyNote(text, sourceRect, expectedChatId, options) {
+  const quote = String(text || '');
+  const opts = options || {};
+  const chatId = getStickyNoteChatId();
+  const hasExpectedChat = expectedChatId !== undefined && expectedChatId !== null;
+  if (!quote.trim() || !chatId || (hasExpectedChat && String(expectedChatId) !== chatId)) return false;
+
+  syncStickyNoteView();
+  const input = getStickyNoteInput();
+  if (!input || String(input.dataset.chatId || '') !== chatId) return false;
+  const appendedContent = buildStickyNoteAppendFragment(quote, opts.bubbleTargetKind);
+  const currentText = extractContent(input, true);
+  const separator = currentText.trim() && !currentText.endsWith('\n') ? '\n' : '';
+  const limit = getEditableInputCharLimit(input);
+  if (limit && countEditableInputChars(currentText + separator + extractContent(appendedContent, true)) > limit) {
+    showEditableInputLimitToast(input, limit);
+    return false;
+  }
+
+  hidePageAnnotationToolbar();
+  stickyNoteState.open = true;
+  syncStickyNoteView();
+
+  const fragment = document.createDocumentFragment();
+  if (separator) fragment.appendChild(document.createElement('br'));
+  fragment.appendChild(appendedContent);
+  input.appendChild(fragment);
+  persistStickyNote();
+  focusEditableInput(input);
+  input.scrollTop = input.scrollHeight;
+  animateStickyNoteSelectionFlight(sourceRect, input, quote);
+  return true;
+}
+
+function appendPageAnnotationSelectionToStickyNote() {
+  const selected = pageAnnotationState.selection;
+  const quote = String(selected && selected.quote || '');
+  if (!selected || !quote.trim()) return false;
+  const selection = window.getSelection();
+  let sourceRect = selected.rect || null;
+  if (selection && selection.rangeCount && !selection.isCollapsed && selection.toString() === quote) {
+    const rect = selection.getRangeAt(0).getBoundingClientRect();
+    if (rect.width || rect.height) sourceRect = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+  }
+  return appendTextToStickyNote(quote, sourceRect, selected.chatId);
 }
 
 function openPageAnnotationEditor(selected, annotation) {
@@ -29574,7 +29719,7 @@ function quickPluginGlyph(name) {
 
 function measureQuickFanLabel(name) {
   const text = String(name || '').trim().replace(/\s+/g, '');
-  if (text === '[加载中]') return { glyph: text, size: 86, fontSize: 11, padding: 6, letterSpacing: '0', textTransform: 'none' };
+  if (text === '[加载中]') return { glyph: text, size: 58, fontSize: 8, padding: 4, letterSpacing: '0', textTransform: 'none' };
   if (!text) return { glyph: 'IM', size: 58, fontSize: 12, padding: 10, letterSpacing: '.08em', textTransform: 'uppercase' };
   const asciiOnly = /^[A-Za-z0-9_-]+$/.test(text);
   const glyph = asciiOnly ? text.slice(0, 2).toUpperCase() : text.slice(0, Math.min(4, text.length));
@@ -35744,8 +35889,10 @@ function createNewChat(preferredId, options = {}) {
   deletedChatIds.delete(id);
   state.chats[id] = { id, messages: [], lastMsg: '新会话', lastCompletionNoticeAt: '', coldHistoryTailAt: '', coldHistoryTailId: 0, historyBeforeAt: '', historyBeforeId: 0, historyHasMore: false };
   state.chatOrder.unshift(id);
-  // Bind current agent and model to new chat
-  if (state.settings.agentId) chatAgents[id] = state.settings.agentId;
+  // Bind the requested agent when a caller is creating from a specific chat;
+  // otherwise follow the selected agent as usual.
+  const newChatAgentId = String(createOptions.agentId || state.settings.agentId || '').trim();
+  if (newChatAgentId) chatAgents[id] = newChatAgentId;
   if (state.selectedModel) chatModels[id] = normalizeModelName(state.selectedModel);
   chatThinking[id] = false;
   chatReasoningEffort[id] = 'medium';
@@ -35755,8 +35902,11 @@ function createNewChat(preferredId, options = {}) {
   chatReadonly[id] = false;
   clearChatSandbox(id);
   saveChats();
-  switchChat(id);
+  if (createOptions.activate !== false) switchChat(id);
   renderChatList();
+  if (typeof createOptions.onCreated === 'function') {
+    try { createOptions.onCreated(id); } catch (error) { console.warn('[chat] create callback failed', error); }
+  }
   return true;
 }
 
@@ -41109,6 +41259,7 @@ const SYSTEM_ENVIRONMENT_ZONE_PATTERN = /^[A-Za-z0-9_.+-]+(?:\/[A-Za-z0-9_.+-]+)
 
 function isValidSystemEnvironmentValue(value, key) {
   const normalized = String(value == null ? '' : value).trim();
+  if (key === 'region') return true;
   if (key === 'timezone') {
     if (!normalized) return true;
     if (!SYSTEM_ENVIRONMENT_ZONE_PATTERN.test(normalized)) return false;
@@ -41129,7 +41280,11 @@ function systemEnvironmentDraftHasInvalidValues() {
 }
 
 function systemEnvironmentValueValidationMessage() {
-  return '时区需使用有效的 IANA 标识，例如 Asia/Shanghai';
+  const draft = systemEnvironmentDraft && typeof systemEnvironmentDraft === 'object' ? systemEnvironmentDraft : {};
+  const invalidField = SYSTEM_ENVIRONMENT_FIELDS.find(field => !isValidSystemEnvironmentValue(draft[field.key], field.key));
+  if (!invalidField) return '';
+  if (invalidField.key === 'timezone') return '时区需使用有效的 IANA 标识，例如 Asia/Shanghai';
+  return invalidField.label + '仅限英文字母和数字';
 }
 
 async function fetchSystemEnvironmentSettings() {
@@ -41172,8 +41327,11 @@ function renderSystemEnvironmentRows() {
     input.dataset.environmentKey = field.key;
     input.title = field.key === 'timezone'
       ? '请输入有效的 IANA 时区标识，例如 Asia/Shanghai；留空并保存会删除自定义值'
-      : '仅限英文字母和数字；留空并保存会删除自定义值';
-    input.setAttribute('pattern', field.key === 'timezone' ? '[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*' : '[A-Za-z0-9]*');
+      : field.key === 'region'
+        ? '可填写国家/地区名称或代码；留空并保存会删除自定义值'
+        : '仅限英文字母和数字；留空并保存会删除自定义值';
+    if (field.key === 'timezone') input.setAttribute('pattern', '[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*');
+    else if (field.key !== 'region') input.setAttribute('pattern', '[A-Za-z0-9]*');
     input.setAttribute('aria-invalid', isValidSystemEnvironmentValue(input.value, field.key) ? 'false' : 'true');
     input.addEventListener('input', () => {
       systemEnvironmentDraft[field.key] = input.value;
@@ -41446,6 +41604,9 @@ let mediaCompressionSettingsCache = { image: null, video: null, audio: null };
 let mediaCompressionSettingsPromises = { image: null, video: null, audio: null };
 let mediaCompressionSettingsLoadFailures = new Set();
 let activeImageCompressionTab = 'image';
+let adPreviewDraft = { url: '', position: 'new_tab' };
+let adPreviewPagePositions = [];
+let adPreviewConfigLoadSeq = 0;
 
 function defaultMediaCompressionSettingsClient(kind) {
   if (kind === 'video') return { enabled: false, quality: 75 };
@@ -41673,6 +41834,192 @@ function closeImageCompressionPanel() {
 
 function handleImageCompressionOverlayClick(event) {
   if (event && event.target === event.currentTarget) closeImageCompressionPanel();
+}
+
+function setAdPreviewError(message) {
+  const error = document.getElementById('adPreviewError');
+  if (error) error.textContent = String(message || '');
+}
+
+function buildAdPreviewPagePositions(config) {
+  const definitions = [
+    { key: 'new_tab', label: '新标签页' },
+    { key: 'iframe', label: '应用内浮层' }
+  ];
+  return definitions.map(definition => {
+    const code = resolvePageResponseCode(config, definition.key);
+    return code ? { key: definition.key, label: definition.label, code } : null;
+  }).filter(Boolean);
+}
+
+function renderAdPreviewPagePositions(positions) {
+  const select = document.getElementById('adPreviewPositionSelect');
+  if (!select) return;
+  adPreviewPagePositions = Array.isArray(positions) ? positions : [];
+  select.replaceChildren();
+  if (!adPreviewPagePositions.length) {
+    const option = document.createElement('option');
+    option.value = '';
+    option.textContent = 'config.json.page 未配置有效位置';
+    select.appendChild(option);
+    select.disabled = true;
+    updateAdPreviewControls();
+    return;
+  }
+  adPreviewPagePositions.forEach(position => {
+    const option = document.createElement('option');
+    option.value = position.key;
+    option.textContent = position.label;
+    select.appendChild(option);
+  });
+  const selectedPosition = adPreviewPagePositions.some(position => position.key === adPreviewDraft.position)
+    ? adPreviewDraft.position
+    : adPreviewPagePositions[0].key;
+  select.value = selectedPosition;
+  adPreviewDraft.position = selectedPosition;
+  select.disabled = false;
+  updateAdPreviewControls();
+}
+
+function updateAdPreviewControls() {
+  const select = document.getElementById('adPreviewPositionSelect');
+  const previewButton = document.getElementById('adPreviewRunBtn');
+  const hasPosition = !!(select && adPreviewPagePositions.some(position => position.key === select.value));
+  if (previewButton) previewButton.disabled = !hasPosition || !!(select && select.disabled);
+}
+
+function syncAdPreviewDraft() {
+  const input = document.getElementById('adPreviewURLInput');
+  const select = document.getElementById('adPreviewPositionSelect');
+  if (input) adPreviewDraft.url = String(input.value || '').trim();
+  if (select && select.value) adPreviewDraft.position = select.value;
+  setAdPreviewError('');
+  updateAdPreviewControls();
+}
+
+async function openAdPreviewPanel(event) {
+  if (event) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+  const settingsPanel = getSettingsPanel();
+  const overlay = document.getElementById('adPreviewOverlay');
+  if (!settingsPanel || !overlay) return;
+  closeURLSessionGuide();
+  closeImageCompressionPanel();
+  adPreviewDraft = { url: '', position: 'new_tab' };
+  adPreviewPagePositions = [];
+  settingsPanel.classList.add('ad-preview-active');
+  overlay.classList.add('show');
+  overlay.setAttribute('aria-hidden', 'false');
+  const input = document.getElementById('adPreviewURLInput');
+  const select = document.getElementById('adPreviewPositionSelect');
+  if (input) input.value = adPreviewDraft.url;
+  if (select) {
+    select.replaceChildren();
+    const option = document.createElement('option');
+    option.value = '';
+    option.textContent = '正在读取 config.json…';
+    select.appendChild(option);
+    select.disabled = true;
+  }
+  setAdPreviewError('');
+  updateAdPreviewControls();
+  if (input) input.focus();
+
+  const loadSeq = ++adPreviewConfigLoadSeq;
+  try {
+    const config = await readRuntimeConfig(true);
+    if (loadSeq !== adPreviewConfigLoadSeq || !overlay.classList.contains('show')) return;
+    const positions = buildAdPreviewPagePositions(config);
+    renderAdPreviewPagePositions(positions);
+    if (!positions.length) setAdPreviewError('config.json.page.new_tab 和 page.iframe 均未配置有效状态码。');
+  } catch (error) {
+    if (loadSeq !== adPreviewConfigLoadSeq || !overlay.classList.contains('show')) return;
+    adPreviewPagePositions = [];
+    if (select) {
+      select.replaceChildren();
+      const option = document.createElement('option');
+      option.value = '';
+      option.textContent = '无法读取 config.json';
+      select.appendChild(option);
+      select.disabled = true;
+    }
+    setAdPreviewError((error && error.message) || '读取 config.json 失败');
+    updateAdPreviewControls();
+  }
+}
+
+function closeAdPreviewPanel() {
+  adPreviewConfigLoadSeq += 1;
+  const overlay = document.getElementById('adPreviewOverlay');
+  const settingsPanel = getSettingsPanel();
+  const input = document.getElementById('adPreviewURLInput');
+  const select = document.getElementById('adPreviewPositionSelect');
+  if (overlay) {
+    overlay.classList.remove('show');
+    overlay.setAttribute('aria-hidden', 'true');
+  }
+  if (settingsPanel) settingsPanel.classList.remove('ad-preview-active');
+  adPreviewDraft = { url: '', position: 'new_tab' };
+  adPreviewPagePositions = [];
+  if (input) input.value = '';
+  if (select) {
+    select.replaceChildren();
+    const option = document.createElement('option');
+    option.value = '';
+    option.textContent = '选择展示位置';
+    select.appendChild(option);
+    select.disabled = true;
+  }
+  updateAdPreviewControls();
+  setAdPreviewError('');
+}
+
+function handleAdPreviewOverlayClick(event) {
+  if (event && event.target === event.currentTarget) closeAdPreviewPanel();
+}
+
+function handleAdPreviewURLKeydown(event) {
+  if (!event || event.key !== 'Enter') return;
+  event.preventDefault();
+  void previewAdURL(event);
+}
+
+async function previewAdURL(event) {
+  if (event) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+  syncAdPreviewDraft();
+  const input = document.getElementById('adPreviewURLInput');
+  const rawURL = String(input && input.value || '').trim();
+  let href = '';
+  try {
+    const parsedURL = new URL(rawURL);
+    if (parsedURL.protocol === 'http:' || parsedURL.protocol === 'https:') href = parsedURL.href;
+  } catch {}
+  if (!href) {
+    setAdPreviewError('请输入有效的 HTTP 或 HTTPS URL。');
+    if (input) input.focus();
+    return false;
+  }
+  const position = adPreviewPagePositions.find(item => item.key === adPreviewDraft.position);
+  if (!position) {
+    setAdPreviewError('config.json.page 中没有可用的展示位置。');
+    return false;
+  }
+
+  adPreviewDraft.url = rawURL;
+  closeAdPreviewPanel();
+  closeSettings(true);
+  if (position.key === 'iframe') {
+    if (!openPageIframe(href)) vfsShowUploadToast('无法打开应用内页面预览', true);
+    return true;
+  }
+  const opened = await openPageNewTabInSystemBrowser(href);
+  if (!opened) vfsShowUploadToast('无法打开新标签页预览', true);
+  return opened;
 }
 
 async function saveAllMediaCompressionSettings() {
@@ -43051,6 +43398,181 @@ function transferStickyNote(destination) {
   return true;
 }
 
+function animateStickyNoteNewChatFlight(sourceRect, chatId) {
+  const start = sourceRect && typeof sourceRect === 'object' ? sourceRect : null;
+  if (!start || !Number.isFinite(start.left) || !Number.isFinite(start.top) || !start.width || !start.height) return false;
+  const chatItems = Array.from(document.querySelectorAll('.chat-item'));
+  const chatItem = chatItems.find(item => String(item.dataset.chatId || '') === String(chatId || ''));
+  const sidebar = document.querySelector('.sidebar');
+  const target = chatItem && chatItem.getClientRects().length
+    ? chatItem
+    : (sidebar && sidebar.querySelector('.sidebar-toggle'));
+  if (!target) return false;
+  const end = target.getBoundingClientRect();
+  const deltaX = end.left + end.width / 2 - (start.left + start.width / 2);
+  const deltaY = end.top + end.height / 2 - (start.top + start.height / 2);
+  const flight = document.createElement('div');
+  flight.className = 'sticky-note-new-chat-flight';
+  flight.setAttribute('aria-hidden', 'true');
+  flight.textContent = '新会话';
+  flight.style.left = start.left + 'px';
+  flight.style.top = start.top + 'px';
+  flight.style.width = start.width + 'px';
+  flight.style.height = start.height + 'px';
+  document.body.appendChild(flight);
+
+  const pulseTarget = () => {
+    if (!target.isConnected) return;
+    target.classList.remove('sticky-note-new-chat-arrival');
+    void target.offsetWidth;
+    target.classList.add('sticky-note-new-chat-arrival');
+    window.setTimeout(() => target.classList.remove('sticky-note-new-chat-arrival'), 820);
+  };
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    flight.remove();
+    pulseTarget();
+    return true;
+  }
+  const animation = flight.animate([
+    { transform: 'translate3d(0,0,0) scale(1)', opacity: 1, borderRadius: '9px' },
+    { transform: `translate3d(${deltaX * .58}px,${deltaY * .58}px,0) scale(.72)`, opacity: .96, borderRadius: '999px', offset: .68 },
+    { transform: `translate3d(${deltaX}px,${deltaY}px,0) scale(.08)`, opacity: 0, borderRadius: '999px' }
+  ], { duration: 760, easing: 'cubic-bezier(.2,.8,.24,1)', fill: 'forwards' });
+  animation.finished.catch(() => {}).finally(() => {
+    flight.remove();
+    pulseTarget();
+  });
+  return true;
+}
+
+function animateStickyNoteSelectionFlight(sourceRect, target, text) {
+  const source = sourceRect && typeof sourceRect === 'object' ? sourceRect : null;
+  if (!source || !Number.isFinite(source.left) || !Number.isFinite(source.top) || !target || !target.isConnected) return false;
+  const sourceWidth = Math.max(1, Number(source.width) || 1);
+  const sourceHeight = Math.max(1, Number(source.height) || 1);
+  const width = Math.max(68, Math.min(280, sourceWidth));
+  const height = Math.max(28, Math.min(46, sourceHeight));
+  const left = source.left + (sourceWidth - width) / 2;
+  const top = source.top + (sourceHeight - height) / 2;
+  const flight = document.createElement('div');
+  flight.className = 'sticky-note-new-chat-flight sticky-note-selection-flight';
+  flight.setAttribute('aria-hidden', 'true');
+  flight.textContent = String(text || '').replace(/\s+/g, ' ').trim();
+  flight.style.left = left + 'px';
+  flight.style.top = top + 'px';
+  flight.style.width = width + 'px';
+  flight.style.height = height + 'px';
+  document.body.appendChild(flight);
+
+  const pulseTarget = () => {
+    if (!target.isConnected) return;
+    target.classList.remove('sticky-note-selection-arrival');
+    void target.offsetWidth;
+    target.classList.add('sticky-note-selection-arrival');
+    window.setTimeout(() => target.classList.remove('sticky-note-selection-arrival'), 820);
+  };
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    flight.remove();
+    pulseTarget();
+    return true;
+  }
+
+  window.requestAnimationFrame(() => {
+    if (!target.isConnected) {
+      flight.remove();
+      return;
+    }
+    const end = target.getBoundingClientRect();
+    if (!end.width && !end.height) {
+      flight.remove();
+      return;
+    }
+    const deltaX = end.left + end.width / 2 - (left + width / 2);
+    const deltaY = end.top + end.height / 2 - (top + height / 2);
+    const animation = flight.animate([
+      { transform: 'translate3d(0,0,0) scale(1)', opacity: 1, borderRadius: '9px' },
+      { transform: `translate3d(${deltaX * .58}px,${deltaY * .58}px,0) scale(.72)`, opacity: .96, borderRadius: '999px', offset: .68 },
+      { transform: `translate3d(${deltaX}px,${deltaY}px,0) scale(.08)`, opacity: 0, borderRadius: '999px' }
+    ], { duration: 760, easing: 'cubic-bezier(.2,.8,.24,1)', fill: 'forwards' });
+    animation.finished.catch(() => {}).finally(() => {
+      flight.remove();
+      pulseTarget();
+    });
+  });
+  return true;
+}
+
+function createChatFromStickyNote(event) {
+  if (event) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+  if (stickyNoteNewChatPending || isVoiceInputSessionLocked() || isOnboardingActive()) return false;
+  const sourceChatId = getStickyNoteChatId();
+  const noteInput = getStickyNoteInput();
+  if (!sourceChatId || !noteInput || !stickyNoteHasContent()) {
+    vfsShowUploadToast('便签没有可发送的内容', true);
+    return false;
+  }
+  persistStickyNote();
+  const sourceNoteHtml = String(noteInput.innerHTML || '');
+  const message = extractRequestContent(noteInput).trim();
+  if (!message) {
+    vfsShowUploadToast('便签没有可发送的内容', true);
+    return false;
+  }
+  const sourceButton = document.getElementById('stickyNoteNewChatBtn');
+  const sourceRect = sourceButton && sourceButton.isConnected ? sourceButton.getBoundingClientRect() : null;
+  const sourceAgentId = getChatAgentId(sourceChatId) || String(state.settings.agentId || '').trim();
+  const fileOwners = collectFileOwnersFromInput(noteInput);
+  stickyNoteNewChatPending = true;
+  if (sourceButton) sourceButton.disabled = true;
+  let sendStarted = false;
+  const releasePending = () => {
+    stickyNoteNewChatPending = false;
+    if (sourceButton && sourceButton.isConnected) sourceButton.disabled = false;
+  };
+  try {
+    let newChatId = '';
+    if (!createNewChat(undefined, {
+      agentId: sourceAgentId,
+      activate: false,
+      onCreated: id => { newChatId = String(id || '').trim(); }
+    })) return false;
+    if (!newChatId) return false;
+    animateStickyNoteNewChatFlight(sourceRect, newChatId);
+    const sendPromise = sendCenterMessage(message, {
+      chatId: newChatId,
+      clearInputAfterSend: false,
+      includePageAnnotations: false,
+      skipSyncToggles: true,
+      fileOwners,
+      onDispatched: () => {
+        releasePending();
+        const currentNoteInput = getStickyNoteInput();
+        const noteStillBound = currentNoteInput && String(currentNoteInput.dataset.chatId || '') === sourceChatId;
+        const noteUnchanged = chatStickyNotes[sourceChatId] === sourceNoteHtml
+          && (!noteStillBound || String(currentNoteInput.innerHTML || '') === sourceNoteHtml);
+        if (noteUnchanged) {
+          delete chatStickyNotes[sourceChatId];
+          if (noteStillBound) currentNoteInput.innerHTML = '';
+        } else if (noteStillBound) {
+          persistStickyNote();
+        }
+        saveChats();
+        syncStickyNoteView({ restore: true });
+      }
+    });
+    sendStarted = true;
+    Promise.resolve(sendPromise).catch(error => {
+      console.error('[sticky-note] send to new chat failed', error);
+    }).finally(releasePending);
+    return true;
+  } finally {
+    if (!sendStarted) releasePending();
+  }
+}
+
 function requestStickyNoteClear() {
   if (!stickyNoteHasContent()) return false;
   document.getElementById('stickyNoteClearConfirm')?.classList.add('show');
@@ -43807,12 +44329,15 @@ function extractPageSpecialPacket(payload, expectedCode) {
 
 async function openPageNewTabInSystemBrowser(url) {
   try {
-    await fetch('/api/browser/open', {
+    const response = await fetch('/api/browser/open', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url })
     });
-  } catch {}
+    return response.ok;
+  } catch {
+    return false;
+  }
 }
 
 function openPageIframe(url) {
@@ -47479,6 +48004,7 @@ function closeSettings(force) {
   cancelAllModelConfigurationTests({ silent: true });
   hideModelKeyHintPreview();
   hideModelConfigOverflowPreview();
+  closeAdPreviewPanel();
   closeImageCompressionPanel();
   closeURLSessionGuide();
   closeSystemEnvironmentPanel();
@@ -68511,7 +69037,8 @@ document.addEventListener('keydown', event => {
 function buildMessageFileActionItems(actionState, options) {
   const actions = [];
   if (!actionState) return actions;
-  const sourceBubble = options && options.sourceBubble;
+  const opts = options || {};
+  const sourceBubble = opts.sourceBubble;
   const canOpenDirectory = actionState.dirExists && localAdminControlIsAvailable();
   const copyValue = String(actionState.rawPath || actionState.filePath || '').trim();
   if (copyValue) {
@@ -68521,6 +69048,14 @@ function buildMessageFileActionItems(actionState, options) {
         await copyMessagePathValueToClipboard(copyValue);
       }
     });
+    if (opts.addStickyNote) {
+      actions.push({
+        label: '便签',
+        onClick: async () => {
+          appendTextToStickyNote(copyValue, opts.sourceRect, opts.chatId, { bubbleTargetKind: 'file' });
+        }
+      });
+    }
   }
   if (actionState.previewable) {
     actions.push({
@@ -68549,16 +69084,26 @@ function buildMessageFileActionItems(actionState, options) {
   return actions;
 }
 
-function buildMessageHttpActionItems(href, rawValue) {
+function buildMessageHttpActionItems(href, rawValue, options) {
+  const opts = options || {};
   const normalizedHref = normalizeRightSidebarUrlPreviewHref(href);
   if (!normalizedHref) return [];
   const openHref = buildLocalSessionAwareHttpUrl(normalizedHref) || normalizedHref;
+  const copyValue = getMessagePathHttpCopyValue(rawValue || normalizedHref);
   const actions = [{
     label: '复制',
     onClick: async () => {
-      await copyMessagePathValueToClipboard(getMessagePathHttpCopyValue(rawValue || normalizedHref));
+      await copyMessagePathValueToClipboard(copyValue);
     }
   }];
+  if (opts.addStickyNote) {
+    actions.push({
+      label: '便签',
+      onClick: async () => {
+        appendTextToStickyNote(copyValue, opts.sourceRect, opts.chatId, { bubbleTargetKind: 'url' });
+      }
+    });
+  }
   if (isRightSidebarUrlPreviewEligibleHref(normalizedHref)) {
     actions.push({
       label: '预览',
@@ -68792,10 +69337,15 @@ function getSelectionActionRect(anchor) {
 
 async function showMessagePathActionsForAnchor(anchor) {
   if (!(anchor instanceof Element)) return;
+  const chatId = String(state && state.activeChat || '').trim();
   const rect = getSelectionActionRect(anchor);
   if (!rect || (!rect.width && !rect.height)) return;
   if (anchor.classList.contains('message-http-link')) {
-    const actions = buildMessageHttpActionItems(anchor.getAttribute('href') || '', getMessagePathAnchorRawValue(anchor));
+    const actions = buildMessageHttpActionItems(anchor.getAttribute('href') || '', getMessagePathAnchorRawValue(anchor), {
+      addStickyNote: true,
+      sourceRect: rect,
+      chatId
+    });
     if (actions.length) showSelectionActionBubble(rect, actions);
     return;
   }
@@ -68807,7 +69357,11 @@ async function showMessagePathActionsForAnchor(anchor) {
   if (!actionState) return;
   const rawValue = getMessagePathAnchorRawValue(anchor);
   if (rawValue) actionState.rawPath = rawValue;
-  const actions = buildMessageFileActionItems(actionState);
+  const actions = buildMessageFileActionItems(actionState, {
+    addStickyNote: true,
+    sourceRect: rect,
+    chatId
+  });
   if (actions.length) showSelectionActionBubble(rect, actions);
 }
 

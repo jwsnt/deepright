@@ -844,6 +844,11 @@
     + 等待 `get.await` 期间新 SSE 开始时，必须立即中断等待并开始下一次 `/cli/get`。
 + `/cli/get` 失败仍按 `sleep` 指数退避；任务队列满仍按 `sleep` 等待；任务只入队，不等待执行或 `/cli/pub`。
 
+### 迭代 20261229-3：SSE 选区追加便签的服务端边界
+> 新增自 ./iteration/20261229-3/REQUIREMENT.md
++ Site 点击 SSE 选区工具栏或文件/URL 操作浮层中的 `便签` 只在浏览器内追加所选文字、路径或 URL，不向 Integration 发请求，不新增 API、metadata、数据库字段或便签存储。
++ Integration 继续按现有合同代理聊天请求及 SSE；本地追加不改动连接、取消、日志、Agent/Chat 绑定或历史恢复。之后用户主动发送便签内容时再按普通聊天流程处理。
+
 ### 撰写手册
 + 编写USER_GUIDE.md
 

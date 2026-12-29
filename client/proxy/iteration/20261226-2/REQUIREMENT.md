@@ -31,7 +31,7 @@ Proxy 应在本进程启动时读取并缓存系统默认环境信息，并通�
 ### 设置 API 和转发
 
 - GET /api/system_environment 返回 JSON 对象，包含 status、detected、overrides、effective。
-- PUT /api/system_environment 只接受 language、region、brand、model、timezone 五个字符串属性；非字符串值和未知属性返回错误。除 timezone 外，非空值只能包含 ASCII 英文字母和数字；timezone 必须是有效的 IANA 时区标识，例如 Asia/Shanghai，不接受 CST 等缩写。缺省属性、空字符串属性删除对应自定义值。
+- PUT /api/system_environment 只接受 language、region、brand、model、timezone 五个字符串属性；非字符串值和未知属性返回错误。region 接受任意字符串；language、brand、model 非空值只能包含 ASCII 英文字母和数字；timezone 必须是有效的 IANA 时区标识，例如 Asia/Shanghai，不接受 CST 等缩写。缺省属性、空字符串属性删除对应自定义值。
 - Proxy 在最终上游 JSON 请求序列化前，先从 metadata 中清除受管理的系统字段，再写入本进程有效值。该处理保证 Integration 传来的值不会取代 Proxy 的本机有效值；字段无有效值时省略。
 - Proxy 侧系统设置 API 供共用设置界面访问；用户操作时浮层通过同源请求读写当前连接服务的设置端点。
 

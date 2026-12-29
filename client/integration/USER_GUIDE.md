@@ -4,6 +4,10 @@
 
 Integration 提供 `/api/sam2/check` 及 `/api/sam2/tasks` 队列接口，用于使用 SAM2 从用户在首帧提供的点击点、框选或掩码图跟踪视频物体；三种标注均未提供时，SAM2 自动选择首帧最显著主体。任务仅接受 tiny、small、base、large 四种受控模型，日志和列表均保存所选模型。模型权重缺失时按官方源、备用源顺序下载；透明 MOV 和黑底 MP4 预览写入当前 Agent 的 `videos/`。完整说明见 [iteration/20260813-1/USER_GUIDE.md](iteration/20260813-1/USER_GUIDE.md)。
 
+## SSE 回复选区追加便签（20261229-3）
+
+Site 在 SSE 助手回复选区工具栏或文件/URL 操作浮层点击 `便签` 时，只会在浏览器本地追加文字、路径或 URL 到当前 Chat 便签。Integration 不收到该操作或便签内容，不增加请求、API、metadata 或存储。用户之后主动发送便签内容时，仍按普通聊天请求处理；既有 SSE、日志、取消及恢复合同不变。详细说明见 [iteration/20261229-3/USER_GUIDE.md](iteration/20261229-3/USER_GUIDE.md)。
+
 ## 多模态服务商引用
 
 模型配置中的 `__model_multi_input` 与 `__model_multi_output` 可以设置为 `@服务商名称`，例如 `@deepright`。Integration 会将该值原样传入普通对话、CLI/GET、飞书、邮件和备忘录任务。删除服务商时，所有引用它的多模态字段会自动清空。
@@ -14,7 +18,7 @@ Site 的 `压缩管理` 分为图片、视频、音频三个 Tab，各自保存�
 
 图片由 Integration 内的 Go 编码器处理。视频与音频使用随应用打包的 FFmpeg 6.1.1 静态二进制，按绝对路径调用，不读取 PATH，也不会调用或改动用户系统已安装的 FFmpeg。视频使用 H.264/MP4，只降低编码画质、不裁剪/缩放，保持帧率并复制音轨；音频按设定码率编码为 MP3。
 
-Integration 提供 `GET/POST /api/{image,video,audio}_compression/settings` 和 `POST /api/{image,video,audio}_compression/process`。压缩副本写入目标 Agent 的 `tmp/`，不覆盖源文件，并逐文件沿用 `config/config.json.temp` 的归档和清理时限。只有输出小于源文件时才采用压缩结果。飞书和邮件待处理附件会在 Agent 任务生成前处理，任务正文与附件字段统一替换为压缩路径；同一飞书附件即使同时出现在正文标记和 `artifacts` 列表中，也只会在模型输入中保留一次。通过普通文件附件传入且格式受支持的视频、音频沿用相同规则。失败时继续使用原路径。日志记录原文件路径、压缩文件路径、前后大小及错误原因。
+Integration 提供 `GET/POST /api/{image,video,audio}_compression/settings` 和 `POST /api/{image,video,audio}_compression/process`。压缩副本写入目标 Agent 的 `tmp/`，不覆盖源文件，并逐文件沿用 `config/config.json.temp` 的归档和清理时限。只有输出小于源文件时才采用压缩结果。飞书和邮件待处理附件会在 Agent 任务生成前处理，任务正文与附件字段统一改为最终路径；正文和附件路径即使使用不同目录前缀，也会归并到同一路径。同一附件同时出现在正文标记和 `artifacts` 列表中时，只会在模型输入中保留一次。通过普通文件附件传入且格式受支持的视频、音频沿用相同规则。失败或输出未变小时继续使用原路径。日志记录原文件路径、压缩文件路径、前后大小及错误原因。
 
 FFmpeg 按目标操作系统和架构各打包一份，未压缩二进制大小约为 macOS arm64 45.6 MB、macOS amd64 78.9 MB、Linux arm64 51.1 MB、Linux amd64 79.8 MB。Windows 单文件安装器运行 Linux/WSL 版本，额外包含对应的 Linux 二进制。上游许可证和版本来源文件与二进制一同发布。完整说明见 [iteration/20261229-1/USER_GUIDE.md](iteration/20261229-1/USER_GUIDE.md)。
 

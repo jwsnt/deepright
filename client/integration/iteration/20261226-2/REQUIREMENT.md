@@ -20,7 +20,7 @@ Integration 应为真实模型服务提供稳定的系统环境上下文：默�
 
 - 提供 GET/PUT /api/system_environment。
 - GET 返回 detected、overrides、effective 三组对象，分别表示启动探测值、当前用户覆盖值、按优先级合并后的值。
-- PUT 接收五个允许属性组成的完整覆盖集合；未出现在对象中的属性以及空字符串代表删除该属性的覆盖。字段必须是字符串，不接受未知属性；除 timezone 外，非空值只能包含 ASCII 英文字母和数字；timezone 必须是可读取的 IANA 时区标识，例如 Asia/Shanghai，不接受 CST 等缩写。
+- PUT 接收五个允许属性组成的完整覆盖集合；未出现在对象中的属性以及空字符串代表删除该属性的覆盖。字段必须是字符串，不接受未知属性；region 接受任意字符串；language、brand、model 非空值只能包含 ASCII 英文字母和数字；timezone 必须是可读取的 IANA 时区标识，例如 Asia/Shanghai，不接受 CST 等缩写。
 - 更新应先在事务中替换 system_environment. 命名空间下的现有键，再保存非空值；成功后立即刷新当前进程缓存。
 - Integration 和 Proxy 共享同一 SQLite 设置表。另一服务进程从共享表读取最新覆盖后更新本地有效值，不要求重启。
 

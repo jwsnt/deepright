@@ -18,7 +18,7 @@
 
 点击“+ 添加变量”选择尚未添加的属性，再输入要覆盖的值。每个属性最多添加一次。
 
-language、region、brand、model 自定义值只允许英文字母 A–Z、a–z 和数字 0–9；timezone 必须是有效的 IANA 时区标识，例如 Asia/Shanghai，不使用 CST 等缩写。
+region 可填写国家/地区名称或代码，例如“上海”或 `CN`。language、brand、model 自定义值只允许英文字母 A–Z、a–z 和数字 0–9；timezone 必须是有效的 IANA 时区标识，例如 Asia/Shanghai，不使用 CST 等缩写。
 
 - 点击“保存”会持久化当前所有非空项；自定义值优先于服务启动时探测的值。
 - 删除一行后保存，会清除该属性的自定义值并恢复启动探测值。输入框留空并保存也会清除该项覆盖。

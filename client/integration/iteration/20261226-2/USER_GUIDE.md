@@ -48,7 +48,7 @@ PUT /api/system_environment 用完整对象替换当前覆盖集合。例如：
 }
 ~~~
 
-以上请求会设置 language 和 region 覆盖，并删除未列出的 brand、model、timezone 覆盖。传入空字符串也会删除该字段覆盖。允许的键只有 language、region、brand、model、timezone，值必须是字符串；除 timezone 外，非空值只能包含 ASCII 英文字母和数字；timezone 必须是有效的 IANA 时区标识，例如 Asia/Shanghai。设置由 Integration 和 Proxy 复用的 SQLite 键值表保存。
+以上请求会设置 language 和 region 覆盖，并删除未列出的 brand、model、timezone 覆盖。传入空字符串也会删除该字段覆盖。允许的键只有 language、region、brand、model、timezone，值必须是字符串；region 接受任意字符串，language、brand、model 非空值只能包含 ASCII 英文字母和数字；timezone 必须是有效的 IANA 时区标识，例如 Asia/Shanghai。设置由 Integration 和 Proxy 复用的 SQLite 键值表保存。
 
 ## MCP CLI
 

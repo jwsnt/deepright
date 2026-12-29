@@ -302,7 +302,7 @@ func handleProxySystemEnvironmentSettings() http.HandlerFunc {
 							writeFailure(w, http.StatusBadRequest, fmt.Errorf("environment setting timezone must be a valid IANA timezone ID, such as Asia/Shanghai"))
 							return
 						}
-					} else if !isProxySystemEnvironmentValue(value) {
+					} else if key != "region" && !isProxySystemEnvironmentValue(value) {
 						writeFailure(w, http.StatusBadRequest, fmt.Errorf("environment setting %s must contain only ASCII letters and digits", key))
 						return
 					}

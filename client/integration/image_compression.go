@@ -425,7 +425,7 @@ func compressInputImagePath(cfg *Config, agentID, rawPath string) imageCompressi
 
 func compressConnectRequestArtifacts(cfg *Config, agentID string, requests []connectsvc.Request) []connectsvc.Request {
 	processed := append([]connectsvc.Request(nil), requests...)
-	compressedPaths := make(map[string]string)
+	mediaPathRewrites := make([]map[string]string, len(processed))
 	compressionResults := make(map[string]imageCompressionResponse)
 	for requestIndex := range processed {
 		artifacts := strings.Split(processed[requestIndex].Artifacts, ",")
@@ -444,19 +444,25 @@ func compressConnectRequestArtifacts(cfg *Config, agentID string, requests []con
 				result = compressInputConnectArtifact(cfg, agentID, path, kind)
 				compressionResults[compressionKey] = result
 			}
-			if result.Compressed {
-				artifacts[artifactIndex] = result.Path
-				compressedPaths[path] = result.Path
+			finalPath := result.Path
+			if strings.TrimSpace(finalPath) == "" {
+				finalPath = path
 			}
+			artifacts[artifactIndex] = finalPath
+			if mediaPathRewrites[requestIndex] == nil {
+				mediaPathRewrites[requestIndex] = make(map[string]string)
+			}
+			mediaPathRewrites[requestIndex][path] = finalPath
 		}
 		processed[requestIndex].Artifacts = strings.Join(artifacts, ",")
 	}
-	if len(compressedPaths) == 0 {
-		return processed
-	}
 	for requestIndex := range processed {
-		processed[requestIndex].Request = replaceCompressedMediaPaths(cfg, agentID, processed[requestIndex].Request, compressedPaths)
-		processed[requestIndex].Content = replaceCompressedMediaPaths(cfg, agentID, processed[requestIndex].Content, compressedPaths)
+		requestPathRewrites := mediaPathRewrites[requestIndex]
+		if len(requestPathRewrites) == 0 {
+			continue
+		}
+		processed[requestIndex].Request = replaceConnectMediaPaths(cfg, agentID, processed[requestIndex].Request, requestPathRewrites)
+		processed[requestIndex].Content = replaceConnectMediaPaths(cfg, agentID, processed[requestIndex].Content, requestPathRewrites)
 	}
 	return processed
 }
@@ -474,20 +480,38 @@ func compressInputConnectArtifact(cfg *Config, agentID, path, kind string) image
 	}
 }
 
-func replaceCompressedMediaPaths(cfg *Config, agentID, content string, compressedPaths map[string]string) string {
-	if content == "" || len(compressedPaths) == 0 {
+func replaceConnectMediaPaths(cfg *Config, agentID, content string, mediaPathRewrites map[string]string) string {
+	if content == "" || len(mediaPathRewrites) == 0 {
 		return content
 	}
-	pathAliases := make(map[string]string, len(compressedPaths)*5)
+	pathAliases := make(map[string]string, len(mediaPathRewrites)*5)
+	ambiguousAliases := make(map[string]struct{})
+	addAlias := func(alias, compressedPath string) {
+		if alias == "" {
+			return
+		}
+		if _, ambiguous := ambiguousAliases[alias]; ambiguous {
+			return
+		}
+		if existing, ok := pathAliases[alias]; ok && existing != compressedPath {
+			delete(pathAliases, alias)
+			ambiguousAliases[alias] = struct{}{}
+			return
+		}
+		pathAliases[alias] = compressedPath
+	}
 	workspace, _ := getWorkspaceByAgentID(cfg, agentID)
-	for originalPath := range compressedPaths {
-		compressedPath := compressedPaths[originalPath]
-		pathAliases[originalPath] = compressedPath
+	for originalPath, finalPath := range mediaPathRewrites {
+		addAlias(originalPath, finalPath)
 		absolutePath, ok := resolveLocalCompressionInputPath(cfg, agentID, originalPath)
 		if !ok {
 			continue
 		}
-		pathAliases[absolutePath] = compressedPath
+		addAlias(absolutePath, finalPath)
+		for _, suffix := range mediaPathSuffixAliases(absolutePath) {
+			addAlias(suffix, finalPath)
+			addAlias("./"+suffix, finalPath)
+		}
 		if workspace == "" {
 			continue
 		}
@@ -496,8 +520,8 @@ func replaceCompressedMediaPaths(cfg *Config, agentID, content string, compresse
 			continue
 		}
 		relativePath = filepath.ToSlash(relativePath)
-		pathAliases[relativePath] = compressedPath
-		pathAliases["./"+relativePath] = compressedPath
+		addAlias(relativePath, finalPath)
+		addAlias("./"+relativePath, finalPath)
 	}
 	paths := make([]string, 0, len(pathAliases))
 	for path := range pathAliases {
@@ -535,6 +559,19 @@ func replaceCompressedMediaPaths(cfg *Config, agentID, content string, compresse
 		cursor = bestEnd
 	}
 	return builder.String()
+}
+
+func mediaPathSuffixAliases(rawPath string) []string {
+	cleaned := strings.Trim(filepath.ToSlash(filepath.Clean(rawPath)), "/")
+	parts := strings.Split(cleaned, "/")
+	if len(parts) < 2 {
+		return nil
+	}
+	aliases := make([]string, 0, len(parts)-1)
+	for index := 0; index < len(parts)-1; index++ {
+		aliases = append(aliases, strings.Join(parts[index:], "/"))
+	}
+	return aliases
 }
 
 func isMediaPathBoundary(value string, index int, before bool) bool {

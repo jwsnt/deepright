@@ -21,6 +21,7 @@ type PluginCallbackRuntimeOptions struct {
 type PendingPluginRuntimeOptions struct {
 	Service                  *Service
 	QueryDB                  *sql.DB
+	SelectRequests           func(meta Meta, reqs []Request, now time.Time) ([]Request, error)
 	BuildTextContent         func([]Request) string
 	DecidePlan               func(meta Meta, reqs []Request, now time.Time, textContent string) (*PendingRequestPlan, error)
 	CreateTask               func(meta *Meta, reqs []Request, detailStarted int) (any, string, error)
@@ -176,6 +177,7 @@ func SyncPendingPluginRuntime(callbacks map[string]string, opts PendingPluginRun
 		Service:          opts.Service,
 		Logger:           opts.Logger,
 		RuntimeKey:       nil,
+		SelectRequests:   opts.SelectRequests,
 		BuildTextContent: opts.BuildTextContent,
 		DecidePlan:       opts.DecidePlan,
 		CreateTask:       opts.CreateTask,

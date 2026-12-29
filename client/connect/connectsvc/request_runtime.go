@@ -80,6 +80,7 @@ type PendingRequestSyncOptions struct {
 	Service          *Service
 	Logger           func(format string, args ...interface{})
 	RuntimeKey       func(meta Meta) string
+	SelectRequests   func(meta Meta, reqs []Request, now time.Time) ([]Request, error)
 	BuildTextContent func(reqs []Request) string
 	DecidePlan       func(meta Meta, reqs []Request, now time.Time, textContent string) (*PendingRequestPlan, error)
 	CreateTask       func(meta *Meta, reqs []Request, detailStarted int) (any, string, error)
@@ -478,13 +479,24 @@ func SyncPendingRequests(opts PendingRequestSyncOptions) []PendingRequestNotific
 		}
 
 		sort.Slice(reqs, func(i, j int) bool { return reqs[i].ID < reqs[j].ID })
+		now := nowFn()
+		if opts.SelectRequests != nil {
+			reqs, err = opts.SelectRequests(meta, reqs, now)
+			if err != nil {
+				logDispatch(opts.Logger, "[connect-cron] select pending request batch failed: %s: %v", meta.Name, err)
+				continue
+			}
+			if len(reqs) == 0 {
+				continue
+			}
+		}
 
 		textContent := ""
 		if opts.BuildTextContent != nil {
 			textContent = strings.TrimSpace(opts.BuildTextContent(reqs))
 		}
 
-		plan, err := opts.DecidePlan(meta, reqs, nowFn(), textContent)
+		plan, err := opts.DecidePlan(meta, reqs, now, textContent)
 		if err != nil {
 			logDispatch(opts.Logger, "[connect-cron] decide pending plan failed: %s: %v", meta.Name, err)
 			continue
