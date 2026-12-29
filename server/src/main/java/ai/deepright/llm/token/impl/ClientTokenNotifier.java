@@ -32,17 +32,15 @@ import java.util.concurrent.ExecutorService;
 @Slf4j
 public class ClientTokenNotifier implements TokenNotifier, TokenSource {
 
-    public static final String LANG_KEY_TOKEN_MULTI_OUTPUT = "token.multi.output";
+    public static final String LANG_KEY_TOKEN_SUMMARY = "token.summary";
 
-    public static final String LANG_KEY_TOKEN_MULTI_INPUT = "token.multi.input";
+    public static final String LANG_KEY_TOKEN_MEMORY = "token.memory";
 
-    public static final String LANG_KEY_TOKEN_KNOWLEDGE = "token.knowledge";
+    public static final String LANG_KEY_TOKEN_VERIFY = "token.verify";
 
-    public static final String LANG_KEY_TOKEN_PROFILE = "token.profile";
+    public static final String LANG_KEY_TOKEN_MULTI = "token.multi";
 
-    public static final String LANG_KEY_TOKEN_SKILL = "token.skill";
-
-    public static final String LANG_KEY_TOKEN_CRON = "token.cron";
+    public static final String LANG_KEY_TOKEN_FILES = "token.files";
 
     public static final String LANG_KEY_TOKEN_TASK = "token.task";
 
@@ -70,23 +68,26 @@ public class ClientTokenNotifier implements TokenNotifier, TokenSource {
 
     @Override
     public String source(WorkflowTask workTask) throws Exception {
-        if (StringUtils.equalsIgnoreCase(SplitUtils.join(workTask), "media@image_gen")) {
-            return XmlResourceLang.get(ClientTokenNotifier.LANG_KEY_TOKEN_MULTI_OUTPUT);
-        } else if (StringUtils.equalsIgnoreCase(SplitUtils.join(workTask), "media@ocr_gen")) {
-            return XmlResourceLang.get(ClientTokenNotifier.LANG_KEY_TOKEN_MULTI_INPUT);
-        } else if (FeatureFlag.isKnowledgeCommit(workTask)) {
-            return XmlResourceLang.get(ClientTokenNotifier.LANG_KEY_TOKEN_KNOWLEDGE);
-        } else if (FeatureFlag.isProfileCommit(workTask)) {
-            return XmlResourceLang.get(ClientTokenNotifier.LANG_KEY_TOKEN_PROFILE);
-        } else if (FeatureFlag.isSkillExtract(workTask)) {
-            return XmlResourceLang.get(ClientTokenNotifier.LANG_KEY_TOKEN_SKILL);
-        } else if (FeatureFlag.isTask(workTask)) {
-            return XmlResourceLang.get(ClientTokenNotifier.LANG_KEY_TOKEN_TASK);
-        } else if (FeatureFlag.isCron(workTask)) {
-            return XmlResourceLang.get(ClientTokenNotifier.LANG_KEY_TOKEN_CRON);
-        } else if (FeatureFlag.isTest(workTask)) {
+        if (FeatureFlag.isTest(workTask)) {
+            // 特殊标签，首位
             return XmlResourceLang.get(ClientTokenNotifier.LANG_KEY_TOKEN_TEST);
+        } else if (StringUtils.equalsIgnoreCase(SplitUtils.join(workTask), "main@change")) {
+            return XmlResourceLang.get(ClientTokenNotifier.LANG_KEY_TOKEN_FILES);
+        } else if (StringUtils.equalsIgnoreCase(workTask.getBiz(), "summary")) {
+            return XmlResourceLang.get(ClientTokenNotifier.LANG_KEY_TOKEN_SUMMARY);
+        } else if (StringUtils.equalsIgnoreCase(workTask.getBiz(), "memory")) {
+            return XmlResourceLang.get(ClientTokenNotifier.LANG_KEY_TOKEN_MEMORY);
+        } else if (StringUtils.equalsIgnoreCase(workTask.getBiz(), "media")) {
+            return XmlResourceLang.get(ClientTokenNotifier.LANG_KEY_TOKEN_MULTI);
+        } else if (StringUtils.equalsIgnoreCase(workTask.getBiz(), "logic")) {
+            return XmlResourceLang.get(ClientTokenNotifier.LANG_KEY_TOKEN_VERIFY);
+        } else if (StringUtils.equalsIgnoreCase(workTask.getBiz(), "task")) {
+            return XmlResourceLang.get(ClientTokenNotifier.LANG_KEY_TOKEN_TASK);
         } else {
+            if (log.isInfoEnabled() && !StringUtils.equalsIgnoreCase(SplitUtils.join(workTask), "main@main")) {
+                // 潜在未捕捉归类的日志
+                log.info("The token cannot be classified accurately, {}", SplitUtils.join(workTask));
+            }
             return XmlResourceLang.get(ClientTokenNotifier.LANG_KEY_TOKEN_CHAT);
         }
     }
