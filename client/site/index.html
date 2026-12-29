@@ -2381,7 +2381,9 @@ body.queued-center-sort-active,body.queued-center-sort-active *{user-select:none
 .settings-version{display:inline-flex;align-items:center;min-height:20px;padding:2px 7px;border:1px solid color-mix(in srgb,var(--border) 84%,var(--accent) 16%);border-radius:999px;background:color-mix(in srgb,var(--modal-field-bg) 88%,transparent);color:var(--text-muted);font-size:11px;font-weight:700;letter-spacing:.03em;line-height:1;white-space:nowrap;user-select:none}
 .settings-copy-btn{width:20px;height:20px;border:none;border-radius:999px;background:transparent;color:var(--text-muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:var(--transition);padding:0}
 .settings-copy-btn svg{width:14px;height:14px;animation:settingsCopySpin 6s linear infinite}
-.settings-host-btn svg,.settings-voice-btn svg,.settings-env-btn svg,.settings-url-guide-btn svg{animation:none}
+.settings-host-btn svg,.settings-voice-btn svg,.settings-env-btn svg,.settings-url-guide-btn svg,.settings-compression-btn svg{animation:none}
+.settings-compression-btn{width:20px;height:20px;padding:0;border:0;border-radius:999px;background:transparent}
+.settings-compression-btn svg{width:14px;height:14px}
 .settings-copy-btn:hover{color:var(--text-primary);background:rgba(var(--accent-rgb),.08)}
 .settings-voice-overlay{position:absolute;inset:14px;display:flex;align-items:center;justify-content:center;padding:8px;box-sizing:border-box;background:linear-gradient(180deg,rgba(238,246,255,.74),rgba(228,239,255,.78));backdrop-filter:blur(10px) saturate(138%);-webkit-backdrop-filter:blur(10px) saturate(138%);border-radius:20px;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .22s ease,visibility 0s linear .22s;z-index:40}
 .settings-voice-overlay.show{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .22s ease}
@@ -2444,6 +2446,34 @@ body.queued-center-sort-active,body.queued-center-sort-active *{user-select:none
 .settings-url-guide-close{width:30px;height:30px;flex:0 0 30px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:1px solid rgba(var(--accent-rgb),.16);border-radius:11px;background:rgba(255,255,255,.5);color:var(--text-muted);cursor:pointer}
 .settings-url-guide-close svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .settings-url-guide-close:hover,.settings-url-guide-close:focus-visible{color:var(--accent);border-color:rgba(var(--accent-rgb),.34);outline:none}
+.settings-panel.image-compression-active{width:min(560px,calc(100vw - 32px));max-height:none;padding:0;background:transparent;border-color:transparent;box-shadow:none;overflow:visible}
+.settings-panel.image-compression-active .settings-form{opacity:0;transform:translateY(-12px) scale(.985);filter:blur(7px);pointer-events:none;user-select:none;max-height:0;overflow:hidden;margin:0}
+.settings-image-compression-overlay{position:absolute;inset:14px;display:flex;align-items:center;justify-content:center;padding:8px;box-sizing:border-box;background:linear-gradient(180deg,rgba(238,246,255,.74),rgba(228,239,255,.78));backdrop-filter:blur(10px) saturate(138%);-webkit-backdrop-filter:blur(10px) saturate(138%);border-radius:20px;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .22s ease,visibility 0s linear .22s;z-index:40}
+.settings-image-compression-overlay.show{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .22s ease,visibility 0s linear 0s}
+.settings-panel.image-compression-active .settings-image-compression-overlay{position:relative;inset:auto;padding:0;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;border-radius:0}
+.settings-image-compression-card{width:100%;max-height:min(88vh,680px);overflow:auto;display:flex;flex-direction:column;gap:13px;padding:20px;box-sizing:border-box;border-radius:24px;border:1px solid rgba(var(--accent-rgb),.18);background:linear-gradient(180deg,rgba(255,252,249,.97),rgba(249,236,226,.94));box-shadow:0 24px 60px rgba(91,34,29,.16),inset 0 1px 0 rgba(255,255,255,.82);transform:translateY(10px) scale(.985);transition:transform .24s cubic-bezier(.22,1,.36,1),opacity .24s ease}
+.settings-image-compression-overlay.show .settings-image-compression-card{transform:translateY(0) scale(1)}
+.settings-image-compression-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.settings-image-compression-kicker{font-size:10px;font-weight:750;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
+.settings-image-compression-title{margin-top:4px;font-size:19px;font-weight:750;color:var(--text-primary)}
+.settings-image-compression-close{width:30px;height:30px;flex:0 0 30px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:1px solid rgba(var(--accent-rgb),.16);border-radius:11px;background:rgba(255,255,255,.5);color:var(--text-muted);cursor:pointer}
+.settings-image-compression-close svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.settings-image-compression-close:hover,.settings-image-compression-close:focus-visible{color:var(--accent);border-color:rgba(var(--accent-rgb),.34);outline:none}
+.settings-image-compression-list{display:flex;flex-direction:column;gap:9px}
+.settings-image-compression-row{display:flex;flex-direction:column;gap:10px;padding:11px 12px;border:1px solid rgba(var(--accent-rgb),.15);border-radius:15px;background:rgba(255,255,255,.38)}
+.settings-image-compression-format{display:flex;align-items:flex-start;gap:9px;color:var(--text-primary);font-size:13px;font-weight:700;cursor:pointer}
+.settings-image-compression-format input{width:15px;height:15px;margin:1px 0 0;accent-color:var(--accent)}
+.settings-image-compression-format-copy{display:flex;flex-direction:column;gap:2px}
+.settings-image-compression-format-copy small{color:var(--text-muted);font-size:11px;font-weight:400;line-height:1.4}
+.settings-image-compression-param{display:grid;grid-template-columns:74px minmax(0,1fr) 50px;align-items:center;gap:10px;padding-left:24px;color:var(--text-secondary);font-size:12px}
+.settings-image-compression-param.is-disabled{opacity:.58}
+.settings-image-compression-param input[type="range"]{width:100%;accent-color:var(--accent)}
+.settings-image-compression-value{color:var(--accent);font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+.settings-image-compression-param select{min-height:32px;padding:5px 9px;border:1px solid rgba(var(--accent-rgb),.18);border-radius:10px;background:rgba(255,252,248,.9);color:var(--text-primary);font-size:12px;outline:none}
+.settings-image-compression-hint{color:var(--text-muted);font-size:11px;line-height:1.5}
+.settings-image-compression-error{min-height:17px;color:var(--error);font-size:12px;line-height:1.4}
+.settings-image-compression-footer{display:flex;justify-content:flex-end;gap:8px;padding-top:2px}
+.settings-image-compression-save:disabled{opacity:.55;cursor:wait}
 .url-guide-demo{display:flex;flex-direction:column;gap:9px;padding:11px;border:1px solid rgba(var(--accent-rgb),.16);border-radius:17px;background:rgba(255,255,255,.42)}
 .url-guide-browser{overflow:hidden;border:1px solid rgba(var(--accent-rgb),.18);border-radius:13px;background:rgba(255,255,255,.58)}
 .url-guide-browser-bar{height:27px;display:flex;align-items:center;gap:5px;padding:0 10px;border-bottom:1px solid rgba(var(--accent-rgb),.12);background:rgba(255,255,255,.42)}
@@ -3209,7 +3239,13 @@ body.queued-center-sort-active,body.queued-center-sort-active *{user-select:none
 [data-theme="dark"] .settings-media-overlay{background:linear-gradient(180deg,rgba(8,16,30,.82),rgba(7,15,29,.86))}
 [data-theme="dark"] .settings-panel.media-config-active{background:transparent;border-color:transparent;box-shadow:none}
 [data-theme="dark"] .settings-panel.curl-import-active{background:transparent;border-color:transparent;box-shadow:none}
-[data-theme="dark"] .settings-panel.system-env-active,[data-theme="dark"] .settings-panel.url-session-guide-active{background:transparent;border-color:transparent;box-shadow:none}
+[data-theme="dark"] .settings-panel.system-env-active,[data-theme="dark"] .settings-panel.url-session-guide-active,[data-theme="dark"] .settings-panel.image-compression-active{background:transparent;border-color:transparent;box-shadow:none}
+[data-theme="dark"] .settings-image-compression-overlay{background:linear-gradient(180deg,rgba(8,16,30,.82),rgba(7,15,29,.86))}
+[data-theme="dark"] .settings-image-compression-card{border-color:rgba(169,190,227,.18);background:linear-gradient(180deg,rgba(16,27,46,.96),rgba(10,20,38,.92));box-shadow:0 28px 64px rgba(0,0,0,.36),inset 0 1px 0 rgba(255,255,255,.08)}
+[data-theme="dark"] .settings-image-compression-close{background:rgba(255,255,255,.08);color:#d4def2;box-shadow:none}
+[data-theme="dark"] .settings-image-compression-close:hover,[data-theme="dark"] .settings-image-compression-close:focus-visible{background:rgba(255,255,255,.14);color:#f4f7ff}
+[data-theme="dark"] .settings-image-compression-row{border-color:rgba(169,190,227,.14);background:rgba(255,255,255,.035)}
+[data-theme="dark"] .settings-image-compression-param select{border-color:rgba(169,190,227,.2);background:rgba(11,24,44,.72);color:#ecf3ff}
 [data-theme="dark"] .settings-media-card{border-color:rgba(169,190,227,.18);background:linear-gradient(180deg,rgba(16,27,46,.96),rgba(10,20,38,.92));box-shadow:0 28px 64px rgba(0,0,0,.36),inset 0 1px 0 rgba(255,255,255,.08)}
 [data-theme="dark"] .settings-media-kicker{color:#78d9ff}
 [data-theme="dark"] .settings-media-close{background:rgba(255,255,255,.08);color:#d4def2;box-shadow:none}
@@ -7545,6 +7581,9 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
           <button class="settings-copy-btn settings-url-guide-btn" id="settingsURLSessionGuideBtn" type="button" onclick="openURLSessionGuide(event)" title="URL 创建会话说明" aria-label="URL 创建会话说明" aria-controls="urlSessionGuideOverlay">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.07 0l2.12-2.12a5 5 0 0 0-7.07-7.07L10.9 5.02"/><path d="M14 11a5 5 0 0 0-7.07 0L4.81 13.1a5 5 0 0 0 7.07 7.07l1.22-1.21"/></svg>
           </button>
+          <button class="settings-copy-btn settings-compression-btn" id="settingsImageCompressionBtn" type="button" onclick="openImageCompressionPanel(event)" title="压缩管理" aria-label="压缩管理" aria-controls="imageCompressionOverlay">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3H4v3M17 3h3v3M4 18v3h3M20 18v3h-3"/><path d="M8 8h8v8H8zM4 12h4M16 12h4M12 4v4M12 16v4"/></svg>
+          </button>
           <span class="settings-version" id="settingsVersion" hidden aria-label="版本号"></span>
         </div>
         <div class="form-group">
@@ -7709,6 +7748,54 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
               <tr data-url-guide-row="create"><td><code>create=force</code></td><td>否</td><td>忽略会话上限，强制创建</td></tr>
             </tbody>
           </table>
+        </div>
+      </section>
+    </div>
+    <div class="settings-image-compression-overlay" id="imageCompressionOverlay" aria-hidden="true" onclick="handleImageCompressionOverlayClick(event)">
+      <section class="settings-image-compression-card" id="imageCompressionCard" role="dialog" aria-modal="true" aria-labelledby="imageCompressionTitle" onclick="event.stopPropagation()">
+        <div class="settings-image-compression-head">
+          <div>
+            <div class="settings-image-compression-kicker">Image Compression</div>
+            <div class="settings-image-compression-title" id="imageCompressionTitle">压缩管理</div>
+          </div>
+          <button class="settings-image-compression-close" type="button" onclick="closeImageCompressionPanel()" title="关闭" aria-label="关闭">
+            <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="settings-image-compression-list">
+          <div class="settings-image-compression-row">
+            <label class="settings-image-compression-format" for="imageCompressionJPEGEnabled">
+              <input id="imageCompressionJPEGEnabled" type="checkbox" onchange="syncImageCompressionFields()">
+              <span class="settings-image-compression-format-copy">JPEG<small>有损压缩；默认关闭</small></span>
+            </label>
+            <label class="settings-image-compression-param is-disabled" id="imageCompressionJPEGParam" for="imageCompressionJPEGQuality">
+              <span>画质</span><input id="imageCompressionJPEGQuality" type="range" min="1" max="100" step="1" value="75" disabled oninput="syncImageCompressionFields()"><output class="settings-image-compression-value" id="imageCompressionJPEGQualityValue">75</output>
+            </label>
+          </div>
+          <div class="settings-image-compression-row">
+            <label class="settings-image-compression-format" for="imageCompressionPNGEnabled">
+              <input id="imageCompressionPNGEnabled" type="checkbox" onchange="syncImageCompressionFields()">
+              <span class="settings-image-compression-format-copy">PNG<small>有损调色板量化；按颜色数压缩，默认关闭</small></span>
+            </label>
+            <label class="settings-image-compression-param is-disabled" id="imageCompressionPNGParam" for="imageCompressionPNGColors">
+              <span>颜色数</span><select id="imageCompressionPNGColors" disabled onchange="syncImageCompressionFields()"><option value="256">256 色</option><option value="128" selected>128 色</option><option value="64">64 色</option><option value="32">32 色</option></select><output class="settings-image-compression-value" aria-hidden="true">档位</output>
+            </label>
+          </div>
+          <div class="settings-image-compression-row">
+            <label class="settings-image-compression-format" for="imageCompressionWebPEnabled">
+              <input id="imageCompressionWebPEnabled" type="checkbox" onchange="syncImageCompressionFields()">
+              <span class="settings-image-compression-format-copy">WebP<small>有损压缩；默认关闭</small></span>
+            </label>
+            <label class="settings-image-compression-param is-disabled" id="imageCompressionWebPParam" for="imageCompressionWebPQuality">
+              <span>画质</span><input id="imageCompressionWebPQuality" type="range" min="1" max="100" step="1" value="75" disabled oninput="syncImageCompressionFields()"><output class="settings-image-compression-value" id="imageCompressionWebPQualityValue">75</output>
+            </label>
+          </div>
+        </div>
+        <div class="settings-image-compression-hint">JPEG 和 WebP 画质范围为 1–100，数值越低压缩越强。PNG 颜色数越少，图片细节越少。</div>
+        <div class="settings-image-compression-error" id="imageCompressionError" aria-live="polite"></div>
+        <div class="settings-image-compression-footer">
+          <button class="btn btn-secondary" type="button" onclick="closeImageCompressionPanel()">取消</button>
+          <button class="btn btn-primary settings-image-compression-save" id="imageCompressionSaveBtn" type="button" onclick="saveImageCompressionSettings()">保存</button>
         </div>
       </section>
     </div>
@@ -16861,6 +16948,7 @@ function syncDomainUploadLock(key) {
   }
   if (cancelBtn) {
     cancelBtn.disabled = !visible || stateItem.controllers.size === 0 || stateItem.cancelling;
+    cancelBtn.textContent = stateItem.title === '图片压缩中' ? '处理中…' : '取消上传';
   }
   if (lockEl) {
     if (visible) maybeCollapseLeftSidebarForFloatingOverlay(lockEl);
@@ -16899,6 +16987,17 @@ function setDomainUploadLock(domain, locked, meta) {
   }
   syncDomainUploadLock(key);
   refreshOverlayStates();
+}
+
+function updateDomainUploadLock(domain, meta) {
+  const key = getDomainUploadKey(domain);
+  const stateItem = domainUploadState[key];
+  if (!stateItem || stateItem.count <= 0) return;
+  const options = meta && typeof meta === 'object' ? meta : {};
+  if (typeof options.title === 'string' && options.title.trim()) stateItem.title = options.title.trim();
+  if (typeof options.desc === 'string' && options.desc.trim()) stateItem.desc = options.desc.trim();
+  if (options.disableCancel === true) stateItem.controllers.clear();
+  syncDomainUploadLock(key);
 }
 
 function cancelDomainUpload(domain) {
@@ -27036,9 +27135,8 @@ function bindMiniappDebugReasonInput() {
     const vfsPath = transfer && transfer.getData('application/x-vfs-path');
     if (vfsPath) {
       const ownerAgentId = getVfsDropOwnerAgentId(transfer);
-      vfsPath.split('\n').map(path => path.trim()).filter(Boolean).forEach(path => {
-        insertFileBubble(input, path, { agentId: ownerAgentId });
-      });
+      const paths = vfsPath.split('\n').map(path => path.trim()).filter(Boolean);
+      await insertInputFileBubbles(input, paths, { agentId: ownerAgentId, domain: 'center' });
       return;
     }
     const hasSystemFiles = !!(transfer && ((transfer.files && transfer.files.length > 0) || (transfer.items && transfer.items.length > 0)));
@@ -41263,6 +41361,179 @@ function handleURLSessionGuideOverlayClick(event) {
   if (event && event.target === event.currentTarget) closeURLSessionGuide();
 }
 
+let imageCompressionSettingsCache = null;
+let imageCompressionSettingsDraft = null;
+let imageCompressionSettingsPromise = null;
+
+function defaultImageCompressionSettingsClient() {
+  return {
+    jpeg: { enabled: false, quality: 75 },
+    png: { enabled: false, colors: 128 },
+    webp: { enabled: false, quality: 75 }
+  };
+}
+
+function normalizeImageCompressionSettingsClient(value) {
+  const defaults = defaultImageCompressionSettingsClient();
+  const source = value && typeof value === 'object' ? value : {};
+  const jpeg = source.jpeg && typeof source.jpeg === 'object' ? source.jpeg : {};
+  const png = source.png && typeof source.png === 'object' ? source.png : {};
+  const webp = source.webp && typeof source.webp === 'object' ? source.webp : {};
+  const quality = (item, fallback) => Math.max(1, Math.min(100, Math.round(Number(item) || fallback)));
+  const colors = [32, 64, 128, 256].includes(Number(png.colors)) ? Number(png.colors) : defaults.png.colors;
+  return {
+    jpeg: { enabled: jpeg.enabled === true, quality: quality(jpeg.quality, defaults.jpeg.quality) },
+    png: { enabled: png.enabled === true, colors },
+    webp: { enabled: webp.enabled === true, quality: quality(webp.quality, defaults.webp.quality) }
+  };
+}
+
+async function fetchImageCompressionSettings(force = false) {
+  if (!force && imageCompressionSettingsCache) return imageCompressionSettingsCache;
+  if (!force && imageCompressionSettingsPromise) return imageCompressionSettingsPromise;
+  imageCompressionSettingsPromise = (async () => {
+    const response = await fetch('/api/image_compression/settings', { cache: 'no-store' });
+    const result = await response.json();
+    if (!response.ok || !result || result.status !== 0) throw new Error(result && result.content || '读取图片压缩配置失败');
+    imageCompressionSettingsCache = normalizeImageCompressionSettingsClient(result.settings);
+    return imageCompressionSettingsCache;
+  })();
+  try {
+    return await imageCompressionSettingsPromise;
+  } finally {
+    imageCompressionSettingsPromise = null;
+  }
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', () => { void fetchImageCompressionSettings().catch(() => {}); }, { once: true });
+} else {
+  void fetchImageCompressionSettings().catch(() => {});
+}
+
+function setImageCompressionSettingsForm(value) {
+  imageCompressionSettingsDraft = normalizeImageCompressionSettingsClient(value);
+  document.getElementById('imageCompressionJPEGEnabled').checked = imageCompressionSettingsDraft.jpeg.enabled;
+  document.getElementById('imageCompressionJPEGQuality').value = String(imageCompressionSettingsDraft.jpeg.quality);
+  document.getElementById('imageCompressionPNGEnabled').checked = imageCompressionSettingsDraft.png.enabled;
+  document.getElementById('imageCompressionPNGColors').value = String(imageCompressionSettingsDraft.png.colors);
+  document.getElementById('imageCompressionWebPEnabled').checked = imageCompressionSettingsDraft.webp.enabled;
+  document.getElementById('imageCompressionWebPQuality').value = String(imageCompressionSettingsDraft.webp.quality);
+  syncImageCompressionFields();
+}
+
+function readImageCompressionSettingsForm() {
+  return normalizeImageCompressionSettingsClient({
+    jpeg: {
+      enabled: document.getElementById('imageCompressionJPEGEnabled').checked,
+      quality: Number(document.getElementById('imageCompressionJPEGQuality').value)
+    },
+    png: {
+      enabled: document.getElementById('imageCompressionPNGEnabled').checked,
+      colors: Number(document.getElementById('imageCompressionPNGColors').value)
+    },
+    webp: {
+      enabled: document.getElementById('imageCompressionWebPEnabled').checked,
+      quality: Number(document.getElementById('imageCompressionWebPQuality').value)
+    }
+  });
+}
+
+function syncImageCompressionFields() {
+  const jpegEnabled = !!document.getElementById('imageCompressionJPEGEnabled')?.checked;
+  const pngEnabled = !!document.getElementById('imageCompressionPNGEnabled')?.checked;
+  const webpEnabled = !!document.getElementById('imageCompressionWebPEnabled')?.checked;
+  document.getElementById('imageCompressionJPEGParam').classList.toggle('is-disabled', !jpegEnabled);
+  document.getElementById('imageCompressionPNGParam').classList.toggle('is-disabled', !pngEnabled);
+  document.getElementById('imageCompressionWebPParam').classList.toggle('is-disabled', !webpEnabled);
+  document.getElementById('imageCompressionJPEGQuality').disabled = !jpegEnabled;
+  document.getElementById('imageCompressionPNGColors').disabled = !pngEnabled;
+  document.getElementById('imageCompressionWebPQuality').disabled = !webpEnabled;
+  document.getElementById('imageCompressionJPEGQualityValue').textContent = String(document.getElementById('imageCompressionJPEGQuality').value || 75);
+  document.getElementById('imageCompressionWebPQualityValue').textContent = String(document.getElementById('imageCompressionWebPQuality').value || 75);
+  imageCompressionSettingsDraft = readImageCompressionSettingsForm();
+}
+
+function buildImageCompressionSettingsPayload() {
+  const settings = readImageCompressionSettingsForm();
+  const payload = {
+    jpeg: { enabled: settings.jpeg.enabled },
+    png: { enabled: settings.png.enabled },
+    webp: { enabled: settings.webp.enabled }
+  };
+  if (settings.jpeg.enabled) payload.jpeg.quality = settings.jpeg.quality;
+  if (settings.png.enabled) payload.png.colors = settings.png.colors;
+  if (settings.webp.enabled) payload.webp.quality = settings.webp.quality;
+  return payload;
+}
+
+async function openImageCompressionPanel(event) {
+  if (event) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+  const settingsPanel = getSettingsPanel();
+  const overlay = document.getElementById('imageCompressionOverlay');
+  if (!settingsPanel || !overlay) return;
+  closeURLSessionGuide();
+  settingsPanel.classList.add('image-compression-active');
+  overlay.classList.add('show');
+  overlay.setAttribute('aria-hidden', 'false');
+  const error = document.getElementById('imageCompressionError');
+  const saveButton = document.getElementById('imageCompressionSaveBtn');
+  if (error) error.textContent = '';
+  if (saveButton) saveButton.disabled = true;
+  try {
+    const settings = await fetchImageCompressionSettings(true);
+    setImageCompressionSettingsForm(settings);
+  } catch (err) {
+    setImageCompressionSettingsForm(defaultImageCompressionSettingsClient());
+    if (error) error.textContent = (err && err.message) || '读取图片压缩配置失败';
+  } finally {
+    if (saveButton) saveButton.disabled = false;
+  }
+}
+
+function closeImageCompressionPanel() {
+  const settingsPanel = getSettingsPanel();
+  const overlay = document.getElementById('imageCompressionOverlay');
+  if (overlay) {
+    overlay.classList.remove('show');
+    overlay.setAttribute('aria-hidden', 'true');
+  }
+  if (settingsPanel) settingsPanel.classList.remove('image-compression-active');
+  imageCompressionSettingsDraft = null;
+  const error = document.getElementById('imageCompressionError');
+  if (error) error.textContent = '';
+}
+
+function handleImageCompressionOverlayClick(event) {
+  if (event && event.target === event.currentTarget) closeImageCompressionPanel();
+}
+
+async function saveImageCompressionSettings() {
+  const saveButton = document.getElementById('imageCompressionSaveBtn');
+  const error = document.getElementById('imageCompressionError');
+  if (saveButton) saveButton.disabled = true;
+  if (error) error.textContent = '';
+  try {
+    const settings = buildImageCompressionSettingsPayload();
+    const response = await fetch('/api/image_compression/settings', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(settings)
+    });
+    const result = await response.json();
+    if (!response.ok || !result || result.status !== 0) throw new Error(result && result.content || '保存图片压缩配置失败');
+    imageCompressionSettingsCache = normalizeImageCompressionSettingsClient(result.settings);
+    closeImageCompressionPanel();
+    vfsShowUploadToast('图片压缩配置已保存', false);
+  } catch (err) {
+    if (error) error.textContent = (err && err.message) || '保存图片压缩配置失败';
+  } finally {
+    if (saveButton) saveButton.disabled = false;
+  }
+}
+
 function replayURLSessionGuideAnimation() {
   const overlay = document.getElementById('urlSessionGuideOverlay');
   if (!overlay || !overlay.classList.contains('show')) return;
@@ -42627,7 +42898,8 @@ function bindStickyNoteInput() {
     const vfsPath = event.dataTransfer.getData('application/x-vfs-path');
     if (vfsPath) {
       const ownerAgentId = getVfsDropOwnerAgentId(event.dataTransfer);
-      vfsPath.split('\n').filter(path => path.trim()).forEach(path => insertFileBubble(input, path, { agentId: ownerAgentId }));
+      const paths = vfsPath.split('\n').map(path => path.trim()).filter(Boolean);
+      await insertInputFileBubbles(input, paths, { agentId: ownerAgentId, domain: 'center' });
       return;
     }
     const hasSystemFiles = (event.dataTransfer.files && event.dataTransfer.files.length > 0) || (event.dataTransfer.items && event.dataTransfer.items.length > 0);
@@ -43973,6 +44245,7 @@ function setWorkingIndicatorDisplayText(nextText, options) {
 
 // ===== Send =====
 async function handleSend(event) {
+  await finalizeEditableInputBubbles(document.getElementById('msgInput'));
   const chatId = String(state.activeChat || '').trim();
   if (chatId && isChatSendDispatching(chatId)) return false;
   const text = getInputText();
@@ -46986,6 +47259,7 @@ function closeSettings(force) {
   cancelAllModelConfigurationTests({ silent: true });
   hideModelKeyHintPreview();
   hideModelConfigOverflowPreview();
+  closeImageCompressionPanel();
   closeURLSessionGuide();
   closeSystemEnvironmentPanel();
   closeVoiceConfigPanel();
@@ -53421,8 +53695,93 @@ function syncAutoInputBubbleMutation(input) {
   if (input.id === 'miniappDebugReasonInput') syncMiniappDebugConfirmState();
 }
 
+const editableInputBubbleFinalizePromises = new WeakMap();
+
+function editableInputHasPathMatches(input) {
+  if (!(input instanceof Element) || !input.matches(AUTO_INPUT_BUBBLE_SELECTOR)) return false;
+  const walker = document.createTreeWalker(input, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      return isAutoBubbleInputTextNode(node, input) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+    }
+  });
+  while (walker.nextNode()) {
+    if (getAutoBubbleMatches(walker.currentNode.textContent).length) return true;
+  }
+  return false;
+}
+
+function rewriteEditableInputImagePaths(input, pending, paths, compressedPaths) {
+  const replacements = new Map();
+  paths.forEach((path, index) => {
+    const compressedPath = String(compressedPaths[index] || path);
+    if (compressedPath && compressedPath !== path) replacements.set(path, compressedPath);
+  });
+  if (!replacements.size) return false;
+  let changed = false;
+  pending.forEach(item => {
+    if (item.node.textContent !== item.source) return;
+    const source = String(item.node.textContent || '');
+    let cursor = 0;
+    let next = '';
+    item.matches.forEach(match => {
+      next += source.slice(cursor, match.start);
+      const replacement = match.kind === 'file' && replacements.get(String(match.filePath || '').trim());
+      if (replacement) {
+        const rawMatch = source.slice(match.start, match.end);
+        next += /^\[FILE:/i.test(rawMatch) ? '[FILE:' + replacement + ']' : replacement;
+        changed = true;
+      } else {
+        next += source.slice(match.start, match.end);
+      }
+      cursor = match.end;
+    });
+    next += source.slice(cursor);
+    if (next !== source) item.node.textContent = next;
+  });
+  return changed;
+}
+
 function finalizeEditableInputBubbles(input) {
-  if (autoConvertEditableInputBubbles(input)) syncAutoInputBubbleMutation(input);
+  if (!(input instanceof Element) || !input.matches(AUTO_INPUT_BUBBLE_SELECTOR)) return Promise.resolve(false);
+  const existing = editableInputBubbleFinalizePromises.get(input);
+  if (existing) return existing;
+  const pendingFinalize = (async () => {
+    const walker = document.createTreeWalker(input, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        return isAutoBubbleInputTextNode(node, input) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+      }
+    });
+    const pending = [];
+    const imagePaths = [];
+    const seenPaths = new Set();
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      const matches = getAutoBubbleMatches(node.textContent);
+      if (!matches.length) continue;
+      pending.push({ node, matches, source: String(node.textContent || '') });
+      matches.forEach(match => {
+        const path = String(match.filePath || '').trim();
+        if (match.kind !== 'file' || !getImageCompressionFormatForPath(path) || seenPaths.has(path)) return;
+        seenPaths.add(path);
+        imagePaths.push(path);
+      });
+    }
+    if (imagePaths.length) {
+      const compressedPaths = await processInputImagePaths(getInputMediaSelectedAgentId(), imagePaths, {
+        domain: input.id === 'rsNoteInput' || input.id === 'stickyNoteInput' ? 'right' : 'center'
+      });
+      if (input.isConnected) rewriteEditableInputImagePaths(input, pending, imagePaths, compressedPaths);
+    }
+    if (!input.isConnected) return false;
+    if (autoConvertEditableInputBubbles(input)) syncAutoInputBubbleMutation(input);
+    return true;
+  })().catch(error => {
+    console.error('[image-compression] input path conversion failed', error);
+    if (input.isConnected && autoConvertEditableInputBubbles(input)) syncAutoInputBubbleMutation(input);
+    return false;
+  }).finally(() => editableInputBubbleFinalizePromises.delete(input));
+  editableInputBubbleFinalizePromises.set(input, pendingFinalize);
+  return pendingFinalize;
 }
 
 document.addEventListener('blur', event => {
@@ -53836,11 +54195,7 @@ function atPickFile(idx) {
   if (!e) return;
   const fullPath = atCurrentPath + e.name;
   hideAtFile();
-  insertBubbleAtCursor('[FILE:' + e.name + ']', fullPath, null, {
-    agentId: getVfsRequestedAgentId(),
-    valuePrefix: '[FILE:',
-    valueSuffix: ']'
-  });
+  void insertInputFileBubbles(null, [fullPath], { agentId: getVfsRequestedAgentId(), domain: 'center' });
 }
 
 function atFileKey(e) {
@@ -59259,6 +59614,81 @@ function buildBubbleDisplayFromPath(path) {
   return '[FILE:' + base + ']';
 }
 
+function getImageCompressionFormatForPath(rawPath) {
+  let value = String(rawPath || '').trim();
+  if (!value || (/^[a-z][a-z0-9+.-]*:/i.test(value) && !/^file:\/\//i.test(value) && !/^[a-z]:[\\/]/i.test(value))) return '';
+  if (/^file:\/\//i.test(value)) {
+    try { value = decodeURIComponent(new URL(value).pathname || value); } catch {}
+  }
+  const pathWithoutQuery = value.split(/[?#]/, 1)[0];
+  const base = getFsBasename(pathWithoutQuery);
+  const extension = String(base.includes('.') ? base.slice(base.lastIndexOf('.') + 1) : '').toLowerCase();
+  if (extension === 'jpg' || extension === 'jpeg') return 'jpeg';
+  if (extension === 'png') return 'png';
+  if (extension === 'webp') return 'webp';
+  return '';
+}
+
+function imageCompressionEnabledForFormat(settings, format) {
+  if (!settings || !format) return false;
+  return !!(settings[format] && settings[format].enabled);
+}
+
+async function processInputImagePaths(agentId, paths, options = {}) {
+  const originals = (Array.isArray(paths) ? paths : []).map(path => String(path || '').trim());
+  const formats = originals.map(getImageCompressionFormatForPath);
+  if (!formats.some(Boolean)) return originals;
+  let settings;
+  try {
+    settings = await fetchImageCompressionSettings(true);
+  } catch (error) {
+    console.error('[image-compression] failed to read settings', error);
+    return originals;
+  }
+  const enabledCount = formats.reduce((count, format) => count + (imageCompressionEnabledForFormat(settings, format) ? 1 : 0), 0);
+  if (!enabledCount) return originals;
+  const domain = options.domain || 'center';
+  const description = enabledCount === 1 ? '正在压缩待发送图片，请稍候。' : '正在压缩 ' + enabledCount + ' 张待发送图片，请稍候。';
+  if (options.lockAlreadyHeld) {
+    updateDomainUploadLock(domain, { title: '图片压缩中', desc: description, disableCancel: true });
+  } else {
+    setDomainUploadLock(domain, true, { title: '图片压缩中', desc: description });
+  }
+  try {
+    const output = originals.slice();
+    for (let i = 0; i < originals.length; i++) {
+      const format = formats[i];
+      if (!format || !imageCompressionEnabledForFormat(settings, format)) continue;
+      try {
+        const response = await fetch('/api/image_compression/process', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ agentId: String(agentId || getInputMediaSelectedAgentId() || '').trim(), path: originals[i] })
+        });
+        const result = await response.json();
+        if (!response.ok || !result || result.status !== 0) {
+          throw new Error(result && result.content || '图片压缩失败');
+        }
+        if (typeof result.path === 'string' && result.path.trim()) output[i] = result.path.trim();
+      } catch (error) {
+        console.error('[image-compression] failed', { originalPath: originals[i], error });
+        output[i] = originals[i];
+      }
+    }
+    return output;
+  } finally {
+    if (!options.lockAlreadyHeld) setDomainUploadLock(domain, false);
+  }
+}
+
+async function insertInputFileBubbles(targetEl, paths, options = {}) {
+  const originals = Array.isArray(paths) ? paths : [];
+  const agentId = String(options.agentId || getInputMediaSelectedAgentId() || '').trim();
+  const compressedPaths = await processInputImagePaths(agentId, originals, options);
+  compressedPaths.forEach(path => {
+    if (path) insertFileBubble(targetEl, path, { agentId });
+  });
+}
+
 function insertFileBubble(targetEl, absPath, options) {
   const displayPath = buildBubbleDisplayFromPath(absPath);
   insertBubbleAtCursor(displayPath, absPath, targetEl, {
@@ -59349,7 +59779,11 @@ async function uploadSystemItemsToBubbles(uploadItems, emptyDirs, targetEl, doma
       emptyDirs: dirs,
       abortController
     });
-    result.uploadedAbsPaths.forEach(absPath => insertFileBubble(targetEl, absPath, { agentId: result.agentId }));
+    await insertInputFileBubbles(targetEl, result.uploadedAbsPaths, {
+      agentId: result.agentId,
+      domain,
+      lockAlreadyHeld: true
+    });
     result.createdDirs.forEach(relPath => insertFileBubble(targetEl, joinFsPath(result.dest, relPath), { agentId: result.agentId }));
     if (result.uploadedAbsPaths.length === 0 && result.createdDirs.length === 0) {
       throw new Error('上传完成，但没有返回可用路径');
@@ -69275,9 +69709,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (vfsPath) {
       const ownerAgentId = getVfsDropOwnerAgentId(e.dataTransfer);
       const paths = vfsPath.split('\n').filter(p => p.trim());
-      for (const p of paths) {
-        insertFileBubble(msgInput, p, { agentId: ownerAgentId });
-      }
+      await insertInputFileBubbles(msgInput, paths, { agentId: ownerAgentId, domain: 'center' });
       return;
     }
     const hasSystemFiles = (e.dataTransfer.files && e.dataTransfer.files.length > 0) || (e.dataTransfer.items && e.dataTransfer.items.length > 0);
@@ -69292,9 +69724,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const text = e.dataTransfer.getData('text/plain');
     if (text && text.trim()) {
       const lines = text.split('\n').filter(l => l.trim());
-      for (const line of lines) {
-        insertFileBubble(msgInput, line.trim());
-      }
+      await insertInputFileBubbles(msgInput, lines.map(line => line.trim()), { domain: 'center' });
     }
   });
 });
@@ -69327,7 +69757,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const vfsPath = event.dataTransfer.getData('application/x-vfs-path');
     if (vfsPath) {
       const ownerAgentId = getVfsDropOwnerAgentId(event.dataTransfer);
-      vfsPath.split('\n').filter(path => path.trim()).forEach(path => insertFileBubble(input, path, { agentId: ownerAgentId }));
+      const paths = vfsPath.split('\n').map(path => path.trim()).filter(Boolean);
+      await insertInputFileBubbles(input, paths, { agentId: ownerAgentId, domain: 'center' });
       return;
     }
     const hasSystemFiles = (event.dataTransfer.files && event.dataTransfer.files.length > 0) || (event.dataTransfer.items && event.dataTransfer.items.length > 0);
@@ -70351,10 +70782,24 @@ function rsSelectModel(m) {
   setTimeout(() => { label.textContent = normalizedModel; label.style.opacity = '1'; }, 150);
   document.getElementById('rsModelDropdown').classList.remove('show');
 }
+let rsNoteSaveFinalizePending = false;
+
 function rsSaveNote(options = {}) {
   if (rsNoteSaveInFlight) return false;
   if (isMemoTourInteractionLocked() && !options.force && !memoTaskTourState.scriptedWebSubmit) return false;
   const noteEl = document.getElementById('rsNoteInput');
+  if (!options.bubblesFinalized && noteEl && (editableInputBubbleFinalizePromises.has(noteEl) || editableInputHasPathMatches(noteEl))) {
+    if (rsNoteSaveFinalizePending) return true;
+    rsNoteSaveFinalizePending = true;
+    void finalizeEditableInputBubbles(noteEl).then(() => {
+      rsNoteSaveFinalizePending = false;
+      if (noteEl.isConnected) rsSaveNote({ ...options, bubblesFinalized: true });
+    }, error => {
+      rsNoteSaveFinalizePending = false;
+      console.error('[image-compression] memo path conversion failed', error);
+    });
+    return true;
+  }
   const content = getMemoInputText();
   if (!content) {
     rsFlashMissingNote();
@@ -70421,6 +70866,7 @@ function maybeQueueMemoRecurringTour(payload, data) {
 async function rsSubmitNote(options = {}) {
   if (rsNoteSaveInFlight) return { ok: false, reason: 'save-pending' };
   const noteEl = document.getElementById('rsNoteInput');
+  await finalizeEditableInputBubbles(noteEl);
   const content = getMemoInputText();
   if (!content) {
     rsFlashMissingNote();
@@ -72411,9 +72857,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const vfsPath = e.dataTransfer.getData('application/x-vfs-path');
     if (vfsPath) {
       const ownerAgentId = getVfsDropOwnerAgentId(e.dataTransfer);
-      vfsPath.split('\n').filter(p => p.trim()).forEach(p => {
-        insertFileBubble(noteInput, p, { agentId: ownerAgentId });
-      });
+      const paths = vfsPath.split('\n').map(p => p.trim()).filter(Boolean);
+      await insertInputFileBubbles(noteInput, paths, { agentId: ownerAgentId, domain: 'right' });
       return;
     }
     const hasSystemFiles = (e.dataTransfer.files && e.dataTransfer.files.length > 0) || (e.dataTransfer.items && e.dataTransfer.items.length > 0);
