@@ -3873,8 +3873,8 @@ Wav2Lip 执行中如识别到 PyTorch `unexpected EOF`，会将原始堆栈转�
 
 ## 迭代 20260827-1：按会话注入 OpenAI 历史
 
-Integration 会为每个非空 `chatId` 的成功模型轮次单独保存 OpenAI Chat 兼容的 `user` 与 `assistant` 消息。用户 `content` 保留原 JSON 值，因此文本和多模态数组均可继续转发；assistant 内容来自完整 SSE 中聚合出的文本。
+Integration 会为每个非空 `chatId` 的成功模型轮次单独保存 OpenAI Chat 兼容的 `user` 与 `assistant` 消息。每条消息带有 64 位毫秒时间戳 `created`：user 使用本地创建上游请求的时间，assistant 使用首次收到该轮 SSE 数据的时间；本次 user 消息也会在上游 `messages` 中带上 `created`。用户 `content` 保留原 JSON 值；assistant 历史只保存 SSE 完成后最终展示给用户的正文，排除思考快照、CLI 子任务、状态提示、文件变更和任务徽标等特殊包，并按重置及响应切换规则保留最终有效回答。
 
-下次由同一 `chatId` 发起的普通页面会话、备忘录任务或 Connect 即时任务（包括飞书）会自动带上此前完成的历史。上游 `messages` 由旧到新排列：请求开头连续的 `system`、`developer` 消息保持最前，历史 user/assistant 紧随其后，本次请求消息位于最后。
+下次由同一 `chatId` 发起的普通页面会话、备忘录任务或 Connect 即时任务（包括飞书）会自动带上此前完成的历史。`config/config.json.history.retrieve` 是最多召回的完整轮数；一轮由一条 Query 和一条 Answer 组成。Integration 按 Query 的 `created` 时间戳选出最新轮次，并按旧到新注入上游 `messages`，每轮 Query 排在对应 Answer 前。请求开头连续的 `system`、`developer` 消息保持最前，本次请求消息位于最后。
 
 只有 HTTP 成功、SSE 正常结束并包含 `data: [DONE]`、且能取得 assistant 文本的轮次才会写入历史。取消、网络失败、异常或不完整 SSE 不会进入下一次请求的上下文。该存储与 `/api/restore`、`/log_round` 使用的原始请求/SSE 日志分离，既有恢复和导出行为不变。完整说明见 [iteration/20260827-1/USER_GUIDE.md](iteration/20260827-1/USER_GUIDE.md)。

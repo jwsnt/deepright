@@ -26,7 +26,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class NettyDistributorTest {
 
     @Test
-    public void testDefaultNettyRequest() {
+    public void testDefaultNettyRequest() throws Exception {
         NettyRequest nettyRequest = new NettyRequest().init();
         Assert.assertEquals(nettyRequest.getConversation(), String.valueOf(nettyRequest.getCreated()));
         Assert.assertEquals(nettyRequest.getChat(), String.valueOf(nettyRequest.getCreated()));

@@ -26,6 +26,10 @@
           "sort": 20
         },
         {
+          "key": "rag_client",
+          "sort": 30
+        },
+        {
           "replace": "#memory",
           "key": "rag_memory"
         },

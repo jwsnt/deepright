@@ -109,13 +109,9 @@ public class NettyRequest implements WorkflowTask {
 
     protected String biz;
 
-    public NettyRequest init() {
+    public NettyRequest init() throws Exception {
         // 标记外部历史记录
-        if (!CollectionUtils.isEmpty(this.histories)) {
-            for (History history : this.histories) {
-                history.setReference(History.REFERENCE_CLIENT);
-            }
-        }
+        this.initHistories();
         // 初始化UserContext默认属性
         this.setUserContext(UserContext.setDefault(this.getUserContext()));
         // 为Conversation/Chat/Protocol
@@ -404,8 +400,21 @@ public class NettyRequest implements WorkflowTask {
         this.channel.close().addListener(NettyAlarm.INSTANCE);
     }
 
+    protected void initHistories() throws Exception {
+        if (!CollectionUtils.isEmpty(this.histories)) {
+            for (History history : this.histories) {
+                history.setReference(History.REFERENCE_CLIENT);
+                if (history.isRole(History.ROLE_USER)) {
+                    history.setType(History.TYPE_QUERY);
+                } else if (history.isRole(History.ROLE_ASSISTANT)) {
+                    history.setType(History.TYPE_ANSWER);
+                }
+            }
+        }
+    }
+
     // 写入Track
-    protected void track(Segment segment) {
+    protected void track(Segment segment) throws Exception {
         if (this.chatTrack) {
             this.nettyTrack.track(this, segment);
         }

@@ -362,7 +362,7 @@ public class NettyRequestTest {
     }
 
     @Test
-    public void testChatTrack() {
+    public void testChatTrack() throws Exception {
         Segment _segment = ObjectBuilder.buildSegment();
         NettyRequest request = new NettyRequest();
         request.beginChatTrack();
@@ -397,7 +397,7 @@ public class NettyRequestTest {
     }
 
     @Test
-    public void testInitAlreadySet() {
+    public void testInitAlreadySet() throws Exception {
         NettyRequest request = new NettyRequest();
         request.setConversation("CONV");
         request.setProtocol("PROTO");
@@ -680,7 +680,7 @@ public class NettyRequestTest {
     }
 
     @Test
-    public void init_marksHistoriesAsExternalReference() {
+    public void init_marksHistoriesAsExternalReference() throws Exception {
         NettyRequest request = (NettyRequest) ObjectBuilder.buildWorkflowTask();
         History h1 = new History();
         History h2 = new History();
@@ -694,17 +694,42 @@ public class NettyRequestTest {
     }
 
     @Test
-    public void init_nullHistories_doesNotThrow() {
+    public void init_nullHistories_doesNotThrow() throws Exception {
         NettyRequest request = (NettyRequest) ObjectBuilder.buildWorkflowTask();
         request.setHistories(null);
         request.init();
     }
 
     @Test
-    public void init_emptyHistories_doesNotThrow() {
+    public void init_emptyHistories_doesNotThrow() throws Exception {
         NettyRequest request = (NettyRequest) ObjectBuilder.buildWorkflowTask();
         request.setHistories(new ArrayList<>());
         request.init();
+    }
+
+    @Test
+    public void init_setsHistoryTypeFromRole_andLeavesUnmatchedRoleTypeUntouched() throws Exception {
+        History userHistory = new History();
+        userHistory.setRole(History.ROLE_USER);
+        userHistory.setType(History.TYPE_ANSWER);
+
+        History assistantHistory = new History();
+        assistantHistory.setRole(History.ROLE_ASSISTANT);
+        assistantHistory.setType(History.TYPE_QUERY);
+
+        History unmatchedHistory = new History();
+        unmatchedHistory.setType(History.TYPE_QUERY);
+
+        NettyRequest request = new NettyRequest();
+        request.setHistories(Arrays.asList(userHistory, assistantHistory, unmatchedHistory));
+
+        request.init();
+
+        Assert.assertEquals(History.TYPE_QUERY, userHistory.getType());
+        Assert.assertEquals(History.TYPE_ANSWER, assistantHistory.getType());
+        Assert.assertEquals(History.TYPE_QUERY, unmatchedHistory.getType());
+        Assert.assertTrue(request.getHistories().stream()
+                .allMatch(history -> history.isReference(History.REFERENCE_CLIENT)));
     }
 
 }

@@ -17600,8 +17600,10 @@ type chatHistoryMessage struct {
 }
 
 type chatHistoryConfig struct {
-	Restore    int
-	CleanHours int
+	Restore       int
+	Retrieve      int
+	RetrievePairs bool
+	CleanHours    int
 }
 
 func readIntegrationChatHistoryConfig() (chatHistoryConfig, error) {
@@ -17617,15 +17619,36 @@ func readIntegrationChatHistoryConfig() (chatHistoryConfig, error) {
 	if !ok || chat == nil {
 		return chatHistoryConfig{}, errors.New("config/config.json.chat must be an object")
 	}
-	restore, err := integrationChatPositiveInteger(chat["restore"], "config/config.json.chat.restore", int64(math.MaxInt))
-	if err != nil {
-		return chatHistoryConfig{}, err
+	legacyRestore := int64(0)
+	if value, exists := chat["restore"]; exists {
+		legacyRestore, err = integrationChatPositiveInteger(value, "config/config.json.chat.restore", int64(math.MaxInt))
+		if err != nil {
+			return chatHistoryConfig{}, err
+		}
+	}
+	retrieve := legacyRestore
+	retrievePairs := false
+	if historyRaw, exists := raw["history"]; exists {
+		history, ok := historyRaw.(map[string]interface{})
+		if !ok || history == nil {
+			return chatHistoryConfig{}, errors.New("config/config.json.history must be an object")
+		}
+		if value, exists := history["retrieve"]; exists {
+			retrieve, err = integrationChatPositiveInteger(value, "config/config.json.history.retrieve", int64(math.MaxInt))
+			if err != nil {
+				return chatHistoryConfig{}, err
+			}
+			retrievePairs = true
+		}
+	}
+	if retrieve <= 0 {
+		return chatHistoryConfig{}, errors.New("config/config.json.history.retrieve must be a positive integer")
 	}
 	cleanHours, err := integrationChatPositiveInteger(chat["clean"], "config/config.json.chat.clean", int64(math.MaxInt64/int64(time.Hour)))
 	if err != nil {
 		return chatHistoryConfig{}, err
 	}
-	return chatHistoryConfig{Restore: int(restore), CleanHours: int(cleanHours)}, nil
+	return chatHistoryConfig{Restore: int(legacyRestore), Retrieve: int(retrieve), RetrievePairs: retrievePairs, CleanHours: int(cleanHours)}, nil
 }
 
 func integrationChatPositiveInteger(raw interface{}, label string, max int64) (int64, error) {
@@ -17646,6 +17669,7 @@ func ensureChatHistorySchema(db *sql.DB) {
 	}
 	_, _ = db.Exec(`CREATE TABLE IF NOT EXISTS chat_history_message (id INTEGER PRIMARY KEY AUTOINCREMENT, agent_id TEXT NOT NULL DEFAULT '', chat_id TEXT NOT NULL, role TEXT NOT NULL, content_json TEXT NOT NULL, created INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)`)
 	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_chat_history_message_chat_id ON chat_history_message(chat_id, id)`)
+	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_chat_history_message_chat_role_created ON chat_history_message(chat_id, role, created, id)`)
 }
 
 func normalizedChatMessages(raw interface{}) ([]interface{}, bool) {
@@ -17690,18 +17714,61 @@ func latestChatUserContent(raw interface{}) (interface{}, bool) {
 	return nil, false
 }
 
-func loadChatHistoryMessages(chatID string, restore int) ([]chatHistoryMessage, error) {
+func loadChatHistoryMessages(chatID string, limit int) ([]chatHistoryMessage, error) {
 	if cronDB == nil {
 		return nil, nil
 	}
 	chatID = strings.TrimSpace(chatID)
-	if chatID == "" || restore <= 0 {
+	if chatID == "" || limit <= 0 {
 		return nil, nil
 	}
-	rows, err := cronDB.Query(`SELECT role, content_json, created, created_at FROM (SELECT role, content_json, created, created_at, id FROM chat_history_message WHERE chat_id = ? ORDER BY id DESC LIMIT ?) ORDER BY id`, chatID, restore)
+	rows, err := cronDB.Query(`WITH latest_pairs AS (
+		SELECT role, content_json, created, created_at, id
+		FROM chat_history_message WHERE chat_id = ?
+		ORDER BY created DESC, id DESC
+		LIMIT ?
+	)
+	SELECT role, content_json, created, created_at FROM latest_pairs ORDER BY created, id`, chatID, limit)
 	if err != nil {
 		return nil, err
 	}
+	return scanChatHistoryMessages(rows)
+}
+
+func loadChatHistoryPairs(chatID string, retrievePairs int) ([]chatHistoryMessage, error) {
+	if cronDB == nil {
+		return nil, nil
+	}
+	chatID = strings.TrimSpace(chatID)
+	if chatID == "" || retrievePairs <= 0 {
+		return nil, nil
+	}
+	// Completed rounds are inserted as an adjacent user/assistant pair in one
+	// transaction. The inner join happens before LIMIT so an unanswered Query
+	// is omitted without consuming a retrieve slot. Select newest pairs by the
+	// Query timestamp, then return both records in chronological order.
+	rows, err := cronDB.Query(`WITH latest_pairs AS (
+		SELECT q.id AS question_id, q.created AS question_created, a.id AS answer_id
+		FROM chat_history_message AS q
+		JOIN chat_history_message AS a
+		  ON a.id = q.id + 1 AND a.chat_id = q.chat_id AND a.role = ?
+		WHERE q.chat_id = ? AND q.role = ?
+		ORDER BY q.created DESC, q.id DESC
+		LIMIT ?
+	)
+	SELECT message.role, message.content_json, message.created, message.created_at
+	FROM latest_pairs AS pair
+	JOIN chat_history_message AS message
+	  ON message.id = pair.question_id OR message.id = pair.answer_id
+	ORDER BY pair.question_created, pair.question_id, message.id`,
+		chatHistoryRoleAssistant, chatID, chatHistoryRoleUser, retrievePairs)
+	if err != nil {
+		return nil, err
+	}
+	return scanChatHistoryMessages(rows)
+}
+
+func scanChatHistoryMessages(rows *sql.Rows) ([]chatHistoryMessage, error) {
 	defer rows.Close()
 
 	messages := make([]chatHistoryMessage, 0)
@@ -17736,6 +17803,10 @@ func resolveChatHistoryCreated(created int64, createdAt string) int64 {
 }
 
 func injectChatHistoryMessages(reqData map[string]interface{}, chatID string) {
+	injectChatHistoryMessagesAt(reqData, chatID, time.Now().UnixMilli())
+}
+
+func injectChatHistoryMessagesAt(reqData map[string]interface{}, chatID string, currentUserCreated int64) {
 	if reqData == nil || strings.TrimSpace(chatID) == "" {
 		return
 	}
@@ -17743,12 +17814,29 @@ func injectChatHistoryMessages(reqData map[string]interface{}, chatID string) {
 	if !ok {
 		return
 	}
+	if currentUserCreated <= 0 {
+		currentUserCreated = time.Now().UnixMilli()
+	}
+	for index := len(current) - 1; index >= 0; index-- {
+		fields, ok := current[index].(map[string]interface{})
+		if !ok || chatMessageRole(fields) != chatHistoryRoleUser {
+			continue
+		}
+		fields["created"] = currentUserCreated
+		break
+	}
+	reqData["messages"] = current
 	config, err := readIntegrationChatHistoryConfig()
 	if err != nil {
 		log.Printf("chat history config load failed: chat=%s err=%v", strings.TrimSpace(chatID), err)
 		return
 	}
-	history, err := loadChatHistoryMessages(chatID, config.Restore)
+	var history []chatHistoryMessage
+	if config.RetrievePairs {
+		history, err = loadChatHistoryPairs(chatID, config.Retrieve)
+	} else {
+		history, err = loadChatHistoryMessages(chatID, config.Retrieve)
+	}
 	if err != nil {
 		log.Printf("chat history load failed: chat=%s err=%v", strings.TrimSpace(chatID), err)
 		return
@@ -17772,6 +17860,19 @@ func injectChatHistoryMessages(reqData map[string]interface{}, chatID string) {
 	}
 	merged = append(merged, current[prefixEnd:]...)
 	reqData["messages"] = merged
+}
+
+type firstByteTimestampReader struct {
+	reader  io.Reader
+	created int64
+}
+
+func (r *firstByteTimestampReader) Read(buffer []byte) (int, error) {
+	n, err := r.reader.Read(buffer)
+	if n > 0 && r.created == 0 {
+		r.created = time.Now().UnixMilli()
+	}
+	return n, err
 }
 
 func persistCompletedChatHistory(agentID, chatID string, userContent interface{}, userCreated int64, assistantContent string, assistantCreated int64) {
@@ -18130,7 +18231,7 @@ func handleChatCompletions(cfg *Config, proxyClient *http.Client) http.HandlerFu
 		}
 		currentHistoryUserContent, hasCurrentHistoryUser := latestChatUserContent(reqData["messages"])
 		currentHistoryUserCreated := time.Now().UnixMilli()
-		injectChatHistoryMessages(reqData, chatID)
+		injectChatHistoryMessagesAt(reqData, chatID, currentHistoryUserCreated)
 		// Inject host metadata immediately before serialization so later
 		// request normalization cannot remove or replace the detected values.
 		injectIntegrationSystemMetadata(metaMap)
@@ -18248,10 +18349,13 @@ func handleChatCompletions(cfg *Config, proxyClient *http.Client) http.HandlerFu
 		abnormalStream := resp.StatusCode < 200 || resp.StatusCode >= 300
 		sawAbnormalPacket := false
 		sawDoneMarker := false
+		var assistantCreated int64
 
 		flusher, ok := w.(http.Flusher)
 		if !ok {
-			payload, copyErr := io.ReadAll(resp.Body)
+			timedBody := &firstByteTimestampReader{reader: resp.Body}
+			payload, copyErr := io.ReadAll(timedBody)
+			assistantCreated = timedBody.created
 			if len(payload) > 0 {
 				if _, writeErr := w.Write(payload); writeErr != nil {
 					abnormalStream = true
@@ -18306,7 +18410,7 @@ func handleChatCompletions(cfg *Config, proxyClient *http.Client) http.HandlerFu
 			}
 			if !errors.Is(ctx.Err(), context.Canceled) {
 				if sawDoneMarker && !abnormalStream && hasCurrentHistoryUser {
-					persistCompletedChatHistory(chatAgentID, chatID, currentHistoryUserContent, currentHistoryUserCreated, extractSSEAssistantText(payload), time.Now().UnixMilli())
+					persistCompletedChatHistory(chatAgentID, chatID, currentHistoryUserContent, currentHistoryUserCreated, extractSSEFinalAssistantText(payload), assistantCreated)
 				}
 				sendSSECompletionNotification(chatType, "", extractCompletionNotificationPrompt(reqData), abnormalStream)
 			}
@@ -18323,6 +18427,9 @@ func handleChatCompletions(cfg *Config, proxyClient *http.Client) http.HandlerFu
 		for {
 			n, err := resp.Body.Read(buf)
 			if n > 0 {
+				if assistantCreated == 0 {
+					assistantCreated = time.Now().UnixMilli()
+				}
 				if !clientDisconnected {
 					if _, writeErr := w.Write(buf[:n]); writeErr != nil {
 						// The page may have refreshed. Keep consuming and logging the
@@ -18385,7 +18492,7 @@ func handleChatCompletions(cfg *Config, proxyClient *http.Client) http.HandlerFu
 		}
 		if !errors.Is(ctx.Err(), context.Canceled) {
 			if sawDoneMarker && !abnormalStream && hasCurrentHistoryUser {
-				persistCompletedChatHistory(chatAgentID, chatID, currentHistoryUserContent, currentHistoryUserCreated, extractSSEAssistantText(historySSE), time.Now().UnixMilli())
+				persistCompletedChatHistory(chatAgentID, chatID, currentHistoryUserContent, currentHistoryUserCreated, extractSSEFinalAssistantText(historySSE), assistantCreated)
 			}
 			sendSSECompletionNotification(chatType, "", extractCompletionNotificationPrompt(reqData), abnormalStream)
 		}
@@ -24688,6 +24795,147 @@ func extractSSEAssistantText(payload []byte) string {
 	return connectsvc.ExtractSSEAssistantText(payload)
 }
 
+// extractSSEFinalAssistantText mirrors the center chat's visible answer: it
+// keeps only the final logical response, omits thought/CLI packets and every
+// response carrying a MultiSourceNotifier display metadata flag, and applies
+// reset and logical-ID switches before saving conversation history.
+func extractSSEFinalAssistantText(payload []byte) string {
+	if len(payload) == 0 {
+		return ""
+	}
+
+	pageCodes := readConfiguredPageResponseCodes()
+	var content strings.Builder
+	activeLogicalID := ""
+	explodedLogicalIDs := make(map[string]struct{})
+	for _, rawLine := range strings.Split(strings.ReplaceAll(string(payload), "\r\n", "\n"), "\n") {
+		line := strings.TrimSpace(rawLine)
+		if !strings.HasPrefix(line, "data:") {
+			continue
+		}
+		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		if data == "" || data == "[DONE]" {
+			continue
+		}
+		var packet map[string]interface{}
+		if err := json.Unmarshal([]byte(data), &packet); err != nil {
+			continue
+		}
+		choices, ok := packet["choices"].([]interface{})
+		if !ok || len(choices) == 0 {
+			continue
+		}
+		choice, ok := choices[0].(map[string]interface{})
+		if !ok {
+			continue
+		}
+		delta, _ := choice["delta"].(map[string]interface{})
+		metadata, _ := choice["metadata"].(map[string]interface{})
+		workflow := strings.TrimSpace(fmt.Sprint(packet["workflow"]))
+		biz := strings.ToLower(strings.TrimSpace(fmt.Sprint(packet["biz"])))
+		logicalID := strings.TrimSpace(fmt.Sprint(packet["id"]))
+		if logicalID == "<nil>" {
+			logicalID = ""
+		}
+		isCLISub := biz == "cli" && strings.EqualFold(workflow, "sub")
+		isClose := strings.EqualFold(workflow, "base@close") || (biz == "base" && strings.EqualFold(workflow, "close"))
+		if reset := strings.TrimSpace(fmt.Sprint(metadata["__RESET__"])); reset != "" && reset != "<nil>" && !isCLISub && !isClose {
+			content.Reset()
+			if logicalID != "" {
+				activeLogicalID = logicalID
+			}
+		}
+		if isCLISub || isClose || hasSSEAssistantSpecialDisplayMetadata(metadata) {
+			continue
+		}
+		text, ok := delta["content"].(string)
+		if !ok || text == "" {
+			continue
+		}
+		if isConfiguredPageSpecialPacket(packet, text, pageCodes) {
+			continue
+		}
+		if strings.HasPrefix(strings.ToUpper(strings.TrimSpace(text)), "CLI|") {
+			continue
+		}
+
+		if logicalID != "" {
+			if _, wasExploded := explodedLogicalIDs[logicalID]; wasExploded {
+				continue
+			}
+			if activeLogicalID != "" && activeLogicalID != logicalID {
+				if strings.TrimSpace(content.String()) != "" {
+					explodedLogicalIDs[activeLogicalID] = struct{}{}
+				}
+				content.Reset()
+			}
+			activeLogicalID = logicalID
+		}
+
+		// Double-underscore workflows are emitted as thought snapshots by Site.
+		if strings.HasPrefix(workflow, "__") {
+			continue
+		}
+		if content.Len() == 0 {
+			text = strings.TrimLeft(text, "。.,，")
+		}
+		content.WriteString(text)
+	}
+	return strings.TrimSpace(content.String())
+}
+
+func hasSSEAssistantSpecialDisplayMetadata(metadata map[string]interface{}) bool {
+	if metadata == nil {
+		return false
+	}
+	for _, key := range []string{
+		"__TASK_START__",
+		"__TASK_CLOSE__",
+		"__PROCESS__",
+		"__CHANGE__",
+		"__TARGET__",
+		"__DELAY__",
+		"__RESET__",
+		"__IMAGE__",
+		"__WARN__",
+		"__TID__",
+	} {
+		if value, exists := metadata[key]; exists && value != nil {
+			return true
+		}
+	}
+	return false
+}
+
+func isConfiguredPageSpecialPacket(packet map[string]interface{}, content string, codes configuredPageResponseCodes) bool {
+	if packet == nil || !codes.matches(ssePacketStatusCode(packet)) {
+		return false
+	}
+	var pagePacket map[string]interface{}
+	if err := json.Unmarshal([]byte(content), &pagePacket); err != nil || pagePacket == nil {
+		return false
+	}
+	_, hasMessage := pagePacket["message"].(string)
+	_, hasURL := pagePacket["url"].(string)
+	return hasMessage && hasURL
+}
+
+func ssePacketStatusCode(packet map[string]interface{}) int {
+	if packet == nil {
+		return 0
+	}
+	values := []interface{}{packet["code"], packet["status"]}
+	if errorValue, ok := packet["error"].(map[string]interface{}); ok {
+		values = append(values, errorValue["code"], errorValue["status"])
+	}
+	for _, value := range values {
+		if code, ok := parseResponseStatusCode(value); ok {
+			return code
+		}
+	}
+	return 0
+}
+
 func normalizePluginReplyContent(raw string) string {
 	return connectsvc.NormalizePluginReplyContent(raw)
 }
@@ -24749,8 +24997,9 @@ const cronDetailStartedFailed = 4
 var errScheduledTaskSSEReadIdleTimeout = errors.New("scheduled task SSE read idle timeout")
 
 type scheduledTaskSSEReadChunk struct {
-	data []byte
-	err  error
+	data       []byte
+	receivedAt int64
+	err        error
 }
 
 func scheduledTaskReadTimeout(cfg *Config) time.Duration {
@@ -24765,8 +25014,13 @@ func scheduledTaskReadTimeout(cfg *Config) time.Duration {
 // is a total request deadline and would incorrectly stop healthy long-running
 // streams. Closing the body interrupts the blocked transport read on timeout.
 func readScheduledTaskSSEBody(body io.ReadCloser, idleTimeout time.Duration) ([]byte, error) {
+	payload, _, err := readScheduledTaskSSEBodyWithTimestamp(body, idleTimeout)
+	return payload, err
+}
+
+func readScheduledTaskSSEBodyWithTimestamp(body io.ReadCloser, idleTimeout time.Duration) ([]byte, int64, error) {
 	if body == nil {
-		return nil, fmt.Errorf("scheduled task SSE response body is nil")
+		return nil, 0, fmt.Errorf("scheduled task SSE response body is nil")
 	}
 	if idleTimeout <= 0 {
 		idleTimeout = defaultScheduledTaskReadTimeout
@@ -24789,7 +25043,7 @@ func readScheduledTaskSSEBody(body io.ReadCloser, idleTimeout time.Duration) ([]
 			n, err := body.Read(buffer)
 			if n > 0 {
 				data := append([]byte(nil), buffer[:n]...)
-				if !emit(scheduledTaskSSEReadChunk{data: data}) {
+				if !emit(scheduledTaskSSEReadChunk{data: data, receivedAt: time.Now().UnixMilli()}) {
 					return
 				}
 			}
@@ -24814,25 +25068,29 @@ func readScheduledTaskSSEBody(body io.ReadCloser, idleTimeout time.Duration) ([]
 	}
 
 	payload := make([]byte, 0, 1024)
+	var firstReceivedAt int64
 	for {
 		select {
 		case chunk, ok := <-chunks:
 			if !ok {
-				return payload, io.ErrUnexpectedEOF
+				return payload, firstReceivedAt, io.ErrUnexpectedEOF
 			}
 			if len(chunk.data) > 0 {
+				if firstReceivedAt == 0 {
+					firstReceivedAt = chunk.receivedAt
+				}
 				payload = append(payload, chunk.data...)
 				resetTimer()
 			}
 			if chunk.err != nil {
 				if errors.Is(chunk.err, io.EOF) {
-					return payload, nil
+					return payload, firstReceivedAt, nil
 				}
-				return payload, chunk.err
+				return payload, firstReceivedAt, chunk.err
 			}
 		case <-timer.C:
 			_ = body.Close()
-			return payload, errScheduledTaskSSEReadIdleTimeout
+			return payload, firstReceivedAt, errScheduledTaskSSEReadIdleTimeout
 		}
 	}
 }
@@ -25060,9 +25318,9 @@ func cronExecuteOnce(cfg *Config, proxyClient *http.Client, connectSvc *connects
 			}
 		}
 		syncForwardedChatRequestFlags(reqData, metaMap)
-		injectChatHistoryMessages(reqData, chatID)
-		body, _ := json.Marshal(reqData)
 		userCreated := time.Now().UnixMilli()
+		injectChatHistoryMessagesAt(reqData, chatID, userCreated)
+		body, _ := json.Marshal(reqData)
 
 		// Log Q to chat_log
 		appendChatLogDB(t.AgentID, chatID, chatTypeScheduledTask, "Q", "normal", string(body))
@@ -25096,7 +25354,7 @@ func cronExecuteOnce(cfg *Config, proxyClient *http.Client, connectSvc *connects
 			}
 			defer resp.Body.Close()
 
-			payload, readErr := readScheduledTaskSSEBody(resp.Body, scheduledTaskReadTimeout(cfg))
+			payload, assistantCreated, readErr := readScheduledTaskSSEBodyWithTimestamp(resp.Body, scheduledTaskReadTimeout(cfg))
 			if len(payload) > 0 {
 				appendChatLogDB(agentID, cID, chatTypeScheduledTask, "A", detectResponseType(string(payload)), string(payload))
 			}
@@ -25128,7 +25386,7 @@ func cronExecuteOnce(cfg *Config, proxyClient *http.Client, connectSvc *connects
 				WHERE id = ?`, resultContent, resultContent, resultContent, resultContent, dID)
 			logCronDetailStatusByID(cronDB, dID, "complete")
 			sendSSECompletionNotification(chatTypeScheduledTask, taskType, "", abnormalStream)
-			persistCompletedChatHistory(agentID, cID, userContent, userCreated, resultContent, time.Now().UnixMilli())
+			persistCompletedChatHistory(agentID, cID, userContent, userCreated, extractSSEFinalAssistantText(payload), assistantCreated)
 		}(t.AgentID, chatID, body, detailID, token, t.TaskType, deviceID, t.Content, userCreated)
 	}
 }

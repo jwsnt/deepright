@@ -15,6 +15,9 @@
     "await": 30000,
     "check": 10
   },
+  "history": {
+    "retrieve": 5
+  },
   "skills": [
     {
       "name": "__internal_cli_gui",
