@@ -304,6 +304,8 @@ a{color:var(--accent);text-decoration:none}
 .quick-fan-action:hover,.quick-fan-action:focus-visible{transform:scale(1.06);border-color:var(--accent);color:var(--accent);outline:none}
 .quick-fan-action.started{border-color:rgba(52,199,89,.84);color:#22c55e;background:linear-gradient(180deg,rgba(33,76,47,.96),rgba(15,40,24,.96));box-shadow:0 0 0 1px rgba(52,199,89,.18),0 0 16px rgba(52,199,89,.24),0 0 32px rgba(52,199,89,.14);animation:quickFanStartedPulse 1.15s ease-in-out infinite}
 .quick-fan-action.started:hover,.quick-fan-action.started:focus-visible{border-color:#4ade80;color:#86efac}
+.quick-fan-action.loading{border-style:dashed;color:var(--text-secondary);cursor:progress;box-shadow:none}
+.quick-fan-action.loading:hover,.quick-fan-action.loading:focus-visible{transform:none;border-color:var(--fan-menu-border);color:var(--text-secondary);outline:none}
 @keyframes quickFanStartedPulse{0%,100%{box-shadow:0 0 0 1px rgba(52,199,89,.16),0 0 14px rgba(52,199,89,.22),0 0 26px rgba(52,199,89,.12);filter:brightness(1)}50%{box-shadow:0 0 0 1px rgba(74,222,128,.34),0 0 22px rgba(74,222,128,.38),0 0 40px rgba(74,222,128,.22);filter:brightness(1.18)}}
 .quick-fan-glyph{display:flex;align-items:center;justify-content:center;width:100%;padding:0 var(--fan-glyph-padding,10px);font-size:var(--fan-glyph-font-size,12px);font-weight:700;letter-spacing:var(--fan-glyph-letter-spacing,.08em);text-transform:var(--fan-glyph-transform,uppercase);line-height:1.1;text-align:center;white-space:nowrap}
 .browser-instance-init-badge{position:absolute;right:-5px;bottom:-5px;width:18px;height:18px;padding:0;border-radius:50%;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,rgba(248,255,253,.98),rgba(221,246,238,.94));border:1px solid rgba(37,184,136,.34);box-shadow:0 10px 24px rgba(91,34,29,.14),0 0 0 1px rgba(37,184,136,.12),inset 0 1px 0 rgba(255,255,255,.94);opacity:0;transform:scale(.72);pointer-events:none;cursor:pointer;transition:opacity .24s ease,transform .24s ease,filter .18s ease;z-index:9}
@@ -2459,6 +2461,11 @@ body.queued-center-sort-active,body.queued-center-sort-active *{user-select:none
 .settings-image-compression-close{width:30px;height:30px;flex:0 0 30px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:1px solid rgba(var(--accent-rgb),.16);border-radius:11px;background:rgba(255,255,255,.5);color:var(--text-muted);cursor:pointer}
 .settings-image-compression-close svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .settings-image-compression-close:hover,.settings-image-compression-close:focus-visible{color:var(--accent);border-color:rgba(var(--accent-rgb),.34);outline:none}
+.settings-image-compression-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:4px;border:1px solid rgba(var(--accent-rgb),.14);border-radius:13px;background:rgba(var(--accent-rgb),.04)}
+.settings-image-compression-tab{min-height:34px;padding:6px 10px;border:0;border-radius:9px;background:transparent;color:var(--text-secondary);font:inherit;font-size:12px;font-weight:650;cursor:pointer;transition:var(--transition)}
+.settings-image-compression-tab[aria-selected="true"]{background:var(--accent);color:#fff;box-shadow:0 4px 12px rgba(var(--accent-rgb),.22)}
+.settings-image-compression-tab:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.settings-image-compression-tab-panel[hidden]{display:none!important}
 .settings-image-compression-list{display:flex;flex-direction:column;gap:9px}
 .settings-image-compression-row{display:flex;flex-direction:column;gap:10px;padding:11px 12px;border:1px solid rgba(var(--accent-rgb),.15);border-radius:15px;background:rgba(255,255,255,.38)}
 .settings-image-compression-format{display:flex;align-items:flex-start;gap:9px;color:var(--text-primary);font-size:13px;font-weight:700;cursor:pointer}
@@ -2470,7 +2477,7 @@ body.queued-center-sort-active,body.queued-center-sort-active *{user-select:none
 .settings-image-compression-param input[type="range"]{width:100%;accent-color:var(--accent)}
 .settings-image-compression-value{color:var(--accent);font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
 .settings-image-compression-param select{min-height:32px;padding:5px 9px;border:1px solid rgba(var(--accent-rgb),.18);border-radius:10px;background:rgba(255,252,248,.9);color:var(--text-primary);font-size:12px;outline:none}
-.settings-image-compression-hint{color:var(--text-muted);font-size:11px;line-height:1.5}
+.settings-image-compression-hint{position:relative;top:3px;color:var(--text-muted);font-size:11px;line-height:1.5}
 .settings-image-compression-error{min-height:17px;color:var(--error);font-size:12px;line-height:1.4}
 .settings-image-compression-footer{display:flex;justify-content:flex-end;gap:8px;padding-top:2px}
 .settings-image-compression-save:disabled{opacity:.55;cursor:wait}
@@ -7696,7 +7703,7 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
           <div>
             <div class="settings-env-kicker">System Environment</div>
             <div class="settings-env-title">系统环境变量</div>
-            <div class="settings-env-subtitle">自定义值优先于启动时检测值；仅限英文字母和数字。</div>
+            <div class="settings-env-subtitle">自定义值优先于启动时检测值；时区使用 IANA 标识，其他变量仅限英文字母和数字。</div>
           </div>
           <button class="settings-env-close" type="button" onclick="closeSystemEnvironmentPanel()" title="关闭" aria-label="关闭">
             <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
@@ -7755,13 +7762,19 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
       <section class="settings-image-compression-card" id="imageCompressionCard" role="dialog" aria-modal="true" aria-labelledby="imageCompressionTitle" onclick="event.stopPropagation()">
         <div class="settings-image-compression-head">
           <div>
-            <div class="settings-image-compression-kicker">Image Compression</div>
+            <div class="settings-image-compression-kicker">Media Compression</div>
             <div class="settings-image-compression-title" id="imageCompressionTitle">压缩管理</div>
           </div>
           <button class="settings-image-compression-close" type="button" onclick="closeImageCompressionPanel()" title="关闭" aria-label="关闭">
             <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
           </button>
         </div>
+        <div class="settings-image-compression-tabs" role="tablist" aria-label="压缩类型">
+          <button class="settings-image-compression-tab" id="imageCompressionImageTab" type="button" role="tab" aria-selected="true" aria-controls="imageCompressionImagePanel" onclick="selectImageCompressionTab('image')">图片</button>
+          <button class="settings-image-compression-tab" id="imageCompressionVideoTab" type="button" role="tab" aria-selected="false" aria-controls="imageCompressionVideoPanel" onclick="selectImageCompressionTab('video')">视频</button>
+          <button class="settings-image-compression-tab" id="imageCompressionAudioTab" type="button" role="tab" aria-selected="false" aria-controls="imageCompressionAudioPanel" onclick="selectImageCompressionTab('audio')">音频</button>
+        </div>
+        <div class="settings-image-compression-tab-panel" id="imageCompressionImagePanel" role="tabpanel" aria-labelledby="imageCompressionImageTab">
         <div class="settings-image-compression-list">
           <div class="settings-image-compression-row">
             <label class="settings-image-compression-format" for="imageCompressionJPEGEnabled">
@@ -7793,9 +7806,40 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
         </div>
         <div class="settings-image-compression-hint">JPEG 和 WebP 画质范围为 1–100，数值越低压缩越强。PNG 颜色数越少，图片细节越少。</div>
         <div class="settings-image-compression-error" id="imageCompressionError" aria-live="polite"></div>
+        </div>
+        <div class="settings-image-compression-tab-panel" id="imageCompressionVideoPanel" role="tabpanel" aria-labelledby="imageCompressionVideoTab" hidden>
+          <div class="settings-image-compression-list">
+            <div class="settings-image-compression-row">
+              <label class="settings-image-compression-format" for="videoCompressionEnabled">
+                <input id="videoCompressionEnabled" type="checkbox" onchange="syncVideoCompressionFields()">
+                <span class="settings-image-compression-format-copy">视频<small>H.264 有损编码；默认关闭</small></span>
+              </label>
+              <label class="settings-image-compression-param is-disabled" id="videoCompressionParam" for="videoCompressionQuality">
+                <span>画质</span><input id="videoCompressionQuality" type="range" min="1" max="100" step="1" value="75" disabled oninput="syncVideoCompressionFields()"><output class="settings-image-compression-value" id="videoCompressionQualityValue">75</output>
+              </label>
+            </div>
+          </div>
+          <div class="settings-image-compression-hint">只重新编码视频画质，保持分辨率和帧率；数值越低，压缩越强。</div>
+          <div class="settings-image-compression-error" id="videoCompressionError" aria-live="polite"></div>
+        </div>
+        <div class="settings-image-compression-tab-panel" id="imageCompressionAudioPanel" role="tabpanel" aria-labelledby="imageCompressionAudioTab" hidden>
+          <div class="settings-image-compression-list">
+            <div class="settings-image-compression-row">
+              <label class="settings-image-compression-format" for="audioCompressionEnabled">
+                <input id="audioCompressionEnabled" type="checkbox" onchange="syncAudioCompressionFields()">
+                <span class="settings-image-compression-format-copy">音频<small>转为 MP3；默认关闭</small></span>
+              </label>
+              <label class="settings-image-compression-param is-disabled" id="audioCompressionParam" for="audioCompressionBitrate">
+                <span>码率</span><select id="audioCompressionBitrate" disabled onchange="syncAudioCompressionFields()"><option value="32">32 kbps</option><option value="48">48 kbps</option><option value="64">64 kbps</option><option value="96" selected>96 kbps</option><option value="128">128 kbps</option><option value="192">192 kbps</option></select><output class="settings-image-compression-value" aria-hidden="true">MP3</output>
+              </label>
+            </div>
+          </div>
+          <div class="settings-image-compression-hint">码率越低，体积越小，声音细节损失越多。</div>
+          <div class="settings-image-compression-error" id="audioCompressionError" aria-live="polite"></div>
+        </div>
         <div class="settings-image-compression-footer">
           <button class="btn btn-secondary" type="button" onclick="closeImageCompressionPanel()">取消</button>
-          <button class="btn btn-primary settings-image-compression-save" id="imageCompressionSaveBtn" type="button" onclick="saveImageCompressionSettings()">保存</button>
+          <button class="btn btn-primary settings-image-compression-save" id="imageCompressionSaveAllBtn" type="button" onclick="saveAllMediaCompressionSettings()">保存</button>
         </div>
       </section>
     </div>
@@ -16948,7 +16992,7 @@ function syncDomainUploadLock(key) {
   }
   if (cancelBtn) {
     cancelBtn.disabled = !visible || stateItem.controllers.size === 0 || stateItem.cancelling;
-    cancelBtn.textContent = stateItem.title === '图片压缩中' ? '处理中…' : '取消上传';
+    cancelBtn.textContent = /压缩中$/.test(String(stateItem.title || '')) ? '处理中…' : '取消上传';
   }
   if (lockEl) {
     if (visible) maybeCollapseLeftSidebarForFloatingOverlay(lockEl);
@@ -18618,7 +18662,7 @@ function syncModelConfigGlowTourStep(step) {
 }
 
 function hasAvailableQuickPlugins() {
-  return Array.isArray(state.quickPlugins) && state.quickPlugins.some(Boolean);
+  return Array.isArray(state.quickPlugins) && state.quickPlugins.some(plugin => plugin && !plugin.loading);
 }
 
 function rsSetModelDropdownOpen(open) {
@@ -22094,7 +22138,7 @@ function syncVfsDragTourDemo(config, targetRect) {
 }
 
 function getFirstQuickPlugin() {
-  const items = Array.isArray(state.quickPlugins) ? state.quickPlugins.filter(Boolean) : [];
+  const items = Array.isArray(state.quickPlugins) ? state.quickPlugins.filter(plugin => plugin && !plugin.loading) : [];
   return items[0] || null;
 }
 
@@ -29163,9 +29207,10 @@ function normalizeQuickPluginEntries(items) {
       if (!normalizedKey) return;
       meta[normalizedKey] = metaRaw[key];
     });
-    if (!name || seen.has(name)) return null;
-    seen.add(name);
-    return { name, key: key || name, param, scope, scopeDefined, meta, agentId, chatId, model, thinking, verify, stream, routerDisable, routerDisableConfigured, callback, createdAt, updatedAt, started: false, statusKnown: false };
+    const loading = !!(item && item.loading);
+    if ((!name && !loading) || (!key && loading) || seen.has(loading ? ('key:' + key) : ('name:' + name))) return null;
+    seen.add(loading ? ('key:' + key) : ('name:' + name));
+    return { name, key: key || name, param, scope, scopeDefined, meta, agentId, chatId, model, thinking, verify, stream, routerDisable, routerDisableConfigured, callback, createdAt, updatedAt, loading, started: false, statusKnown: false };
   }).filter(Boolean);
 }
 
@@ -29200,7 +29245,7 @@ function updateQuickFanTriggerState() {
   const trigger = document.getElementById('quickFanTrigger');
   if (!trigger) return;
   const items = Array.isArray(state.quickPlugins) ? state.quickPlugins : [];
-  const hasStarted = items.some(plugin => !!(plugin && plugin.started));
+  const hasStarted = items.some(plugin => !!(plugin && !plugin.loading && plugin.started));
   const baseLabel = items.length ? '即时通讯' : '暂无即时通讯插件';
   const label = hasStarted ? (baseLabel + '（已有插件启动）') : baseLabel;
   trigger.classList.toggle('started', hasStarted && !trigger.classList.contains('disabled'));
@@ -29438,7 +29483,7 @@ function getStartedQuickPluginKeys() {
   const keys = [];
   const seen = new Set();
   items.forEach(plugin => {
-    if (!plugin || !plugin.started) return;
+    if (!plugin || plugin.loading || !plugin.started) return;
     const key = getQuickPluginEntryKey(plugin);
     if (!key || seen.has(key)) return;
     seen.add(key);
@@ -29448,7 +29493,7 @@ function getStartedQuickPluginKeys() {
 }
 
 function hasStartedQuickPlugin(items) {
-  return Array.isArray(items) && items.some(plugin => !!(plugin && plugin.started));
+  return Array.isArray(items) && items.some(plugin => !!(plugin && !plugin.loading && plugin.started));
 }
 
 function syncQuickPluginState(pluginKey, started, statusKnown) {
@@ -29456,7 +29501,7 @@ function syncQuickPluginState(pluginKey, started, statusKnown) {
   if (!normalizedKey) return false;
   let changed = false;
   (Array.isArray(state.quickPlugins) ? state.quickPlugins : []).forEach(plugin => {
-    if (getQuickPluginEntryKey(plugin) !== normalizedKey) return;
+    if (!plugin || plugin.loading || getQuickPluginEntryKey(plugin) !== normalizedKey) return;
     const nextStarted = !!started;
     const nextKnown = statusKnown == null ? !!plugin.statusKnown : !!statusKnown;
     if (plugin.started !== nextStarted || plugin.statusKnown !== nextKnown) {
@@ -29474,6 +29519,7 @@ async function refreshQuickPluginStatuses(options = {}) {
   const { silent = true } = options;
   const requestSeq = ++quickPluginStatusRequestSeq;
   const results = await Promise.all(items.map(async plugin => {
+    if (plugin && plugin.loading) return { pluginKey: '', ok: false, started: false };
     const pluginKey = getQuickPluginEntryKey(plugin);
     if (!pluginKey) {
       return { pluginKey: '', ok: false, started: false };
@@ -29528,6 +29574,7 @@ function quickPluginGlyph(name) {
 
 function measureQuickFanLabel(name) {
   const text = String(name || '').trim().replace(/\s+/g, '');
+  if (text === '[加载中]') return { glyph: text, size: 86, fontSize: 11, padding: 6, letterSpacing: '0', textTransform: 'none' };
   if (!text) return { glyph: 'IM', size: 58, fontSize: 12, padding: 10, letterSpacing: '.08em', textTransform: 'uppercase' };
   const asciiOnly = /^[A-Za-z0-9_-]+$/.test(text);
   const glyph = asciiOnly ? text.slice(0, 2).toUpperCase() : text.slice(0, Math.min(4, text.length));
@@ -29612,18 +29659,21 @@ function renderQuickFanMenu() {
     const button = document.createElement('button');
     button.className = 'quick-fan-action';
     button.type = 'button';
+    button.disabled = !!plugin.loading;
+    button.classList.toggle('loading', !!plugin.loading);
     if (index === 0) button.id = 'quickFanFirstAction';
     const runtimeKey = getPluginRuntimeKey(plugin);
     if (runtimeKey) button.setAttribute('data-plugin-key', runtimeKey);
-    button.classList.toggle('started', !!plugin.started);
-    const pluginLabel = plugin.started ? (plugin.name + '（已启动）') : plugin.name;
+    button.classList.toggle('started', !!plugin.started && !plugin.loading);
+    const displayName = plugin.loading ? '[加载中]' : plugin.name;
+    const pluginLabel = plugin.loading ? displayName : (plugin.started ? (plugin.name + '（已启动）') : plugin.name);
     button.title = pluginLabel;
     button.setAttribute('aria-label', pluginLabel);
     button.addEventListener('click', event => quickFanAction(event, plugin));
 
     const glyph = document.createElement('span');
     glyph.className = 'quick-fan-glyph';
-    const labelMetrics = measureQuickFanLabel(plugin.name);
+    const labelMetrics = measureQuickFanLabel(displayName);
     button.style.setProperty('--fan-action-size', `${labelMetrics.size}px`);
     button.style.setProperty('--fan-glyph-font-size', `${labelMetrics.fontSize}px`);
     button.style.setProperty('--fan-glyph-padding', `${labelMetrics.padding}px`);
@@ -29658,7 +29708,7 @@ async function loadQuickPlugins(options = {}) {
     if (quickPluginMetaRequestSeq !== requestSeq) return state.quickPlugins;
     state.quickPlugins = normalizeQuickPluginEntries(data.data).map(plugin => {
       const previous = preserveStatus ? previousStatus.get(getQuickPluginEntryKey(plugin)) : null;
-      if (previous) {
+      if (previous && !plugin.loading) {
         plugin.started = !!previous.started;
         plugin.statusKnown = !!previous.statusKnown;
       }
@@ -29666,7 +29716,12 @@ async function loadQuickPlugins(options = {}) {
     });
   } catch (err) {
     if (quickPluginMetaRequestSeq !== requestSeq) return state.quickPlugins;
-    state.quickPlugins = [];
+    state.quickPlugins = (Array.isArray(state.quickPlugins) ? state.quickPlugins : []).map(plugin => ({
+      ...plugin,
+      loading: true,
+      started: false,
+      statusKnown: false
+    }));
     if (!silent) vfsShowUploadToast('插件加载失败: ' + err.message, true);
   } finally {
     if (quickPluginMetaRequestSeq === requestSeq) {
@@ -29728,6 +29783,7 @@ function quickFanAction(event, action) {
     event.stopPropagation();
   }
   if (isOnboardingActive() && (isPluginTourOnboardingStep(onboardingState.step) || isPluginSuccessTourOnboardingStep(onboardingState.step))) return;
+  if (action && action.loading) return;
   if (isRemotePlugin(action)) return;
   closeQuickFanMenu();
   openPluginModal(action);
@@ -41045,22 +41101,35 @@ const SYSTEM_ENVIRONMENT_FIELDS = [
   { key: 'language', label: '系统语言' },
   { key: 'region', label: '国家/地区' },
   { key: 'brand', label: '系统品牌' },
-  { key: 'model', label: '系统型号' }
+  { key: 'model', label: '系统型号' },
+  { key: 'timezone', label: '时区' }
 ];
 const SYSTEM_ENVIRONMENT_VALUE_PATTERN = /^[A-Za-z0-9]+$/;
+const SYSTEM_ENVIRONMENT_ZONE_PATTERN = /^[A-Za-z0-9_.+-]+(?:\/[A-Za-z0-9_.+-]+)*$/;
 
-function isValidSystemEnvironmentValue(value) {
+function isValidSystemEnvironmentValue(value, key) {
   const normalized = String(value == null ? '' : value).trim();
+  if (key === 'timezone') {
+    if (!normalized) return true;
+    if (!SYSTEM_ENVIRONMENT_ZONE_PATTERN.test(normalized)) return false;
+    if (normalized !== 'UTC' && !normalized.includes('/')) return false;
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: normalized });
+      return true;
+    } catch {
+      return false;
+    }
+  }
   return !normalized || SYSTEM_ENVIRONMENT_VALUE_PATTERN.test(normalized);
 }
 
 function systemEnvironmentDraftHasInvalidValues() {
   const draft = systemEnvironmentDraft && typeof systemEnvironmentDraft === 'object' ? systemEnvironmentDraft : {};
-  return SYSTEM_ENVIRONMENT_FIELDS.some(field => !isValidSystemEnvironmentValue(draft[field.key]));
+  return SYSTEM_ENVIRONMENT_FIELDS.some(field => !isValidSystemEnvironmentValue(draft[field.key], field.key));
 }
 
 function systemEnvironmentValueValidationMessage() {
-  return '变量值只能包含英文字母和数字';
+  return '时区需使用有效的 IANA 标识，例如 Asia/Shanghai';
 }
 
 async function fetchSystemEnvironmentSettings() {
@@ -41101,12 +41170,14 @@ function renderSystemEnvironmentRows() {
     input.value = String(draft[field.key] || '');
     input.placeholder = String(systemEnvironmentDetected[field.key] || '启动时未检测到值');
     input.dataset.environmentKey = field.key;
-    input.title = '仅限英文字母和数字；留空并保存会删除自定义值';
-    input.setAttribute('pattern', '[A-Za-z0-9]*');
-    input.setAttribute('aria-invalid', isValidSystemEnvironmentValue(input.value) ? 'false' : 'true');
+    input.title = field.key === 'timezone'
+      ? '请输入有效的 IANA 时区标识，例如 Asia/Shanghai；留空并保存会删除自定义值'
+      : '仅限英文字母和数字；留空并保存会删除自定义值';
+    input.setAttribute('pattern', field.key === 'timezone' ? '[A-Za-z0-9_.+-]+(/[A-Za-z0-9_.+-]+)*' : '[A-Za-z0-9]*');
+    input.setAttribute('aria-invalid', isValidSystemEnvironmentValue(input.value, field.key) ? 'false' : 'true');
     input.addEventListener('input', () => {
       systemEnvironmentDraft[field.key] = input.value;
-      const isValid = isValidSystemEnvironmentValue(input.value);
+      const isValid = isValidSystemEnvironmentValue(input.value, field.key);
       input.setAttribute('aria-invalid', isValid ? 'false' : 'true');
       setSystemEnvironmentError(systemEnvironmentDraftHasInvalidValues() ? systemEnvironmentValueValidationMessage() : '');
       updateSystemEnvironmentPrimaryButton();
@@ -41361,11 +41432,24 @@ function handleURLSessionGuideOverlayClick(event) {
   if (event && event.target === event.currentTarget) closeURLSessionGuide();
 }
 
-let imageCompressionSettingsCache = null;
-let imageCompressionSettingsDraft = null;
-let imageCompressionSettingsPromise = null;
+const mediaCompressionSettingsEndpoints = {
+  image: '/api/image_compression/settings',
+  video: '/api/video_compression/settings',
+  audio: '/api/audio_compression/settings'
+};
+const mediaCompressionProcessEndpoints = {
+  image: '/api/image_compression/process',
+  video: '/api/video_compression/process',
+  audio: '/api/audio_compression/process'
+};
+let mediaCompressionSettingsCache = { image: null, video: null, audio: null };
+let mediaCompressionSettingsPromises = { image: null, video: null, audio: null };
+let mediaCompressionSettingsLoadFailures = new Set();
+let activeImageCompressionTab = 'image';
 
-function defaultImageCompressionSettingsClient() {
+function defaultMediaCompressionSettingsClient(kind) {
+  if (kind === 'video') return { enabled: false, quality: 75 };
+  if (kind === 'audio') return { enabled: false, bitrateKbps: 96 };
   return {
     jpeg: { enabled: false, quality: 75 },
     png: { enabled: false, colors: 128 },
@@ -41373,9 +41457,17 @@ function defaultImageCompressionSettingsClient() {
   };
 }
 
-function normalizeImageCompressionSettingsClient(value) {
-  const defaults = defaultImageCompressionSettingsClient();
+function normalizeMediaCompressionSettingsClient(kind, value) {
+  const defaults = defaultMediaCompressionSettingsClient(kind);
   const source = value && typeof value === 'object' ? value : {};
+  if (kind === 'video') {
+    return { enabled: source.enabled === true, quality: Math.max(1, Math.min(100, Math.round(Number(source.quality) || defaults.quality))) };
+  }
+  if (kind === 'audio') {
+    const allowed = [32, 48, 64, 96, 128, 192];
+    const bitrateKbps = allowed.includes(Number(source.bitrateKbps)) ? Number(source.bitrateKbps) : defaults.bitrateKbps;
+    return { enabled: source.enabled === true, bitrateKbps };
+  }
   const jpeg = source.jpeg && typeof source.jpeg === 'object' ? source.jpeg : {};
   const png = source.png && typeof source.png === 'object' ? source.png : {};
   const webp = source.webp && typeof source.webp === 'object' ? source.webp : {};
@@ -41388,21 +41480,26 @@ function normalizeImageCompressionSettingsClient(value) {
   };
 }
 
-async function fetchImageCompressionSettings(force = false) {
-  if (!force && imageCompressionSettingsCache) return imageCompressionSettingsCache;
-  if (!force && imageCompressionSettingsPromise) return imageCompressionSettingsPromise;
-  imageCompressionSettingsPromise = (async () => {
-    const response = await fetch('/api/image_compression/settings', { cache: 'no-store' });
+async function fetchMediaCompressionSettings(kind, force = false) {
+  if (!mediaCompressionSettingsEndpoints[kind]) throw new Error('未知的压缩类型');
+  if (!force && mediaCompressionSettingsCache[kind]) return mediaCompressionSettingsCache[kind];
+  if (!force && mediaCompressionSettingsPromises[kind]) return mediaCompressionSettingsPromises[kind];
+  mediaCompressionSettingsPromises[kind] = (async () => {
+    const response = await fetch(mediaCompressionSettingsEndpoints[kind], { cache: 'no-store' });
     const result = await response.json();
-    if (!response.ok || !result || result.status !== 0) throw new Error(result && result.content || '读取图片压缩配置失败');
-    imageCompressionSettingsCache = normalizeImageCompressionSettingsClient(result.settings);
-    return imageCompressionSettingsCache;
+    if (!response.ok || !result || result.status !== 0) throw new Error(result && result.content || '读取压缩配置失败');
+    mediaCompressionSettingsCache[kind] = normalizeMediaCompressionSettingsClient(kind, result.settings);
+    return mediaCompressionSettingsCache[kind];
   })();
   try {
-    return await imageCompressionSettingsPromise;
+    return await mediaCompressionSettingsPromises[kind];
   } finally {
-    imageCompressionSettingsPromise = null;
+    mediaCompressionSettingsPromises[kind] = null;
   }
+}
+
+function fetchImageCompressionSettings(force = false) {
+  return fetchMediaCompressionSettings('image', force);
 }
 
 if (document.readyState === 'loading') {
@@ -41412,30 +41509,21 @@ if (document.readyState === 'loading') {
 }
 
 function setImageCompressionSettingsForm(value) {
-  imageCompressionSettingsDraft = normalizeImageCompressionSettingsClient(value);
-  document.getElementById('imageCompressionJPEGEnabled').checked = imageCompressionSettingsDraft.jpeg.enabled;
-  document.getElementById('imageCompressionJPEGQuality').value = String(imageCompressionSettingsDraft.jpeg.quality);
-  document.getElementById('imageCompressionPNGEnabled').checked = imageCompressionSettingsDraft.png.enabled;
-  document.getElementById('imageCompressionPNGColors').value = String(imageCompressionSettingsDraft.png.colors);
-  document.getElementById('imageCompressionWebPEnabled').checked = imageCompressionSettingsDraft.webp.enabled;
-  document.getElementById('imageCompressionWebPQuality').value = String(imageCompressionSettingsDraft.webp.quality);
+  const settings = normalizeMediaCompressionSettingsClient('image', value);
+  document.getElementById('imageCompressionJPEGEnabled').checked = settings.jpeg.enabled;
+  document.getElementById('imageCompressionJPEGQuality').value = String(settings.jpeg.quality);
+  document.getElementById('imageCompressionPNGEnabled').checked = settings.png.enabled;
+  document.getElementById('imageCompressionPNGColors').value = String(settings.png.colors);
+  document.getElementById('imageCompressionWebPEnabled').checked = settings.webp.enabled;
+  document.getElementById('imageCompressionWebPQuality').value = String(settings.webp.quality);
   syncImageCompressionFields();
 }
 
 function readImageCompressionSettingsForm() {
-  return normalizeImageCompressionSettingsClient({
-    jpeg: {
-      enabled: document.getElementById('imageCompressionJPEGEnabled').checked,
-      quality: Number(document.getElementById('imageCompressionJPEGQuality').value)
-    },
-    png: {
-      enabled: document.getElementById('imageCompressionPNGEnabled').checked,
-      colors: Number(document.getElementById('imageCompressionPNGColors').value)
-    },
-    webp: {
-      enabled: document.getElementById('imageCompressionWebPEnabled').checked,
-      quality: Number(document.getElementById('imageCompressionWebPQuality').value)
-    }
+  return normalizeMediaCompressionSettingsClient('image', {
+    jpeg: { enabled: document.getElementById('imageCompressionJPEGEnabled').checked, quality: Number(document.getElementById('imageCompressionJPEGQuality').value) },
+    png: { enabled: document.getElementById('imageCompressionPNGEnabled').checked, colors: Number(document.getElementById('imageCompressionPNGColors').value) },
+    webp: { enabled: document.getElementById('imageCompressionWebPEnabled').checked, quality: Number(document.getElementById('imageCompressionWebPQuality').value) }
   });
 }
 
@@ -41451,7 +41539,6 @@ function syncImageCompressionFields() {
   document.getElementById('imageCompressionWebPQuality').disabled = !webpEnabled;
   document.getElementById('imageCompressionJPEGQualityValue').textContent = String(document.getElementById('imageCompressionJPEGQuality').value || 75);
   document.getElementById('imageCompressionWebPQualityValue').textContent = String(document.getElementById('imageCompressionWebPQuality').value || 75);
-  imageCompressionSettingsDraft = readImageCompressionSettingsForm();
 }
 
 function buildImageCompressionSettingsPayload() {
@@ -41467,6 +41554,72 @@ function buildImageCompressionSettingsPayload() {
   return payload;
 }
 
+function setVideoCompressionSettingsForm(value) {
+  const settings = normalizeMediaCompressionSettingsClient('video', value);
+  document.getElementById('videoCompressionEnabled').checked = settings.enabled;
+  document.getElementById('videoCompressionQuality').value = String(settings.quality);
+  syncVideoCompressionFields();
+}
+
+function readVideoCompressionSettingsForm() {
+  return normalizeMediaCompressionSettingsClient('video', {
+    enabled: document.getElementById('videoCompressionEnabled').checked,
+    quality: Number(document.getElementById('videoCompressionQuality').value)
+  });
+}
+
+function syncVideoCompressionFields() {
+  const enabled = !!document.getElementById('videoCompressionEnabled')?.checked;
+  document.getElementById('videoCompressionParam').classList.toggle('is-disabled', !enabled);
+  document.getElementById('videoCompressionQuality').disabled = !enabled;
+  document.getElementById('videoCompressionQualityValue').textContent = String(document.getElementById('videoCompressionQuality').value || 75);
+}
+
+function buildVideoCompressionSettingsPayload() {
+  const settings = readVideoCompressionSettingsForm();
+  const payload = { enabled: settings.enabled };
+  if (settings.enabled) payload.quality = settings.quality;
+  return payload;
+}
+
+function setAudioCompressionSettingsForm(value) {
+  const settings = normalizeMediaCompressionSettingsClient('audio', value);
+  document.getElementById('audioCompressionEnabled').checked = settings.enabled;
+  document.getElementById('audioCompressionBitrate').value = String(settings.bitrateKbps);
+  syncAudioCompressionFields();
+}
+
+function readAudioCompressionSettingsForm() {
+  return normalizeMediaCompressionSettingsClient('audio', {
+    enabled: document.getElementById('audioCompressionEnabled').checked,
+    bitrateKbps: Number(document.getElementById('audioCompressionBitrate').value)
+  });
+}
+
+function syncAudioCompressionFields() {
+  const enabled = !!document.getElementById('audioCompressionEnabled')?.checked;
+  document.getElementById('audioCompressionParam').classList.toggle('is-disabled', !enabled);
+  document.getElementById('audioCompressionBitrate').disabled = !enabled;
+}
+
+function buildAudioCompressionSettingsPayload() {
+  const settings = readAudioCompressionSettingsForm();
+  const payload = { enabled: settings.enabled };
+  if (settings.enabled) payload.bitrateKbps = settings.bitrateKbps;
+  return payload;
+}
+
+function selectImageCompressionTab(kind) {
+  if (!['image', 'video', 'audio'].includes(kind)) return;
+  activeImageCompressionTab = kind;
+  ['image', 'video', 'audio'].forEach(tab => {
+    const button = document.getElementById('imageCompression' + tab[0].toUpperCase() + tab.slice(1) + 'Tab');
+    const panel = document.getElementById('imageCompression' + tab[0].toUpperCase() + tab.slice(1) + 'Panel');
+    if (button) button.setAttribute('aria-selected', tab === kind ? 'true' : 'false');
+    if (panel) panel.hidden = tab !== kind;
+  });
+}
+
 async function openImageCompressionPanel(event) {
   if (event) {
     event.preventDefault();
@@ -41476,22 +41629,32 @@ async function openImageCompressionPanel(event) {
   const overlay = document.getElementById('imageCompressionOverlay');
   if (!settingsPanel || !overlay) return;
   closeURLSessionGuide();
+  selectImageCompressionTab(activeImageCompressionTab);
   settingsPanel.classList.add('image-compression-active');
   overlay.classList.add('show');
   overlay.setAttribute('aria-hidden', 'false');
-  const error = document.getElementById('imageCompressionError');
-  const saveButton = document.getElementById('imageCompressionSaveBtn');
-  if (error) error.textContent = '';
+  const loads = [
+    ['image', 'imageCompressionError', setImageCompressionSettingsForm],
+    ['video', 'videoCompressionError', setVideoCompressionSettingsForm],
+    ['audio', 'audioCompressionError', setAudioCompressionSettingsForm]
+  ];
+  const saveButton = document.getElementById('imageCompressionSaveAllBtn');
   if (saveButton) saveButton.disabled = true;
-  try {
-    const settings = await fetchImageCompressionSettings(true);
-    setImageCompressionSettingsForm(settings);
-  } catch (err) {
-    setImageCompressionSettingsForm(defaultImageCompressionSettingsClient());
-    if (error) error.textContent = (err && err.message) || '读取图片压缩配置失败';
-  } finally {
-    if (saveButton) saveButton.disabled = false;
-  }
+  mediaCompressionSettingsLoadFailures = new Set();
+  loads.forEach(([, errorId]) => { const error = document.getElementById(errorId); if (error) error.textContent = ''; });
+  await Promise.all(loads.map(async ([kind, errorId, setForm]) => {
+    try {
+      setForm(await fetchMediaCompressionSettings(kind, true));
+    } catch (err) {
+      mediaCompressionSettingsLoadFailures.add(kind);
+      setForm(defaultMediaCompressionSettingsClient(kind));
+      const error = document.getElementById(errorId);
+      if (error) error.textContent = (err && err.message) || '读取压缩配置失败';
+    }
+  }));
+  const failedLoadKind = ['image', 'video', 'audio'].find(kind => mediaCompressionSettingsLoadFailures.has(kind));
+  if (failedLoadKind) selectImageCompressionTab(failedLoadKind);
+  if (saveButton) saveButton.disabled = mediaCompressionSettingsLoadFailures.size > 0;
 }
 
 function closeImageCompressionPanel() {
@@ -41502,35 +41665,79 @@ function closeImageCompressionPanel() {
     overlay.setAttribute('aria-hidden', 'true');
   }
   if (settingsPanel) settingsPanel.classList.remove('image-compression-active');
-  imageCompressionSettingsDraft = null;
-  const error = document.getElementById('imageCompressionError');
-  if (error) error.textContent = '';
+  ['imageCompressionError', 'videoCompressionError', 'audioCompressionError'].forEach(id => {
+    const error = document.getElementById(id);
+    if (error) error.textContent = '';
+  });
 }
 
 function handleImageCompressionOverlayClick(event) {
   if (event && event.target === event.currentTarget) closeImageCompressionPanel();
 }
 
-async function saveImageCompressionSettings() {
-  const saveButton = document.getElementById('imageCompressionSaveBtn');
-  const error = document.getElementById('imageCompressionError');
-  if (saveButton) saveButton.disabled = true;
-  if (error) error.textContent = '';
+async function saveAllMediaCompressionSettings() {
+  const kinds = ['image', 'video', 'audio'];
+  const errorIds = {
+    image: 'imageCompressionError',
+    video: 'videoCompressionError',
+    audio: 'audioCompressionError'
+  };
+  const builders = {
+    image: buildImageCompressionSettingsPayload,
+    video: buildVideoCompressionSettingsPayload,
+    audio: buildAudioCompressionSettingsPayload
+  };
+  if (mediaCompressionSettingsLoadFailures.size > 0) {
+    const failedKind = kinds.find(kind => mediaCompressionSettingsLoadFailures.has(kind));
+    if (failedKind) {
+      selectImageCompressionTab(failedKind);
+      const error = document.getElementById(errorIds[failedKind]);
+      if (error) error.textContent = '有配置读取失败，请关闭后重新打开压缩管理再保存。';
+    }
+    return;
+  }
+
+  const saveButton = document.getElementById('imageCompressionSaveAllBtn');
+  const originalLabel = saveButton ? saveButton.textContent : '保存';
+  if (saveButton) {
+    saveButton.disabled = true;
+    saveButton.textContent = '保存中…';
+  }
+  kinds.forEach(kind => {
+    const error = document.getElementById(errorIds[kind]);
+    if (error) error.textContent = '';
+  });
+
   try {
-    const settings = buildImageCompressionSettingsPayload();
-    const response = await fetch('/api/image_compression/settings', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(settings)
-    });
-    const result = await response.json();
-    if (!response.ok || !result || result.status !== 0) throw new Error(result && result.content || '保存图片压缩配置失败');
-    imageCompressionSettingsCache = normalizeImageCompressionSettingsClient(result.settings);
+    const results = await Promise.all(kinds.map(async kind => {
+      try {
+        const response = await fetch(mediaCompressionSettingsEndpoints[kind], {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(builders[kind]())
+        });
+        const result = await response.json();
+        if (!response.ok || !result || result.status !== 0) throw new Error(result && result.content || '保存压缩配置失败');
+        mediaCompressionSettingsCache[kind] = normalizeMediaCompressionSettingsClient(kind, result.settings);
+        return { kind, error: null };
+      } catch (err) {
+        const message = (err && err.message) || '保存压缩配置失败';
+        const error = document.getElementById(errorIds[kind]);
+        if (error) error.textContent = message;
+        return { kind, error: message };
+      }
+    }));
+    const failed = results.filter(result => result.error);
+    if (failed.length > 0) {
+      selectImageCompressionTab(failed[0].kind);
+      return;
+    }
     closeImageCompressionPanel();
-    vfsShowUploadToast('图片压缩配置已保存', false);
-  } catch (err) {
-    if (error) error.textContent = (err && err.message) || '保存图片压缩配置失败';
+    vfsShowUploadToast('图片、视频和音频压缩设置已保存', false);
   } finally {
-    if (saveButton) saveButton.disabled = false;
+    if (saveButton) {
+      saveButton.disabled = false;
+      saveButton.textContent = originalLabel;
+    }
   }
 }
 
@@ -41618,6 +41825,17 @@ async function readRuntimeConfig(force) {
   }
 }
 
+const CHAT_SEND_WAIT_FALLBACK_MS = 3000;
+const CHAT_SEND_WAIT_MAX_MS = 2147483647;
+
+function resolveChatSendWaitMs(config) {
+  const chat = config && typeof config === 'object' && !Array.isArray(config) ? config.chat : null;
+  const waitMs = chat && typeof chat === 'object' && !Array.isArray(chat) ? chat.wait : null;
+  return Number.isSafeInteger(waitMs) && waitMs >= 0 && waitMs <= CHAT_SEND_WAIT_MAX_MS
+    ? waitMs
+    : CHAT_SEND_WAIT_FALLBACK_MS;
+}
+
 function resolvePageResponseCode(config, key) {
   const page = config && typeof config === 'object' && !Array.isArray(config) ? config.page : null;
   if (!page || typeof page !== 'object' || Array.isArray(page)) return 0;
@@ -41630,10 +41848,11 @@ async function readPageResponseCodes() {
     const config = await readRuntimeConfig(true);
     return {
       newTab: resolvePageResponseCode(config, 'new_tab'),
-      iframe: resolvePageResponseCode(config, 'iframe')
+      iframe: resolvePageResponseCode(config, 'iframe'),
+      chatWaitMs: resolveChatSendWaitMs(config)
     };
   } catch {
-    return { newTab: 0, iframe: 0 };
+    return { newTab: 0, iframe: 0, chatWaitMs: resolveChatSendWaitMs(runtimeConfigCache) };
   }
 }
 
@@ -45099,12 +45318,13 @@ async function sendCenterMessage(rawText, options) {
 
   try {
     await new Promise((resolve, reject) => {
-      const deadline = Date.now() + 3000;
+      const chatWaitMs = pageResponseCodes.chatWaitMs;
+      const deadline = Date.now() + chatWaitMs;
       const timer = setTimeout(() => {
         delete preflightTimers[chatId];
         if (state.activeChat === chatId) showPreflight(false);
         resolve();
-      }, 3000);
+      }, chatWaitMs);
       preflightTimers[chatId] = { timer, reject, deadline, mode: 'send' };
       if (state.activeChat === chatId) showPreflight(true);
       abortCtrl.signal.addEventListener('abort', () => {
@@ -53710,7 +53930,7 @@ function editableInputHasPathMatches(input) {
   return false;
 }
 
-function rewriteEditableInputImagePaths(input, pending, paths, compressedPaths) {
+function rewriteEditableInputMediaPaths(input, pending, paths, compressedPaths) {
   const replacements = new Map();
   paths.forEach((path, index) => {
     const compressedPath = String(compressedPaths[index] || path);
@@ -53752,7 +53972,7 @@ function finalizeEditableInputBubbles(input) {
       }
     });
     const pending = [];
-    const imagePaths = [];
+    const mediaPaths = [];
     const seenPaths = new Set();
     while (walker.nextNode()) {
       const node = walker.currentNode;
@@ -53761,22 +53981,22 @@ function finalizeEditableInputBubbles(input) {
       pending.push({ node, matches, source: String(node.textContent || '') });
       matches.forEach(match => {
         const path = String(match.filePath || '').trim();
-        if (match.kind !== 'file' || !getImageCompressionFormatForPath(path) || seenPaths.has(path)) return;
+        if (match.kind !== 'file' || !getInputMediaCompressionKindForPath(path) || seenPaths.has(path)) return;
         seenPaths.add(path);
-        imagePaths.push(path);
+        mediaPaths.push(path);
       });
     }
-    if (imagePaths.length) {
-      const compressedPaths = await processInputImagePaths(getInputMediaSelectedAgentId(), imagePaths, {
+    if (mediaPaths.length) {
+      const compressedPaths = await processInputMediaPaths(getInputMediaSelectedAgentId(), mediaPaths, {
         domain: input.id === 'rsNoteInput' || input.id === 'stickyNoteInput' ? 'right' : 'center'
       });
-      if (input.isConnected) rewriteEditableInputImagePaths(input, pending, imagePaths, compressedPaths);
+      if (input.isConnected) rewriteEditableInputMediaPaths(input, pending, mediaPaths, compressedPaths);
     }
     if (!input.isConnected) return false;
     if (autoConvertEditableInputBubbles(input)) syncAutoInputBubbleMutation(input);
     return true;
   })().catch(error => {
-    console.error('[image-compression] input path conversion failed', error);
+    console.error('[media-compression] input path conversion failed', error);
     if (input.isConnected && autoConvertEditableInputBubbles(input)) syncAutoInputBubbleMutation(input);
     return false;
   }).finally(() => editableInputBubbleFinalizePromises.delete(input));
@@ -59629,49 +59849,86 @@ function getImageCompressionFormatForPath(rawPath) {
   return '';
 }
 
+function getInputMediaCompressionKindForPath(rawPath) {
+  let value = String(rawPath || '').trim();
+  if (!value || (/^[a-z][a-z0-9+.-]*:/i.test(value) && !/^file:\/\//i.test(value) && !/^[a-z]:[\\/]/i.test(value))) return '';
+  if (/^file:\/\//i.test(value)) {
+    try { value = decodeURIComponent(new URL(value).pathname || value); } catch {}
+  }
+  const pathWithoutQuery = value.split(/[?#]/, 1)[0];
+  const base = getFsBasename(pathWithoutQuery);
+  const extension = String(base.includes('.') ? base.slice(base.lastIndexOf('.') + 1) : '').toLowerCase();
+  if (['jpg', 'jpeg', 'png', 'webp'].includes(extension)) return 'image';
+  if (['mp4', 'mov', 'm4v', 'mkv', 'webm', 'avi', 'mpeg', 'mpg', 'wmv', 'flv', '3gp', '3g2', 'ts', 'm2ts', 'mts', 'ogv', 'vob'].includes(extension)) return 'video';
+  if (['mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg', 'oga', 'opus', 'wma', 'aiff', 'aif', 'amr'].includes(extension)) return 'audio';
+  return '';
+}
+
 function imageCompressionEnabledForFormat(settings, format) {
   if (!settings || !format) return false;
   return !!(settings[format] && settings[format].enabled);
 }
 
-async function processInputImagePaths(agentId, paths, options = {}) {
+function inputMediaCompressionEnabled(settings, kind, path) {
+  if (!settings) return false;
+  if (kind === 'image') return imageCompressionEnabledForFormat(settings, getImageCompressionFormatForPath(path));
+  return settings.enabled === true;
+}
+
+async function processInputMediaPaths(agentId, paths, options = {}) {
   const originals = (Array.isArray(paths) ? paths : []).map(path => String(path || '').trim());
-  const formats = originals.map(getImageCompressionFormatForPath);
-  if (!formats.some(Boolean)) return originals;
-  let settings;
-  try {
-    settings = await fetchImageCompressionSettings(true);
-  } catch (error) {
-    console.error('[image-compression] failed to read settings', error);
-    return originals;
+  const kinds = originals.map(getInputMediaCompressionKindForPath);
+  const requestedKinds = Array.from(new Set(kinds.filter(Boolean)));
+  if (!requestedKinds.length) return originals;
+  const settingsByKind = {};
+  await Promise.all(requestedKinds.map(async kind => {
+    try {
+      settingsByKind[kind] = await fetchMediaCompressionSettings(kind, true);
+    } catch (error) {
+      console.error('[' + kind + '-compression] failed to read settings', error);
+      settingsByKind[kind] = null;
+    }
+  }));
+  const enabledIndexes = [];
+  for (let index = 0; index < originals.length; index++) {
+    if (inputMediaCompressionEnabled(settingsByKind[kinds[index]], kinds[index], originals[index])) enabledIndexes.push(index);
   }
-  const enabledCount = formats.reduce((count, format) => count + (imageCompressionEnabledForFormat(settings, format) ? 1 : 0), 0);
-  if (!enabledCount) return originals;
+  if (!enabledIndexes.length) return originals;
   const domain = options.domain || 'center';
-  const description = enabledCount === 1 ? '正在压缩待发送图片，请稍候。' : '正在压缩 ' + enabledCount + ' 张待发送图片，请稍候。';
+  const enabledKinds = Array.from(new Set(enabledIndexes.map(index => kinds[index])));
+  const mediaNames = { image: '图片', video: '视频', audio: '音频' };
+  const lockTitle = enabledKinds.length === 1 ? mediaNames[enabledKinds[0]] + '压缩中' : '媒体压缩中';
+  const description = '正在压缩 ' + enabledIndexes.length + ' 个待发送媒体，请稍候。';
   if (options.lockAlreadyHeld) {
-    updateDomainUploadLock(domain, { title: '图片压缩中', desc: description, disableCancel: true });
+    updateDomainUploadLock(domain, { title: lockTitle, desc: description, disableCancel: true });
   } else {
-    setDomainUploadLock(domain, true, { title: '图片压缩中', desc: description });
+    setDomainUploadLock(domain, true, { title: lockTitle, desc: description });
   }
   try {
     const output = originals.slice();
-    for (let i = 0; i < originals.length; i++) {
-      const format = formats[i];
-      if (!format || !imageCompressionEnabledForFormat(settings, format)) continue;
+    const processed = new Map();
+    for (const i of enabledIndexes) {
+      const kind = kinds[i];
+      const cacheKey = kind + '\u0000' + originals[i];
+      if (processed.has(cacheKey)) {
+        output[i] = processed.get(cacheKey);
+        continue;
+      }
       try {
-        const response = await fetch('/api/image_compression/process', {
+        const response = await fetch(mediaCompressionProcessEndpoints[kind], {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ agentId: String(agentId || getInputMediaSelectedAgentId() || '').trim(), path: originals[i] })
         });
         const result = await response.json();
         if (!response.ok || !result || result.status !== 0) {
-          throw new Error(result && result.content || '图片压缩失败');
+          throw new Error(result && result.content || mediaNames[kind] + '压缩失败');
         }
         if (typeof result.path === 'string' && result.path.trim()) output[i] = result.path.trim();
+        processed.set(cacheKey, output[i]);
       } catch (error) {
-        console.error('[image-compression] failed', { originalPath: originals[i], error });
+        console.error('[' + kind + '-compression] failed', { originalPath: originals[i], error });
         output[i] = originals[i];
+        processed.set(cacheKey, originals[i]);
       }
     }
     return output;
@@ -59683,7 +59940,7 @@ async function processInputImagePaths(agentId, paths, options = {}) {
 async function insertInputFileBubbles(targetEl, paths, options = {}) {
   const originals = Array.isArray(paths) ? paths : [];
   const agentId = String(options.agentId || getInputMediaSelectedAgentId() || '').trim();
-  const compressedPaths = await processInputImagePaths(agentId, originals, options);
+  const compressedPaths = await processInputMediaPaths(agentId, originals, options);
   compressedPaths.forEach(path => {
     if (path) insertFileBubble(targetEl, path, { agentId });
   });

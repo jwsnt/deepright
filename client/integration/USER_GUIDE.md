@@ -8,11 +8,15 @@ Integration 提供 `/api/sam2/check` 及 `/api/sam2/tasks` 队列接口，用于
 
 模型配置中的 `__model_multi_input` 与 `__model_multi_output` 可以设置为 `@服务商名称`，例如 `@deepright`。Integration 会将该值原样传入普通对话、CLI/GET、飞书、邮件和备忘录任务。删除服务商时，所有引用它的多模态字段会自动清空。
 
-## 图片压缩
+## 图片、视频和音频压缩
 
-Site 的 `压缩管理` 配置保存在应用级共享 SQLite 设置表中，适用于所有会话和 Agent。JPEG 与 WebP 使用内置纯 Go 编码器并按画质设置进行有损压缩；PNG 使用 Go 调色板量化，可配置 32、64、128 或 256 色。三种格式默认关闭。
+Site 的 `压缩管理` 分为图片、视频、音频三个 Tab，各自保存到应用级共享 SQLite 设置中，对所有会话和 Agent 生效。五类设置均默认关闭。JPEG/WebP 画质范围为 1–100、默认 75；PNG 使用有损调色板量化，可设 32、64、128 或 256 色、默认 128。视频画质范围为 1–100、默认 75；音频转为 MP3，可选 32、48、64、96、128、192 kbps、默认 96 kbps。
 
-Site 通过 `GET/POST /api/image_compression/settings` 读取和保存配置，通过 `POST /api/image_compression/process` 为输入图片生成压缩副本。输出以 `image_compression_` 前缀直接写入目标 Agent 的 `tmp/`，不覆盖原图，并逐文件沿用 `config/config.json.temp` 中的打包与清理时限。飞书和邮件待处理附件在生成 Agent 任务内容前经过相同的图片处理。失败时保留原路径并记录原图路径、压缩图路径及压缩前后字节数。
+图片由 Integration 内的 Go 编码器处理。视频与音频使用随应用打包的 FFmpeg 6.1.1 静态二进制，按绝对路径调用，不读取 PATH，也不会调用或改动用户系统已安装的 FFmpeg。视频使用 H.264/MP4，只降低编码画质、不裁剪/缩放，保持帧率并复制音轨；音频按设定码率编码为 MP3。
+
+Integration 提供 `GET/POST /api/{image,video,audio}_compression/settings` 和 `POST /api/{image,video,audio}_compression/process`。压缩副本写入目标 Agent 的 `tmp/`，不覆盖源文件，并逐文件沿用 `config/config.json.temp` 的归档和清理时限。只有输出小于源文件时才采用压缩结果。飞书和邮件待处理附件会在 Agent 任务生成前处理，任务正文与附件字段统一替换为压缩路径；同一飞书附件即使同时出现在正文标记和 `artifacts` 列表中，也只会在模型输入中保留一次。通过普通文件附件传入且格式受支持的视频、音频沿用相同规则。失败时继续使用原路径。日志记录原文件路径、压缩文件路径、前后大小及错误原因。
+
+FFmpeg 按目标操作系统和架构各打包一份，未压缩二进制大小约为 macOS arm64 45.6 MB、macOS amd64 78.9 MB、Linux arm64 51.1 MB、Linux amd64 79.8 MB。Windows 单文件安装器运行 Linux/WSL 版本，额外包含对应的 Linux 二进制。上游许可证和版本来源文件与二进制一同发布。完整说明见 [iteration/20261229-1/USER_GUIDE.md](iteration/20261229-1/USER_GUIDE.md)。
 
 ## 简介
 
@@ -1074,7 +1078,7 @@ curl http://127.0.0.1:8080/install_app
 }
 ```
 
-- `new_tab` 与 `iframe` 均为正整数 SSE 业务码。`GET /api/runtime_config` 会在受控的 `config` 对象中原样透传完整 `page` 对象，供 Site 读取；该接口不会返回模型密钥或其他未列入白名单的配置。
+- `new_tab` 与 `iframe` 均为正整数 SSE 业务码。`GET /api/runtime_config` 会在受控的 `config` 对象中原样透传完整 `page` 对象，并透传 `chat` 对象供 Site 读取 `chat.wait` 发送前等待时长（毫秒）；该接口不会返回模型密钥或其他未列入白名单的配置。
 - `POST /api/browser/open` 仅接受本机 `localhost`、`127.0.0.1` 或 `::1` 的请求。请求体为 `{"url":"https://..."}`，且 URL 必须是带 host 的 `http` 或 `https` 地址。
 - 命中 `new_tab` 时，验证通过后 Integration 使用操作系统默认浏览器打开该地址；非 POST、远程访问、非法 JSON 或非 HTTP(S) 地址均会被拒绝；打开失败只返回接口错误，不影响已在 Site 中展示的 SSE 内容。命中 `iframe` 时由 Site 直接在页内展示 URL，不调用该接口。
 

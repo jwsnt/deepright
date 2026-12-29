@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"agent-scanner/agentcore"
 )
 
 const (
@@ -24,7 +26,7 @@ var integrationSystemEnvironmentCache struct {
 	initialized bool
 }
 
-var integrationSystemEnvironmentKeys = []string{"language", "region", "brand", "model"}
+var integrationSystemEnvironmentKeys = []string{"language", "region", "brand", "model", "timezone"}
 
 func currentIntegrationSystemInfo() integrationSystemInfo {
 	return effectiveIntegrationSystemInfo()
@@ -44,6 +46,9 @@ func effectiveIntegrationSystemInfo() integrationSystemInfo {
 	}
 	if value := values["model"]; value != "" {
 		info.model = value
+	}
+	if value := values["timezone"]; value != "" {
+		info.timezone = value
 	}
 	return info
 }
@@ -141,7 +146,7 @@ func writeIntegrationSystemEnvironmentOverrides(values map[string]string) error 
 
 func isIntegrationSystemEnvironmentKey(key string) bool {
 	switch key {
-	case "language", "region", "brand", "model":
+	case "language", "region", "brand", "model", "timezone":
 		return true
 	default:
 		return false
@@ -165,6 +170,7 @@ func systemEnvironmentInfoValues(info integrationSystemInfo) map[string]string {
 		"region":   info.region,
 		"brand":    info.brand,
 		"model":    info.model,
+		"timezone": info.timezone,
 	} {
 		if value = strings.TrimSpace(value); value != "" {
 			values[key] = value
@@ -192,6 +198,9 @@ func integrationSystemEnvironmentSettings() (map[string]string, map[string]strin
 	}
 	if value := overrides["model"]; value != "" {
 		effective.model = value
+	}
+	if value := overrides["timezone"]; value != "" {
+		effective.timezone = value
 	}
 	return systemEnvironmentInfoValues(detected), cloneSystemEnvironmentValues(overrides), systemEnvironmentInfoValues(effective), nil
 }
@@ -258,7 +267,12 @@ func handleIntegrationSystemEnvironmentSettings() http.HandlerFunc {
 					return
 				}
 				if value = strings.TrimSpace(value); value != "" {
-					if !isIntegrationSystemEnvironmentValue(value) {
+					if key == "timezone" {
+						if !agentcore.IsValidIANATimezoneID(value) {
+							writeFailure(w, http.StatusBadRequest, fmt.Errorf("environment setting timezone must be a valid IANA timezone ID, such as Asia/Shanghai"))
+							return
+						}
+					} else if !isIntegrationSystemEnvironmentValue(value) {
 						writeFailure(w, http.StatusBadRequest, fmt.Errorf("environment setting %s must contain only ASCII letters and digits", key))
 						return
 					}

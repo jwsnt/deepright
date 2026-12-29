@@ -996,6 +996,9 @@ build_target_release() {
     GOOS="$target_goos" GOARCH="$target_goarch" "$GO_BIN" build -trimpath -ldflags "$GO_RELEASE_LDFLAGS" -o "$target_release_dir/integration" ./
   )
 
+  echo "-> fetching bundled FFmpeg ($target_goos/$target_goarch)"
+  sh "$MODULE_DIR/build/bundle_ffmpeg.sh" "$target_goos" "$target_goarch" "$target_release_dir"
+
   find "$CONNECT_DIR" -mindepth 1 -maxdepth 1 -type d ! -name '.*' | sort | while IFS= read -r plugin_dir; do
     build_plugin "$plugin_dir" "$target_plugins_dir" "$target_goos" "$target_goarch"
   done
@@ -1208,7 +1211,15 @@ package_mac_app() {
   copy_release_asset "$target_release_dir/plugins" "$resources_dir/plugins"
   copy_release_asset "$target_release_dir/site" "$resources_dir/site"
   copy_release_asset "$target_release_dir/config" "$resources_dir/config"
+  copy_release_asset "$target_release_dir/ffmpeg" "$resources_dir/ffmpeg"
   copy_server_jar_to_dir "$resources_dir"
+  if [ "$SIGN_ENABLED" -eq 1 ]; then
+    ffmpeg_arch="amd64"
+    if [ "$target_name" = "arm" ]; then
+      ffmpeg_arch="arm64"
+    fi
+    codesign_path "$resources_dir/ffmpeg/darwin-$ffmpeg_arch/ffmpeg" ""
+  fi
   for sandbox_mode in filepick net filepick_net; do
     sandbox_app="$CLI_GET_SANDBOX_MAC_RELEASE_DIR/$target_name/$sandbox_mode/CLI_SANDBOX.app"
     if [ ! -d "$sandbox_app" ]; then
@@ -1242,7 +1253,8 @@ package_mac_app() {
     "$target_release_dir/integration" \
     "$target_release_dir/plugins" \
     "$target_release_dir/site" \
-    "$target_release_dir/config"
+    "$target_release_dir/config" \
+    "$target_release_dir/ffmpeg"
 }
 
 build_linux_release_artifacts() {

@@ -131,7 +131,11 @@ func ListLocalPluginMetaWithService(svc *Service, opts LocalPluginOptions) ([]Pl
 		return nil, fmt.Errorf("connect service is required")
 	}
 
-	items, err := ListLocalPlugins(opts)
+	pluginDir, err := resolveLocalPluginDir(opts)
+	if err != nil {
+		return nil, err
+	}
+	items, err := scanLocalPluginsWithLoading(pluginDir, true)
 	if err != nil {
 		return nil, err
 	}
@@ -147,6 +151,10 @@ func resolveLocalPluginDir(opts LocalPluginOptions) (string, error) {
 }
 
 func scanLocalPlugins(pluginDir string) ([]PluginInfo, error) {
+	return scanLocalPluginsWithLoading(pluginDir, false)
+}
+
+func scanLocalPluginsWithLoading(pluginDir string, includeLoading bool) ([]PluginInfo, error) {
 	entries, err := os.ReadDir(pluginDir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -180,6 +188,15 @@ func scanLocalPlugins(pluginDir string) ([]PluginInfo, error) {
 			if errors.As(err, &inProgress) {
 				// The original timeout has already been recorded. Avoid turning a
 				// temporarily stuck probe into a high-frequency log storm.
+				if includeLoading {
+					items = append(items, loadingLocalPlugin(name))
+				}
+				continue
+			}
+			var commandExit *localPluginCommandExitError
+			if includeLoading && !errors.As(err, &commandExit) {
+				log.Printf("plugins meta pending %s: %v", name, err)
+				items = append(items, loadingLocalPlugin(name))
 				continue
 			}
 			log.Printf("plugins meta skip %s: %v", name, err)
@@ -188,6 +205,14 @@ func scanLocalPlugins(pluginDir string) ([]PluginInfo, error) {
 		items = append(items, item)
 	}
 	return items, nil
+}
+
+func loadingLocalPlugin(name string) PluginInfo {
+	return PluginInfo{
+		Key:     defaultLocalPluginKey(name),
+		Name:    "[加载中]",
+		Loading: true,
+	}
 }
 
 func shouldInspectLocalPluginEntry(name string, info os.FileInfo) bool {

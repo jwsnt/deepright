@@ -12701,6 +12701,7 @@ var integrationClientRuntimeConfigFields = []string{
 	"site",
 	"resources-dir",
 	"version",
+	"chat",
 	"knowledge",
 	"skills_git_install",
 	"shortcut",
@@ -22030,6 +22031,10 @@ func runIntegrationForeground(args []string, stderr io.Writer) int {
 	mux.HandleFunc("/api/files", handleFiles())
 	mux.HandleFunc("/api/image_compression/settings", handleImageCompressionSettings())
 	mux.HandleFunc("/api/image_compression/process", handleImageCompression(&cfg))
+	mux.HandleFunc("/api/video_compression/settings", handleVideoCompressionSettings())
+	mux.HandleFunc("/api/video_compression/process", handleVideoCompression(&cfg))
+	mux.HandleFunc("/api/audio_compression/settings", handleAudioCompressionSettings())
+	mux.HandleFunc("/api/audio_compression/process", handleAudioCompression(&cfg))
 	mux.HandleFunc("/api/backup/status", handleBackupStatus(&cfg))
 	mux.HandleFunc("/api/data", handleData())
 	mux.HandleFunc("/api/workspace", handleWorkspace(&cfg))
@@ -23853,6 +23858,9 @@ func buildConnectRequestTaskContent(reqs []connectsvc.Request) string {
 				label = "[file]"
 			case strings.HasSuffix(lower, ".png"), strings.HasSuffix(lower, ".jpg"), strings.HasSuffix(lower, ".jpeg"), strings.HasSuffix(lower, ".gif"), strings.HasSuffix(lower, ".webp"), strings.HasSuffix(lower, ".bmp"), strings.HasSuffix(lower, ".svg"):
 				label = "[image]"
+			}
+			if strings.Contains(requestText, label+artifact) {
+				continue
 			}
 			parts = append(parts, label+artifact)
 		}

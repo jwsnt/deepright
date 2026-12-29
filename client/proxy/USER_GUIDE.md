@@ -4,6 +4,10 @@
 
 Proxy 是一个可独立运行的 Golang 模块，既可以作为 HTTP 代理服务接收并转发 `/v1/chat/completions`，也可以作为 CLI 工具直接创建定时任务元数据。
 
+## 媒体压缩路径
+
+Proxy 不提供媒体压缩设置或接口。图片、视频和音频由 Site/Integration 在提交前按应用级设置处理；Proxy 透明保留压缩副本路径和消息内容，不访问本地文件、不下载媒体、不调用 FFmpeg，也不改写模型回复中的媒体。压缩关闭或失败时，Site/Integration 会提交原路径。
+
 ## DeepSeek 语音识别（20261129-1）
 
 Proxy 提供 `POST /api/asr`。请求体为单段完整的 16 位单声道 PCM WAV 或 Ogg Opus，最大 8 MiB；Proxy 从共享 token store 读取 `deepseek` token，通过 multipart 的 `file` 字段转发到 `https://api.deepseek.com/v1/tools/asr`。网页不提交 token，客户端断开会取消上游请求。

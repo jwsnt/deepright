@@ -8,20 +8,20 @@
 
 - 在设置面板标题栏中，于复制 deviceId 的图标右侧新增系统环境变量图标。
 - 点击图标后打开环境变量浮层；浮层属于设置面板内的子面板，编辑完成或取消后返回设置主面板。
-- 管理 language（系统语言）、region（国家/地区）、brand（系统品牌）、model（系统型号）四项自定义值。
-- 四项自定义值仅允许 ASCII 英文字母和数字；中文、空格和标点符号不允许。空值仍表示清除对应覆盖。
+- 管理 language（系统语言）、region（国家/地区）、brand（系统品牌）、model（系统型号）、timezone（时区）五项自定义值。
+- 除 timezone 外，自定义值仅允许 ASCII 英文字母和数字；timezone 使用有效的 IANA 时区标识，例如 Asia/Shanghai，不使用 CST 等缩写。空值仍表示清除对应覆盖。
 - 通过“+ 添加变量”添加尚未显示的属性；每项可编辑和删除。每个属性最多出现一次。
 - 浮层展示启动检测值作为输入提示；用户只录入覆盖值，不需要把系统默认值复制进输入框。
 - 保存时持久化所有非空输入值并覆盖旧的自定义集合。删除或留空并保存代表清除该项自定义值，恢复使用启动时检测值。取消、关闭按钮或点浮层背景均丢弃未保存草稿。
 - 保存成功后关闭浮层并返回设置面板；保存失败时保留浮层和草稿并显示错误，允许用户继续处理。
-- language、region、brand、model 的最终取值和请求转发由 Integration 与 Proxy 负责；前端只管理用户自定义覆盖，不探测或推断系统值。
+- language、region、brand、model、timezone 的最终取值和请求转发由 Integration 与 Proxy 负责；前端只管理用户自定义覆盖，不探测或推断系统值。
 
 ## 接口边界
 
 - 浮层使用当前 Integration 或 Proxy 的同源 GET/PUT /api/system_environment 接口。
 - GET 返回 detected、overrides、effective；界面以 overrides 初始化编辑草稿，并以 detected 展示缺省值提示。
-- PUT 以 JSON 对象整体替换四项覆盖值。界面只提交非空的 language、region、brand、model 属性；未提交属性用于清除旧覆盖。非空值只能包含 ASCII 英文字母和数字，其他字符返回错误。
-- 保存成功后服务返回更新后的设置结构。允许字段仅有 language、region、brand、model。
+- PUT 以 JSON 对象整体替换五项覆盖值。界面只提交非空的 language、region、brand、model、timezone 属性；未提交属性用于清除旧覆盖。除 timezone 外，非空值只能包含 ASCII 英文字母和数字；timezone 必须是有效的 IANA 时区标识。
+- 保存成功后服务返回更新后的设置结构。允许字段仅有 language、region、brand、model、timezone。
 
 ## 验收行为
 

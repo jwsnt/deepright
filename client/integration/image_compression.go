@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	cryptorand "crypto/rand"
 	"database/sql"
 	"encoding/hex"
@@ -23,6 +24,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"connect/connectsvc"
 	webp "github.com/SeriousBug/webp-go-pure/std"
@@ -272,6 +275,31 @@ func normalizeLocalImagePath(raw string) (string, bool) {
 	return filepath.Clean(absolute), true
 }
 
+func resolveLocalCompressionInputPath(cfg *Config, agentID, raw string) (string, bool) {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return "", false
+	}
+	if parsed, err := url.Parse(value); err == nil && parsed.Scheme != "" {
+		if !strings.EqualFold(parsed.Scheme, "file") && !(len(parsed.Scheme) == 1 && len(value) > 2 && value[1] == ':' && (value[2] == '/' || value[2] == '\\')) {
+			return "", false
+		}
+		return normalizeLocalImagePath(value)
+	}
+	if filepath.IsAbs(filepath.FromSlash(value)) || strings.HasPrefix(value, "~/") || value == "~" {
+		return normalizeLocalImagePath(value)
+	}
+	workspace, err := getWorkspaceByAgentID(cfg, agentID)
+	if err != nil {
+		return "", false
+	}
+	absolute, err := filepath.Abs(filepath.Join(workspace, filepath.FromSlash(value)))
+	if err != nil || !ensurePathWithinRoot(workspace, absolute) {
+		return "", false
+	}
+	return filepath.Clean(absolute), true
+}
+
 func imageCompressionForFormat(settings imageCompressionSettings, format string) (bool, int) {
 	switch strings.ToLower(strings.TrimSpace(format)) {
 	case "jpeg", "jpg":
@@ -287,7 +315,7 @@ func imageCompressionForFormat(settings imageCompressionSettings, format string)
 
 func compressInputImagePath(cfg *Config, agentID, rawPath string) imageCompressionResponse {
 	response := imageCompressionResponse{Status: 0, Path: rawPath, OriginalPath: rawPath}
-	sourcePath, ok := normalizeLocalImagePath(rawPath)
+	sourcePath, ok := resolveLocalCompressionInputPath(cfg, agentID, rawPath)
 	if !ok {
 		return response
 	}
@@ -383,6 +411,12 @@ func compressInputImagePath(cfg *Config, agentID, rawPath string) imageCompressi
 		_ = os.Remove(outputPath)
 		return logImageCompressionFailure(response, sourcePath, err.Error(), beforeInfo.Size(), int64(encoded.Len()))
 	}
+	if afterInfo.Size() >= beforeInfo.Size() {
+		_ = os.Remove(outputPath)
+		log.Printf("[image-compression] skipped original_path=%q compressed_path=%q before_size=%d after_size=%d reason=%q", sourcePath, outputPath, beforeInfo.Size(), afterInfo.Size(), "compressed output is not smaller")
+		response.CompressedPath = ""
+		return response
+	}
 	response.Path = outputPath
 	response.Compressed = true
 	log.Printf("[image-compression] completed original_path=%q compressed_path=%q before_size=%d after_size=%d", sourcePath, outputPath, beforeInfo.Size(), afterInfo.Size())
@@ -390,14 +424,6 @@ func compressInputImagePath(cfg *Config, agentID, rawPath string) imageCompressi
 }
 
 func compressConnectRequestArtifacts(cfg *Config, agentID string, requests []connectsvc.Request) []connectsvc.Request {
-	settings, err := readImageCompressionSettings()
-	if err != nil {
-		log.Printf("[image-compression] failed original_path=%q compressed_path=%q before_size=0 after_size=0 error=%q", "", "", err.Error())
-		return requests
-	}
-	if !settings.JPEG.Enabled && !settings.PNG.Enabled && !settings.WebP.Enabled {
-		return requests
-	}
 	processed := append([]connectsvc.Request(nil), requests...)
 	compressedPaths := make(map[string]string)
 	compressionResults := make(map[string]imageCompressionResponse)
@@ -405,13 +431,18 @@ func compressConnectRequestArtifacts(cfg *Config, agentID string, requests []con
 		artifacts := strings.Split(processed[requestIndex].Artifacts, ",")
 		for artifactIndex, rawPath := range artifacts {
 			path := strings.TrimSpace(rawPath)
-			if !isSupportedImagePathExtension(path) {
+			kind := compressionMediaKindForPath(path)
+			if kind == "" {
 				continue
 			}
-			result, attempted := compressionResults[path]
+			compressionKey := path
+			if resolvedPath, ok := resolveLocalCompressionInputPath(cfg, agentID, path); ok {
+				compressionKey = resolvedPath
+			}
+			result, attempted := compressionResults[compressionKey]
 			if !attempted {
-				result = compressInputImagePath(cfg, agentID, path)
-				compressionResults[path] = result
+				result = compressInputConnectArtifact(cfg, agentID, path, kind)
+				compressionResults[compressionKey] = result
 			}
 			if result.Compressed {
 				artifacts[artifactIndex] = result.Path
@@ -424,38 +455,109 @@ func compressConnectRequestArtifacts(cfg *Config, agentID string, requests []con
 		return processed
 	}
 	for requestIndex := range processed {
-		processed[requestIndex].Request = replaceCompressedImagePaths(processed[requestIndex].Request, compressedPaths)
-		processed[requestIndex].Content = replaceCompressedImagePaths(processed[requestIndex].Content, compressedPaths)
+		processed[requestIndex].Request = replaceCompressedMediaPaths(cfg, agentID, processed[requestIndex].Request, compressedPaths)
+		processed[requestIndex].Content = replaceCompressedMediaPaths(cfg, agentID, processed[requestIndex].Content, compressedPaths)
 	}
 	return processed
 }
 
-func replaceCompressedImagePaths(content string, compressedPaths map[string]string) string {
+func compressInputConnectArtifact(cfg *Config, agentID, path, kind string) imageCompressionResponse {
+	switch kind {
+	case "image":
+		return compressInputImagePath(cfg, agentID, path)
+	case "video":
+		return compressInputVideoPath(context.Background(), cfg, agentID, path)
+	case "audio":
+		return compressInputAudioPath(context.Background(), cfg, agentID, path)
+	default:
+		return imageCompressionResponse{Status: 0, Path: path, OriginalPath: path}
+	}
+}
+
+func replaceCompressedMediaPaths(cfg *Config, agentID, content string, compressedPaths map[string]string) string {
 	if content == "" || len(compressedPaths) == 0 {
 		return content
 	}
-	paths := make([]string, 0, len(compressedPaths))
+	pathAliases := make(map[string]string, len(compressedPaths)*5)
+	workspace, _ := getWorkspaceByAgentID(cfg, agentID)
 	for originalPath := range compressedPaths {
-		paths = append(paths, originalPath)
+		compressedPath := compressedPaths[originalPath]
+		pathAliases[originalPath] = compressedPath
+		absolutePath, ok := resolveLocalCompressionInputPath(cfg, agentID, originalPath)
+		if !ok {
+			continue
+		}
+		pathAliases[absolutePath] = compressedPath
+		if workspace == "" {
+			continue
+		}
+		relativePath, err := filepath.Rel(workspace, absolutePath)
+		if err != nil || relativePath == "." || filepath.IsAbs(relativePath) || relativePath == ".." || strings.HasPrefix(relativePath, ".."+string(filepath.Separator)) {
+			continue
+		}
+		relativePath = filepath.ToSlash(relativePath)
+		pathAliases[relativePath] = compressedPath
+		pathAliases["./"+relativePath] = compressedPath
+	}
+	paths := make([]string, 0, len(pathAliases))
+	for path := range pathAliases {
+		paths = append(paths, path)
 	}
 	sort.Slice(paths, func(i, j int) bool { return len(paths[i]) > len(paths[j]) })
-	for _, originalPath := range paths {
-		content = strings.ReplaceAll(content, originalPath, compressedPaths[originalPath])
+	var builder strings.Builder
+	cursor := 0
+	for cursor < len(content) {
+		bestStart, bestEnd, bestReplacement := -1, -1, ""
+		for _, originalPath := range paths {
+			searchAt := cursor
+			for searchAt < len(content) {
+				offset := strings.Index(content[searchAt:], originalPath)
+				if offset < 0 {
+					break
+				}
+				start := searchAt + offset
+				end := start + len(originalPath)
+				if isMediaPathBoundary(content, start, true) && isMediaPathBoundary(content, end, false) {
+					if bestStart < 0 || start < bestStart || (start == bestStart && end > bestEnd) {
+						bestStart, bestEnd, bestReplacement = start, end, pathAliases[originalPath]
+					}
+					break
+				}
+				searchAt = start + 1
+			}
+		}
+		if bestStart < 0 {
+			builder.WriteString(content[cursor:])
+			break
+		}
+		builder.WriteString(content[cursor:bestStart])
+		builder.WriteString(bestReplacement)
+		cursor = bestEnd
 	}
-	return content
+	return builder.String()
+}
+
+func isMediaPathBoundary(value string, index int, before bool) bool {
+	if before {
+		if index <= 0 {
+			return true
+		}
+		r, _ := utf8.DecodeLastRuneInString(value[:index])
+		return !isMediaPathRune(r)
+	}
+	if index >= len(value) {
+		return true
+	}
+	r, _ := utf8.DecodeRuneInString(value[index:])
+	return !isMediaPathRune(r)
+}
+
+func isMediaPathRune(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune(`/\\._-~%`, r)
 }
 
 func isSupportedImagePathExtension(rawPath string) bool {
-	localPath, ok := normalizeLocalImagePath(rawPath)
-	if !ok {
-		return false
-	}
-	switch strings.ToLower(filepath.Ext(localPath)) {
-	case ".jpg", ".jpeg", ".png", ".webp":
-		return true
-	default:
-		return false
-	}
+	return imageCompressionFormatFromPath(rawPath) != ""
 }
 
 func imageCompressionFormatFromPath(rawPath string) string {

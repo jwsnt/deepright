@@ -125,8 +125,10 @@ target_uninstaller_name() {
 
 required_linux_payload_paths() {
   target_name="$1"
+  target_goarch="$(target_goarch_for_release "$target_name")"
   cat <<EOF
 $LINUX_RELEASE_DIR/$target_name/integration
+$LINUX_RELEASE_DIR/$target_name/ffmpeg/linux-$target_goarch/ffmpeg
 $LINUX_RELEASE_DIR/$target_name/config
 $LINUX_RELEASE_DIR/$target_name/site
 $LINUX_RELEASE_DIR/$target_name/server/deepright-1.0.jar
@@ -219,6 +221,7 @@ escape_go_string() {
 
 required_wrapper_paths() {
   launcher_kind="$1"
+  target_goarch="$(target_goarch_for_release "$target_name")"
   case "$launcher_kind" in
     installer)
       cat <<EOF
@@ -226,6 +229,7 @@ install.bat
 install.ps1
 start.bat
 integration
+ffmpeg/linux-$target_goarch/ffmpeg
 config
 site
 server/deepright-1.0.jar

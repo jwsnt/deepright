@@ -31,6 +31,7 @@ type PluginInfo struct {
 	Param   PluginParamFields `json:"param"`
 	Scope   []string          `json:"scope,omitempty"`
 	Command []string          `json:"command,omitempty"`
+	Loading bool              `json:"loading,omitempty"`
 }
 
 type PluginBinary struct {
@@ -44,6 +45,7 @@ type PluginMetaInfo struct {
 	Name            string            `json:"name"`
 	Param           PluginParamFields `json:"param"`
 	Scope           []string          `json:"scope,omitempty"`
+	Loading         bool              `json:"loading,omitempty"`
 	Meta            map[string]any    `json:"meta"`
 	Stream          bool              `json:"stream"`
 	Callback        string            `json:"callback"`
@@ -64,6 +66,7 @@ type pluginInfoJSON struct {
 	Param   PluginParamFields `json:"param"`
 	Scope   *[]string         `json:"scope,omitempty"`
 	Command []string          `json:"command,omitempty"`
+	Loading bool              `json:"loading,omitempty"`
 }
 
 type pluginMetaInfoJSON struct {
@@ -71,6 +74,7 @@ type pluginMetaInfoJSON struct {
 	Name            string            `json:"name"`
 	Param           PluginParamFields `json:"param"`
 	Scope           *[]string         `json:"scope,omitempty"`
+	Loading         bool              `json:"loading,omitempty"`
 	Meta            map[string]any    `json:"meta"`
 	Stream          bool              `json:"stream"`
 	Callback        string            `json:"callback"`
@@ -122,6 +126,7 @@ func (p PluginInfo) MarshalJSON() ([]byte, error) {
 		Param:   p.Param,
 		Scope:   scopeJSONField(p.Scope),
 		Command: p.Command,
+		Loading: p.Loading,
 	})
 }
 
@@ -131,6 +136,7 @@ func (p PluginMetaInfo) MarshalJSON() ([]byte, error) {
 		Name:            p.Name,
 		Param:           p.Param,
 		Scope:           scopeJSONField(p.Scope),
+		Loading:         p.Loading,
 		Meta:            p.Meta,
 		Stream:          p.Stream,
 		Callback:        p.Callback,
@@ -382,6 +388,7 @@ func listPluginMetaItems(svc *Service, items []PluginInfo) ([]PluginMetaInfo, er
 			Name:            item.Name,
 			Param:           item.Param,
 			Scope:           item.Scope,
+			Loading:         item.Loading,
 			Meta:            config.Meta,
 			Stream:          config.Stream,
 			Callback:        config.Callback,

@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"agent-scanner/agentcore"
 	"knowledge/knowledgecore"
 )
 
@@ -30,7 +31,7 @@ var proxySystemEnvironmentCache struct {
 	initialized bool
 }
 
-var proxySystemEnvironmentKeys = []string{"language", "region", "brand", "model"}
+var proxySystemEnvironmentKeys = []string{"language", "region", "brand", "model", "timezone"}
 
 func ensureProxyPersistentSettingsTable(db *sql.DB) error {
 	if db == nil {
@@ -75,6 +76,9 @@ func effectiveProxySystemInfo() proxySystemInfo {
 	}
 	if value := values["model"]; value != "" {
 		info.model = value
+	}
+	if value := values["timezone"]; value != "" {
+		info.timezone = value
 	}
 	return info
 }
@@ -172,7 +176,7 @@ func writeProxySystemEnvironmentOverrides(values map[string]string) error {
 
 func isProxySystemEnvironmentKey(key string) bool {
 	switch key {
-	case "language", "region", "brand", "model":
+	case "language", "region", "brand", "model", "timezone":
 		return true
 	default:
 		return false
@@ -196,6 +200,7 @@ func systemEnvironmentInfoValues(info proxySystemInfo) map[string]string {
 		"region":   info.region,
 		"brand":    info.brand,
 		"model":    info.model,
+		"timezone": info.timezone,
 	} {
 		if value = strings.TrimSpace(value); value != "" {
 			values[key] = value
@@ -223,6 +228,9 @@ func proxySystemEnvironmentSettings() (map[string]string, map[string]string, map
 	}
 	if value := overrides["model"]; value != "" {
 		effective.model = value
+	}
+	if value := overrides["timezone"]; value != "" {
+		effective.timezone = value
 	}
 	return systemEnvironmentInfoValues(detected), cloneSystemEnvironmentValues(overrides), systemEnvironmentInfoValues(effective), nil
 }
@@ -289,7 +297,12 @@ func handleProxySystemEnvironmentSettings() http.HandlerFunc {
 					return
 				}
 				if value = strings.TrimSpace(value); value != "" {
-					if !isProxySystemEnvironmentValue(value) {
+					if key == "timezone" {
+						if !agentcore.IsValidIANATimezoneID(value) {
+							writeFailure(w, http.StatusBadRequest, fmt.Errorf("environment setting timezone must be a valid IANA timezone ID, such as Asia/Shanghai"))
+							return
+						}
+					} else if !isProxySystemEnvironmentValue(value) {
 						writeFailure(w, http.StatusBadRequest, fmt.Errorf("environment setting %s must contain only ASCII letters and digits", key))
 						return
 					}

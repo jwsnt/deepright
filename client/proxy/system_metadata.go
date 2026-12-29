@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"agent-scanner/agentcore"
 )
 
 const proxySystemProbeTimeout = 4 * time.Second
@@ -21,6 +23,7 @@ type proxySystemInfo struct {
 	region   string
 	brand    string
 	model    string
+	timezone string
 }
 
 var (
@@ -43,7 +46,7 @@ func injectProxySystemMetadata(metaMap map[string]interface{}) {
 	if metaMap == nil {
 		return
 	}
-	for _, key := range []string{"language", "region", "brand", "model"} {
+	for _, key := range []string{"language", "region", "brand", "model", "timezone"} {
 		delete(metaMap, key)
 	}
 	info := effectiveProxySystemInfo()
@@ -57,10 +60,13 @@ func injectProxySystemMetadata(metaMap map[string]interface{}) {
 			metaMap[key] = value
 		}
 	}
+	if info.timezone != "" {
+		metaMap["timezone"] = info.timezone
+	}
 }
 
 func detectProxySystemInfo() proxySystemInfo {
-	info := proxySystemInfo{brand: proxySystemBrand(runtime.GOOS)}
+	info := proxySystemInfo{brand: proxySystemBrand(runtime.GOOS), timezone: agentcore.DetectSystemTimezone()}
 	switch runtime.GOOS {
 	case "darwin":
 		info.language, info.region = detectMacSystemLocale()
@@ -83,6 +89,7 @@ func detectProxySystemInfo() proxySystemInfo {
 	info.language = normalizeSystemLocale(info.language)
 	info.region = normalizeSystemRegion(info.region)
 	info.model = normalizeSystemValue(info.model)
+	info.timezone = strings.TrimSpace(info.timezone)
 	return info
 }
 

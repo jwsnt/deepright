@@ -85,7 +85,7 @@ func runIntegrationEnvironmentCLIFromService(args []string, stdout, stderr io.Wr
 	if err != nil || len(body) > 1024*1024 {
 		return 0, false
 	}
-	if response.StatusCode == http.StatusNotFound {
+	if response.StatusCode == http.StatusNotFound || (response.StatusCode == http.StatusBadRequest && integrationEnvironmentArgsSelectTimezone(args)) {
 		return 0, false
 	}
 	if codeValue := response.Header.Get("X-Integration-CLI-Exit-Code"); codeValue != "" {
@@ -122,8 +122,9 @@ func handleIntegrationEnvironmentCLI() http.HandlerFunc {
 		}
 		args := r.URL.Query()["arg"]
 		sensitivePlugin := integrationEnvironmentArgsSelectSensitivePlugin(args)
+		systemTimezoneQuery := integrationEnvironmentArgsSelectTimezone(args)
 		requestIsLocal := isLocalManagementRequest(r)
-		if sensitivePlugin != "" || requestIsLocal {
+		if sensitivePlugin != "" || systemTimezoneQuery || requestIsLocal {
 			w.Header().Set("Cache-Control", "no-store")
 		}
 		if sensitivePlugin != "" && !requestIsLocal {
@@ -158,15 +159,17 @@ func runIntegrationEnvironmentCLILocalWithDefaultPluginValues(args []string, std
 	fs := flag.NewFlagSet("integration env", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	agentID := fs.String("agent", "", "Agent directory name")
-	name := fs.String("name", "", "Only print one value or plugin settings: workspace, origin, mcp, git, git_data, knowledge, language, region, brand, model, email, or feishu")
+	name := fs.String("name", "", "Only print one value or plugin settings: workspace, origin, mcp, git, git_data, knowledge, language, region, brand, model, timezone, email, or feishu")
 	fs.Usage = func() {
 		fmt.Fprintln(stderr, "Usage:")
 		fmt.Fprintln(stderr, "  integration env --agent NAME [--name KEY]")
+		fmt.Fprintln(stderr, "  integration env --name timezone")
 		fmt.Fprintln(stderr, "  integration env [--agent NAME] --name email")
 		fmt.Fprintln(stderr, "  integration env [--agent NAME] --name feishu")
 		fmt.Fprintln(stderr, "Print Agent workspace, origin, MCP path, Git path, Git data path, knowledge path, and effective system values as key=value lines.")
 		fmt.Fprintln(stderr, "When the email or feishu plugin is running, the default output also includes its non-empty settings.")
-		fmt.Fprintln(stderr, "Supported --name values: workspace, origin, mcp, git, git_data, knowledge, language, region, brand, model, email, and feishu. A specified name prints only that value or group.")
+		fmt.Fprintln(stderr, "Supported --name values: workspace, origin, mcp, git, git_data, knowledge, language, region, brand, model, timezone, email, and feishu. A specified name prints only that value or group.")
+		fmt.Fprintln(stderr, "timezone prints the effective system timezone as an IANA timezone ID, such as Asia/Shanghai; --agent is not required.")
 		fmt.Fprintln(stderr, "email prints the non-empty email_address, email_pop3, email_smtp, and email_password settings from the running email plugin.")
 		fmt.Fprintln(stderr, "feishu prints the non-empty feishu_appId, feishu_appSecret, and feishu_mcp_url settings from the running feishu plugin.")
 		fmt.Fprintln(stderr, "Plugin settings are available only to local requests.")
@@ -183,7 +186,7 @@ func runIntegrationEnvironmentCLILocalWithDefaultPluginValues(args []string, std
 		return 2
 	}
 	selectedName := strings.TrimSpace(*name)
-	if strings.TrimSpace(*agentID) == "" && !integrationEnvironmentCLIIsPluginName(selectedName) {
+	if strings.TrimSpace(*agentID) == "" && selectedName != "timezone" && !integrationEnvironmentCLIIsPluginName(selectedName) {
 		fmt.Fprintln(stderr, "env: --agent is required")
 		return 2
 	}
@@ -199,7 +202,7 @@ func runIntegrationEnvironmentCLILocalWithDefaultPluginValues(args []string, std
 		return 2
 	}
 	if selectedName != "" && !integrationEnvironmentCLIHasName(selectedName) {
-		fmt.Fprintf(stderr, "env: unsupported --name %q; choose workspace, origin, mcp, git, git_data, knowledge, language, region, brand, model, email, or feishu\n", selectedName)
+		fmt.Fprintf(stderr, "env: unsupported --name %q; choose workspace, origin, mcp, git, git_data, knowledge, language, region, brand, model, timezone, email, or feishu\n", selectedName)
 		return 2
 	}
 
@@ -222,6 +225,15 @@ func runIntegrationEnvironmentCLILocalWithDefaultPluginValues(args []string, std
 					fmt.Fprintf(stderr, "env: write output: %v\n", err)
 					return 1
 				}
+			}
+		}
+		return 0
+	}
+	if selectedName == "timezone" {
+		if timezone := strings.TrimSpace(currentIntegrationSystemInfo().timezone); timezone != "" {
+			if _, err := fmt.Fprintf(stdout, "timezone=%s\n", timezone); err != nil {
+				fmt.Fprintf(stderr, "env: write output: %v\n", err)
+				return 1
 			}
 		}
 		return 0
@@ -286,7 +298,7 @@ func runIntegrationEnvironmentCLILocalWithDefaultPluginValues(args []string, std
 			}
 		}
 	}
-	outputNames := []string{"workspace", "origin", "mcp", "git", "git_data", "knowledge", "language", "region", "brand", "model"}
+	outputNames := []string{"workspace", "origin", "mcp", "git", "git_data", "knowledge", "language", "region", "brand", "model", "timezone"}
 	if selectedName == "" && includePluginValuesInDefault {
 		for _, pluginName := range []string{"email", "feishu"} {
 			outputNames = append(outputNames, integrationEnvironmentPluginOutputNames(pluginName)...)
@@ -381,11 +393,23 @@ func integrationEnvironmentMCPFileFingerprint(workspace, defaultPath string) str
 
 func integrationEnvironmentCLIHasName(name string) bool {
 	switch name {
-	case "workspace", "origin", "mcp", "git", "git_data", "knowledge", "language", "region", "brand", "model", "email", "feishu":
+	case "workspace", "origin", "mcp", "git", "git_data", "knowledge", "language", "region", "brand", "model", "timezone", "email", "feishu":
 		return true
 	default:
 		return false
 	}
+}
+
+func integrationEnvironmentArgsSelectTimezone(args []string) bool {
+	for index, arg := range args {
+		if arg == "--name=timezone" {
+			return true
+		}
+		if arg == "--name" && index+1 < len(args) && strings.TrimSpace(args[index+1]) == "timezone" {
+			return true
+		}
+	}
+	return false
 }
 
 func integrationEnvironmentCLIIsPluginName(name string) bool {

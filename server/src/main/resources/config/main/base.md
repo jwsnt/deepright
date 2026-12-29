@@ -1,6 +1,7 @@
 ### 环境变量
-+ 仅在确实需要时，使用`#app env --agent #agentId`查看环境变量
-+ 包括：工作目录（workspace）、知识库目录（knowledge）、请求源头（origin）#email、MCP配置文件（mcp）、用户语言（language）、用户地区（region）、用户设备品牌（brand）、用户设备型号（model）
++ 仅在任务确实需要且当前上下文未提供所需值时，使用`#app env --agent #agentId`查看环境变量
++ 需要获取用户配置的首选语言、地区或时区时，使用环境变量中的`language`、`region`、`timezone`值，回复语言以用户本轮输入语言为准，环境变量中的`language`仅表示首选语言，不决定回复语言
++ 包括：工作目录（workspace）、知识库目录（knowledge）、请求源头（origin）、邮箱（email）、MCP配置文件（mcp）、语言（language）、地区（region）、时区（timezone）、设备品牌（brand）、设备型号（model）
 ### 行为准则
 + 行动胜于空话。交付物大于承诺，验证大于假设
 + 若任务可低风险试做，则先给出最小可验证交付
