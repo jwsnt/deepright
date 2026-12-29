@@ -3269,7 +3269,20 @@ body.queued-center-sort-active,body.queued-center-sort-active *{user-select:none
 .settings-local-server-log-btn{align-self:stretch;box-sizing:border-box;height:auto;min-height:0;padding:0 8px;border-radius:8px;font-size:12px;line-height:1}
 @keyframes settings-local-server-restart-blink{0%,100%{opacity:1}50%{opacity:.48}}
 .settings-local-server-start-btn.port-change-restart-required{animation:settings-local-server-restart-blink 2s ease-in-out infinite}
-@media (prefers-reduced-motion:reduce){.settings-local-server-start-btn.port-change-restart-required{animation:none}}
+@keyframes settings-local-server-save-blink{0%,100%{opacity:1;filter:brightness(1)}50%{opacity:.68;filter:brightness(1.16)}}
+@keyframes settings-local-server-save-effect-fade{0%{opacity:0}8%{opacity:1}72%{opacity:.94}100%{opacity:0}}
+#runtimeHostSaveBtn.local-server-save-required{animation:settings-local-server-save-blink 1.2s ease-in-out infinite}
+#runtimeHostSaveBtn{position:relative;isolation:isolate}
+.settings-local-server-save-effect{position:absolute;inset:0;z-index:-1;overflow:hidden;border-radius:inherit;opacity:0;visibility:hidden;pointer-events:none}
+#runtimeHostSaveBtn.local-server-save-required .settings-local-server-save-effect{box-sizing:border-box;border:2px solid var(--message-meta-sparkle-core);box-shadow:inset 0 0 7px var(--message-meta-sparkle-glow);opacity:1;visibility:visible;animation:settings-local-server-save-effect-fade 3s ease-out both}
+.settings-local-server-save-effect::before,.settings-local-server-save-effect::after{content:'';position:absolute;pointer-events:none}
+.settings-local-server-save-effect::before{inset:1px;padding:2px;border-radius:inherit;background:conic-gradient(from 0deg,transparent 0 7%,var(--message-meta-sparkle-core) 12%,transparent 18%,transparent 32%,var(--message-meta-sparkle-soft) 38%,transparent 44%,transparent 58%,var(--message-meta-sparkle-core) 64%,transparent 70%,transparent 84%,var(--message-meta-sparkle-soft) 90%,transparent 96%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;filter:drop-shadow(0 0 4px var(--message-meta-sparkle-glow)) drop-shadow(0 0 10px var(--message-meta-sparkle-glow))}
+.settings-local-server-save-effect::after{inset:0;border-radius:inherit;background:radial-gradient(circle at 7% 49%,#fff 0 1px,transparent 2.8px),radial-gradient(circle at 21% 9%,var(--message-meta-sparkle-core) 0 1.6px,transparent 3.6px),radial-gradient(circle at 50% 0%,#fff 0 1.2px,transparent 3px),radial-gradient(circle at 79% 10%,var(--message-meta-sparkle-soft) 0 1.4px,transparent 3.4px),radial-gradient(circle at 94% 48%,#fff 0 1px,transparent 2.8px),radial-gradient(circle at 75% 91%,var(--message-meta-sparkle-core) 0 1.6px,transparent 3.6px),radial-gradient(circle at 50% 100%,#fff 0 1.2px,transparent 3px),radial-gradient(circle at 22% 90%,var(--message-meta-sparkle-soft) 0 1.4px,transparent 3.4px);filter:drop-shadow(0 0 5px var(--message-meta-sparkle-glow))}
+#runtimeHostSaveBtn.local-server-save-required .settings-local-server-save-effect::before{animation:agentChangeSparkleRing 3s linear both}
+#runtimeHostSaveBtn.local-server-save-required .settings-local-server-save-effect::after{animation:agentChangeSparkleParticles 3s linear both}
+[data-theme="light"] #runtimeHostSaveBtn{--message-meta-sparkle-core:#ff9700;--message-meta-sparkle-soft:#ffbf54;--message-meta-sparkle-glow:rgba(255,119,0,.7)}
+[data-theme="dark"] #runtimeHostSaveBtn{--message-meta-sparkle-core:#3edfff;--message-meta-sparkle-soft:#99f3ff;--message-meta-sparkle-glow:rgba(34,205,255,.72)}
+@media (prefers-reduced-motion:reduce){.settings-local-server-start-btn.port-change-restart-required,#runtimeHostSaveBtn.local-server-save-required{animation:none}#runtimeHostSaveBtn.local-server-save-required .settings-local-server-save-effect{display:none}}
 .settings-local-server-log{box-sizing:border-box;height:50px;overflow:auto;padding:6px 8px;border:1px solid var(--modal-field-border);border-radius:10px;background:var(--modal-field-bg-muted);color:var(--text-secondary);font:11px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-word}
 .settings-local-server-log:empty::before{content:'暂无服务日志';color:var(--text-muted)}
 .settings-secret-host-status{min-height:18px;font-size:12px;color:var(--text-secondary)}
@@ -7827,7 +7840,7 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
     <div class="settings-secret-host-actions">
       <button class="btn btn-secondary" type="button" id="runtimeHostResetBtn" onclick="resetRuntimeHostOverride()">恢复默认值</button>
       <button class="btn btn-secondary" type="button" id="runtimeHostCancelBtn" onclick="closeRuntimeHostPanel()">取消</button>
-      <button class="btn btn-primary" type="button" id="runtimeHostSaveBtn" onclick="saveRuntimeHostOverride()">保存</button>
+      <button class="btn btn-primary" type="button" id="runtimeHostSaveBtn" onclick="saveRuntimeHostOverride()">保存<span class="settings-local-server-save-effect" aria-hidden="true"></span></button>
       <button class="btn btn-primary settings-local-server-start-btn" type="button" id="runtimeLocalServerStartBtn" onclick="startOrRestartRuntimeLocalServer()" hidden>启动</button>
     </div>
     <pre class="settings-local-server-log" id="runtimeLocalServerLog" hidden></pre>
@@ -45802,6 +45815,7 @@ let runtimeLocalServerStatusPending = false;
 let runtimeLocalServerStatusRefreshQueued = false;
 let runtimeLocalServerLogPending = false;
 let runtimeLocalServerActionPending = false;
+let runtimeLocalServerSaveRequired = false;
 const RUNTIME_LOCAL_SERVER_START_TIMEOUT_MS = 15 * 60 * 1000;
 
 function runtimeHostIsLocalEnabled() {
@@ -45890,6 +45904,11 @@ function updateRuntimeLocalServerPortChangeState() {
   const startBtn = document.getElementById('runtimeLocalServerStartBtn');
   const reminder = '端口已修改，点击重启将关闭旧服务端口并启动新服务。';
   if (saveBtn) saveBtn.disabled = runtimeHostRequestPending || runtimeLocalServerActionPending || needsRestart;
+  const showSaveCue = runtimeLocalServerSaveRequired && !needsRestart && !runtimeHostRequestPending && !runtimeLocalServerActionPending;
+  if (saveBtn) {
+    saveBtn.classList.toggle('local-server-save-required', showSaveCue);
+    saveBtn.title = showSaveCue ? '服务启动成功，请点击保存' : '';
+  }
   if (startBtn) {
     if (needsRestart && !runtimeLocalServerActionPending && !(runtimeLocalServerLatestStatus && runtimeLocalServerLatestStatus.starting)) {
       startBtn.textContent = '重启';
@@ -46116,6 +46135,9 @@ function openRuntimeHostPanel() {
   showExclusiveOverlay(layer, card);
   loadRuntimeHostInfo().then(ok => {
     if (!ok) return;
+    if (runtimeLocalServerSaveRequired && !runtimeLocalServerNeedsPortChangeRestart()) {
+      setRuntimeHostStatus('服务启动成功，请点击保存', false);
+    }
     const input = document.getElementById('runtimeHostInput');
     if (input) {
       input.focus();
@@ -46266,7 +46288,7 @@ async function saveRuntimeHostOverride() {
   setRuntimeHostStatus('', false);
   let failurePrefix = '保存服务地址失败：';
   try {
-    if (localServiceEnabled) {
+    if (!localServiceEnabled) {
       failurePrefix = '停止本地服务失败，未保存服务地址：';
       await stopRuntimeLocalServerBeforeHostChange();
       failurePrefix = '保存服务地址失败：';
@@ -46285,6 +46307,7 @@ async function saveRuntimeHostOverride() {
       prefs.stopPorts = [];
       saveRuntimeLocalServerPrefs(prefs);
     }
+    runtimeLocalServerSaveRequired = false;
     applyRuntimeHostInfo(data.data || {});
     closeRuntimeHostPanel();
   } catch (e) {
@@ -46321,6 +46344,7 @@ async function resetRuntimeHostOverride() {
       const checkbox = document.getElementById('runtimeLocalServerEnabled');
       if (checkbox) checkbox.checked = false;
     }
+    runtimeLocalServerSaveRequired = false;
     applyRuntimeHostInfo(data.data || {});
     setRuntimeHostStatus('已恢复为默认服务地址', false);
   } catch (e) {
@@ -46337,7 +46361,6 @@ function setRuntimeLocalServerActionPending(pending) {
   const startBtn = document.getElementById('runtimeLocalServerStartBtn');
   const checkbox = document.getElementById('runtimeLocalServerEnabled');
   const portInput = document.getElementById('runtimeLocalServerPort');
-  const saveBtn = document.getElementById('runtimeHostSaveBtn');
   const resetBtn = document.getElementById('runtimeHostResetBtn');
   const closeBtn = document.getElementById('runtimeHostCloseBtn');
   const cancelBtn = document.getElementById('runtimeHostCancelBtn');
@@ -46345,10 +46368,10 @@ function setRuntimeLocalServerActionPending(pending) {
   if (startBtn) startBtn.disabled = runtimeLocalServerActionPending;
   if (checkbox) checkbox.disabled = runtimeLocalServerActionPending || runtimeHostRequestPending;
   if (portInput) portInput.disabled = runtimeLocalServerActionPending || runtimeHostRequestPending;
-  if (saveBtn) saveBtn.disabled = runtimeLocalServerActionPending || runtimeHostRequestPending || runtimeLocalServerNeedsPortChangeRestart();
   if (resetBtn) resetBtn.disabled = runtimeLocalServerActionPending || runtimeHostRequestPending;
   if (closeBtn) closeBtn.disabled = pageLocked;
   if (cancelBtn) cancelBtn.disabled = pageLocked;
+  updateRuntimeLocalServerPortChangeState();
 }
 
 async function refreshRuntimeLocalServerStatus() {
@@ -46536,7 +46559,7 @@ async function startOrRestartRuntimeLocalServer() {
   let startSubmitted = false;
   let serverReady = false;
   setRuntimeLocalServerActionPending(true);
-  setRuntimeHostStatus(restart ? '正在终止端口占用进程并重启服务…' : '正在启动本地服务；首次启动会自动准备运行组件，可能需要几分钟…', false);
+  setRuntimeHostStatus('正在对比MD5', false);
   try {
     const startController = new AbortController();
     const startRequestTimeout = window.setTimeout(() => startController.abort(), Math.max(1, startupDeadline - Date.now()));
@@ -46575,30 +46598,19 @@ async function startOrRestartRuntimeLocalServer() {
 
     const currentPrefs = readRuntimeLocalServerPrefs();
     if (!currentPrefs.enabled) {
-      throw new Error('本地服务已关闭，未更新服务地址');
+      throw new Error('本地服务开关已关闭');
     }
-
-    const hostResp = await fetchExecApi('/api/host', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ host: runtimeLocalServerURL(port) })
-    });
-    const hostData = await hostResp.json();
-    if (!hostResp.ok || !hostData || hostData.status !== 0) {
-      throw new Error(hostData && hostData.content ? hostData.content : '保存服务地址失败');
-    }
-
-    currentPrefs.enabled = true;
     currentPrefs.port = String(port);
     currentPrefs.stopPending = false;
     currentPrefs.stopPorts = [];
     saveRuntimeLocalServerPrefs(currentPrefs);
-    applyRuntimeHostInfo(hostData.data || {});
-    setRuntimeHostStatus('服务启动成功', false);
+    runtimeLocalServerSaveRequired = true;
+    updateRuntimeLocalServerPortChangeState();
+    setRuntimeHostStatus('服务启动成功，请点击保存', false);
   } catch (e) {
     const message = e && e.message ? e.message : '网络异常';
     if (serverReady) {
-      setRuntimeHostStatus('本地服务已启动，但自动保存服务地址失败：' + message, true);
+      setRuntimeHostStatus('本地服务已启动，但服务地址未保存：' + message, true);
     } else if (startSubmitted) {
       setRuntimeHostStatus('本地服务暂未就绪：' + message, true);
     } else {
