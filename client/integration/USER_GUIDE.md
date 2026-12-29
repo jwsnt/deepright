@@ -8,6 +8,12 @@ Integration 提供 `/api/sam2/check` 及 `/api/sam2/tasks` 队列接口，用于
 
 模型配置中的 `__model_multi_input` 与 `__model_multi_output` 可以设置为 `@服务商名称`，例如 `@deepright`。Integration 会将该值原样传入普通对话、CLI/GET、飞书、邮件和备忘录任务。删除服务商时，所有引用它的多模态字段会自动清空。
 
+## 图片压缩
+
+Site 的 `压缩管理` 配置保存在应用级共享 SQLite 设置表中，适用于所有会话和 Agent。JPEG 与 WebP 使用内置纯 Go 编码器并按画质设置进行有损压缩；PNG 使用 Go 调色板量化，可配置 32、64、128 或 256 色。三种格式默认关闭。
+
+Site 通过 `GET/POST /api/image_compression/settings` 读取和保存配置，通过 `POST /api/image_compression/process` 为输入图片生成压缩副本。输出以 `image_compression_` 前缀直接写入目标 Agent 的 `tmp/`，不覆盖原图，并逐文件沿用 `config/config.json.temp` 中的打包与清理时限。飞书和邮件待处理附件在生成 Agent 任务内容前经过相同的图片处理。失败时保留原路径并记录原图路径、压缩图路径及压缩前后字节数。
+
 ## 简介
 
 Integration 将 cli-get、proxy、cron、static 四个模块整合为一个完整的 HTTP 服务，统一端口、共享参数，并共享同一份 SQLite 数据。

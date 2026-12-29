@@ -22028,6 +22028,8 @@ func runIntegrationForeground(args []string, stderr io.Writer) int {
 	mux.HandleFunc("/skills_warning", handleSkillsWarning(&cfg))
 	mux.HandleFunc("/mcp_warning", handleMCPWarning(&cfg))
 	mux.HandleFunc("/api/files", handleFiles())
+	mux.HandleFunc("/api/image_compression/settings", handleImageCompressionSettings())
+	mux.HandleFunc("/api/image_compression/process", handleImageCompression(&cfg))
 	mux.HandleFunc("/api/backup/status", handleBackupStatus(&cfg))
 	mux.HandleFunc("/api/data", handleData())
 	mux.HandleFunc("/api/workspace", handleWorkspace(&cfg))
@@ -24977,7 +24979,8 @@ func syncConnectPendingRequests(cfg *Config, svc *connectsvc.Service) {
 			return connectsvc.DecidePendingPluginPlan(meta, reqs, now, textContent, policy)
 		},
 		CreateTask: func(meta *connectsvc.Meta, reqs []connectsvc.Request, detailStarted int) (any, string, error) {
-			lastRequestID, err := createImmediateCronTaskFromConnect(cronDB, meta, reqs, detailStarted)
+			processedRequests := compressConnectRequestArtifacts(cfg, meta.AgentID, reqs)
+			lastRequestID, err := createImmediateCronTaskFromConnect(cronDB, meta, processedRequests, detailStarted)
 			return nil, lastRequestID, err
 		},
 		NotifyStarted: func(_ map[string]string, meta connectsvc.Meta, request connectsvc.Request) error {
