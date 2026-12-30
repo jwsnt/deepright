@@ -93,6 +93,7 @@ public class UserContext {
         return context;
     }
 
+    // UserContext需要在用户Loop时保持唯一，如果复制需要保证无后遗症
     public static UserContext copyWithDevice(UserContext context, String device) {
         return UserContext.setDefault(UserContext.builder()
                 .device(StringUtils.defaultString(device, context.getDevice()))
@@ -103,6 +104,7 @@ public class UserContext {
                 .build());
     }
 
+    // UserContext需要在用户Loop时保持唯一，如果复制需要保证无后遗症
     public static UserContext copy(UserContext context) {
         return UserContext.setDefault(UserContext.builder()
                 .language(context.getLanguage())

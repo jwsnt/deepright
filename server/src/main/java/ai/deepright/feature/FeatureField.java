@@ -79,6 +79,9 @@ public interface FeatureField {
 
     public static final String KEY_SOUL = "soul";
 
+    // 是否开启了SITE输出
+    public static final String KEY_SITE = "site";
+
     public static final String KEY_DIR = "dir";
 
     public static final String KEY_SYS = "sys";

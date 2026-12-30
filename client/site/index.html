@@ -2174,6 +2174,7 @@ body.queued-center-sort-active,body.queued-center-sort-active *{user-select:none
 .page-annotation-toolbar-btn:active{transform:translateY(0)}
 .page-annotation-toolbar-btn.delete,.sel-file-bubble .sel-file-bubble-btn.danger{background:linear-gradient(135deg,#d86943,#bc4c2a);color:#fff;box-shadow:0 10px 20px rgba(188,76,42,.22)}
 .page-annotation-toolbar-btn.note{background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 76%,#7ddfff 24%),color-mix(in srgb,var(--accent) 88%,#fff 12%))}
+[data-theme="light"] .page-annotation-toolbar-btn.note{background:var(--accent)}
 .page-annotation-toolbar-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .page-annotation-toolbar-btn.onboarding-page-annotation-tour-target,.sel-file-bubble-btn.onboarding-page-annotation-tour-target{transform:translateY(-1px) scale(1.04);box-shadow:0 0 0 3px rgba(var(--accent-rgb),.22),0 14px 28px rgba(var(--accent-rgb),.32);animation:pageAnnotationTourTargetPulse 1.1s ease-in-out infinite}
 @keyframes pageAnnotationTourTargetPulse{0%,100%{filter:brightness(1);opacity:1}50%{filter:brightness(1.12);opacity:.9}}
@@ -2561,6 +2562,8 @@ body.queued-center-sort-active,body.queued-center-sort-active *{user-select:none
 .settings-voice-footer{display:flex;justify-content:flex-end;gap:8px;padding-top:2px}
 [data-theme="dark"] .settings-voice-overlay{background:linear-gradient(180deg,rgba(19,34,56,.78),rgba(18,31,53,.82))}
 [data-theme="dark"] .settings-voice-card{background:linear-gradient(180deg,rgba(29,44,67,.98),rgba(19,32,54,.96));border-color:rgba(94,218,255,.2);box-shadow:0 24px 60px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.08)}
+[data-theme="dark"] .settings-profile-parity-overlay{background:linear-gradient(180deg,rgba(19,34,56,.78),rgba(18,31,53,.82))}
+[data-theme="dark"] .settings-profile-parity-card{background:linear-gradient(180deg,rgba(29,44,67,.98),rgba(19,32,54,.96));border-color:rgba(94,218,255,.2);box-shadow:0 24px 60px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.08)}
 [data-theme="dark"] .settings-voice-number,[data-theme="dark"] .settings-voice-shortcut-capture{background:rgba(11,24,44,.72);border-color:rgba(94,218,255,.24)}
 [data-theme="dark"] .settings-voice-shortcut-clear,[data-theme="dark"] .settings-voice-close{background:rgba(11,24,44,.52);border-color:rgba(94,218,255,.2)}
 #settingsCopyDeviceBtn{transform:translateX(-3px)}
@@ -3239,10 +3242,20 @@ body.queued-center-sort-active,body.queued-center-sort-active *{user-select:none
 .settings-actions-right{margin-left:auto}
 .settings-onboarding-toggle{display:inline-flex;align-items:center;gap:10px;padding:0;border:none;background:none;color:var(--text-secondary);cursor:pointer;transition:var(--transition)}
 .settings-onboarding-toggle:hover,.settings-onboarding-toggle:focus-visible{color:var(--text-primary);outline:none}
+.settings-onboarding-toggle:disabled{cursor:not-allowed;opacity:.58}
 .settings-onboarding-toggle-label{font-size:12px;font-weight:600;letter-spacing:.01em}
 .settings-onboarding-toggle-box{width:22px;height:22px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;background:rgba(var(--accent-rgb),.1);box-shadow:inset 0 0 0 1px rgba(124,152,214,.22);color:var(--accent);font-size:14px;font-weight:800;line-height:1;transition:var(--transition)}
 .settings-onboarding-toggle.off .settings-onboarding-toggle-box{background:rgba(255,90,107,.1);box-shadow:inset 0 0 0 1px rgba(255,90,107,.22);color:#ff5a6b}
 .settings-onboarding-toggle:hover .settings-onboarding-toggle-box,.settings-onboarding-toggle:focus-visible .settings-onboarding-toggle-box{transform:translateY(-1px)}
+.settings-profile-parity-overlay{position:absolute;inset:14px;display:flex;align-items:center;justify-content:center;padding:8px;box-sizing:border-box;background:linear-gradient(180deg,rgba(238,246,255,.74),rgba(228,239,255,.78));backdrop-filter:blur(10px) saturate(138%);-webkit-backdrop-filter:blur(10px) saturate(138%);border-radius:20px;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .22s ease,visibility 0s linear .22s;z-index:42}
+.settings-profile-parity-overlay.show{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .22s ease,visibility 0s linear 0s}
+.settings-panel.profile-parity-confirm-active{width:min(470px,calc(100vw - 40px));max-height:none;padding:0;background:transparent;border-color:transparent;box-shadow:none;overflow:visible}
+.settings-panel.profile-parity-confirm-active .settings-form{opacity:0;transform:translateY(-12px) scale(.985);filter:blur(7px);pointer-events:none;user-select:none;max-height:0;overflow:hidden;margin:0}
+.settings-panel.profile-parity-confirm-active .settings-profile-parity-overlay{position:relative;inset:auto;padding:0;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;border-radius:0}
+.settings-profile-parity-card{width:min(430px,100%);display:flex;flex-direction:column;gap:16px;padding:20px 20px 16px;border-radius:24px;border:1px solid rgba(var(--accent-rgb),.18);background:linear-gradient(180deg,rgba(255,252,249,.96),rgba(249,236,226,.92));box-shadow:0 24px 60px rgba(91,34,29,.16),inset 0 1px 0 rgba(255,255,255,.82);transform:translateY(10px) scale(.98);transition:transform .24s cubic-bezier(.22,1,.36,1),opacity .24s ease}
+.settings-profile-parity-overlay.show .settings-profile-parity-card{transform:translateY(0) scale(1)}
+.settings-profile-parity-message{color:var(--text-primary);font-size:16px;font-weight:700;line-height:1.5}
+.settings-profile-parity-actions{display:flex;justify-content:flex-end;gap:8px}
 .btn{padding:8px 18px;border-radius:14px;border:none;font-size:13px;cursor:pointer;transition:var(--transition)}
 .btn-primary{background:linear-gradient(135deg,var(--accent),rgb(var(--accent-soft-rgb)));color:#fff;box-shadow:0 12px 28px rgba(var(--accent-soft-rgb),.24)}
 .btn-primary:hover{background:var(--accent-hover)}
@@ -3354,6 +3367,8 @@ body.queued-center-sort-active,body.queued-center-sort-active *{user-select:none
 .settings-secret-host-status{min-height:18px;font-size:12px;color:var(--text-secondary)}
 .settings-secret-host-status.error{color:var(--error)}
 .settings-secret-host-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+#runtimeDeviceIdCard .settings-actions{margin-top:0}
+#runtimeDeviceIdView[hidden],#runtimeDeviceIdEditor[hidden],#runtimeDeviceIdViewFooter[hidden],#runtimeDeviceIdFooter[hidden]{display:none!important}
 [data-theme="dark"] .settings-secret-host-layer{background:rgba(8,15,29,.62)}
 [data-theme="dark"] .settings-secret-host-card{box-shadow:0 26px 60px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.08)}
 .agent-select-wrap{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:6px;row-gap:4px;align-items:center}
@@ -6474,7 +6489,7 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
       <div class="consume-title-wrap">
         <div class="consume-kicker">Token Usage</div>
         <div class="consume-title" id="consumeTitle">Token 用量</div>
-        <div class="consume-subtitle" id="consumeSubtitle">默认查询最近 7 天的消费明细，可切换查看聚合维度。</div>
+        <div class="consume-subtitle" id="consumeSubtitle">默认查询最近 7 天的消耗明细，实际费用以服务商账单为准。</div>
       </div>
       <button class="consume-close" id="consumeCloseBtn" type="button" onclick="closeConsumeOverlay()" aria-label="关闭 Token 用量浮层">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -7603,7 +7618,7 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
           <button class="settings-copy-btn settings-host-btn" id="settingsHostBtn" type="button" onclick="openRuntimeHostPanelFromSettings()" title="修改服务地址" aria-label="修改服务地址" hidden>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h.01M7 12h.01M7 16h.01M11 8h6M11 12h6M11 16h6"/></svg>
           </button>
-          <button class="settings-copy-btn" id="settingsCopyDeviceBtn" type="button" onclick="copyRuntimeDeviceId()" title="复制 DeviceID，也可使用 integration api device-id">
+          <button class="settings-copy-btn" id="settingsCopyDeviceBtn" type="button" onclick="openRuntimeDevicePanelFromSettings()" title="查看 DeviceID" aria-label="查看 DeviceID">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="10" height="10" rx="2"/><path d="M15 9V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/></svg>
           </button>
           <button class="settings-copy-btn settings-env-btn" id="settingsEnvironmentBtn" type="button" onclick="openSystemEnvironmentPanel()" title="系统环境变量" aria-label="系统环境变量">
@@ -7674,7 +7689,7 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
                   </div>
                   <div class="model-dropdown swarm-model-dropdown" id="swarmModelDropdown"></div>
                 </div>
-                <button class="swarm-save" id="swarmSaveBtn" onclick="saveSwarmConfig()">确认</button>
+                <button class="swarm-save" id="swarmSaveBtn" onclick="saveSwarmConfig()">保存</button>
               </div>
             </div>
             <div class="swarm-model-hint" id="swarmModelHint"></div>
@@ -7687,7 +7702,7 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
                 <span>外部设备连接</span>
               </div>
               <div class="swarm-inline-controls">
-                <button class="swarm-save" id="remoteSaveBtn" onclick="saveRemoteConfig()">确认</button>
+                <button class="swarm-save" id="remoteSaveBtn" onclick="saveRemoteConfig()">保存</button>
               </div>
             </div>
             <div class="remote-list" id="remoteDeviceList"></div>
@@ -7717,6 +7732,10 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
             <span class="settings-onboarding-toggle-box" id="settingsOnboardingToggleBox">✓</span>
             <span class="settings-onboarding-toggle-label">新手引导</span>
           </button>
+          <button class="settings-onboarding-toggle off" id="settingsProfileParityToggle" type="button" onclick="toggleSettingsProfileParityEnabled()" aria-pressed="false" title="修改后需保存才会生效" disabled>
+            <span class="settings-onboarding-toggle-box" id="settingsProfileParityToggleBox">×</span>
+            <span class="settings-onboarding-toggle-label">全面记忆</span>
+          </button>
         </div>
         <div class="settings-actions-right">
           <button class="btn btn-secondary" onclick="closeSettings()">取消</button>
@@ -7724,6 +7743,15 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
         </div>
       </div>
     </form>
+    <div class="settings-profile-parity-overlay" id="settingsProfileParityOverlay" aria-hidden="true" onclick="handleSettingsProfileParityOverlayClick(event)">
+      <div class="settings-profile-parity-card" id="settingsProfileParityCard" role="dialog" aria-modal="true" aria-describedby="settingsProfileParityMessage" tabindex="-1" onclick="event.stopPropagation()">
+        <div class="settings-profile-parity-message" id="settingsProfileParityMessage">开启后将不再过滤噪音记忆</div>
+        <div class="settings-profile-parity-actions">
+          <button class="btn btn-secondary" type="button" onclick="resolveSettingsProfileParityConfirm(false)">取消</button>
+          <button class="btn btn-primary" type="button" onclick="resolveSettingsProfileParityConfirm(true)">确认</button>
+        </div>
+      </div>
+    </div>
     <div class="settings-env-overlay" id="systemEnvironmentOverlay" aria-hidden="true" onclick="handleSystemEnvironmentOverlayClick(event)">
       <div class="settings-env-card" id="systemEnvironmentCard" onclick="event.stopPropagation()">
         <div class="settings-env-head">
@@ -8032,6 +8060,35 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
       <button class="btn btn-primary settings-local-server-start-btn" type="button" id="runtimeLocalServerStartBtn" onclick="startOrRestartRuntimeLocalServer()" hidden>启动</button>
     </div>
     <pre class="settings-local-server-log" id="runtimeLocalServerLog" hidden></pre>
+  </div>
+</div>
+<div class="overlay settings-secret-host-layer" id="runtimeDeviceIdLayer" data-overlay-base data-overlay-domain="center" data-overlay-order="29" aria-hidden="true" onclick="handleRuntimeDeviceLayerClick(event)">
+  <div class="settings-secret-host-card" id="runtimeDeviceIdCard" role="dialog" aria-modal="true" aria-labelledby="runtimeDeviceIdTitle" onclick="event.stopPropagation()">
+    <div class="settings-secret-host-head">
+      <div><h4 id="runtimeDeviceIdTitle">Device ID</h4></div>
+      <button class="settings-copy-btn" type="button" id="runtimeDeviceIdCloseBtn" onclick="closeRuntimeDevicePanel()" title="关闭" aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div id="runtimeDeviceIdView">
+      <div><div class="settings-secret-host-current" id="runtimeDeviceIdCurrent">加载中...</div></div>
+    </div>
+    <div id="runtimeDeviceIdEditor" hidden>
+      <input class="form-select settings-secret-host-input" id="runtimeDeviceIdInput" type="text" aria-label="DeviceID" placeholder="请输入 DeviceID" autocomplete="off" autocapitalize="off" spellcheck="false">
+    </div>
+    <div class="settings-secret-host-status" id="runtimeDeviceIdStatus" role="status" aria-live="polite"></div>
+    <div class="settings-actions" id="runtimeDeviceIdViewFooter">
+      <div class="settings-actions-right">
+        <button class="btn btn-secondary" type="button" id="runtimeDeviceIdCopyBtn" onclick="copyRuntimeDeviceIdFromPanel()">复制</button>
+        <button class="btn btn-primary" type="button" id="runtimeDeviceIdEditBtn" onclick="editRuntimeDeviceId()">修改</button>
+      </div>
+    </div>
+    <div class="settings-actions" id="runtimeDeviceIdFooter" hidden>
+      <div class="settings-actions-right">
+        <button class="btn btn-secondary" type="button" id="runtimeDeviceIdCancelBtn" onclick="closeRuntimeDevicePanel()">取消</button>
+        <button class="btn btn-primary" type="button" id="runtimeDeviceIdSaveBtn" onclick="saveRuntimeDeviceId()">保存</button>
+      </div>
+    </div>
   </div>
 </div>
 <div class="skill-extract-overlay" id="skillExtractRangeOverlay" data-overlay-base data-overlay-domain="center" data-overlay-order="29" onclick="handleSkillExtractOverlayClick(event,'range')" aria-hidden="true">
@@ -9101,7 +9158,7 @@ let state = {
   activeChat: null,
   chats: {},       // {id: {id, messages:[], lastMsg:''}}
   chatOrder: [],   // ordered ids
-  settings: { agentId: '', models: {}, knowledgeDisableByAgent: {}, voice: normalizeVoiceSettings(null) },
+  settings: { agentId: '', models: {}, knowledgeDisableByAgent: {}, voice: normalizeVoiceSettings(null), profileParity: false },
   selectedModel: null,
   displayedCount: 0,
   quickPlugins: [],
@@ -9137,6 +9194,9 @@ let onboardingState = {
   energySaverSnapshot: null
 };
 let settingsOnboardingDraftEnabled = null;
+let settingsProfileParityDraftEnabled = null;
+let settingsProfileParityLoaded = false;
+let settingsProfileParityLoadFailed = false;
 document.documentElement.setAttribute('data-energy-saver', 'off');
 document.documentElement.setAttribute('data-energy-saver-source', 'none');
 document.documentElement.setAttribute('data-low-power-rendering', 'off');
@@ -10312,7 +10372,7 @@ function syncConsumeModeUI() {
   if (voiceBtn) voiceBtn.hidden = voiceMode || !consumeState.voiceAvailable;
   if (modelBtn) modelBtn.hidden = !voiceMode;
   if (title) title.textContent = voiceMode ? '语音费用' : 'Token 用量';
-  if (subtitle) subtitle.textContent = voiceMode ? '当前查询范围内的语音识别费用明细。' : '默认查询最近 7 天的消费明细，可切换查看聚合维度。';
+  if (subtitle) subtitle.textContent = voiceMode ? '当前查询范围内的语音识别费用明细。' : '默认查询最近 7 天的消耗明细，实际费用以服务商账单为准。';
 }
 
 function switchConsumeMode(mode) {
@@ -14763,7 +14823,7 @@ function getOnboardingStepConfig(step) {
       return {
         domain: 'center',
         selector: '#swarmSaveBtn',
-        message: '配置完后点击确认即可立即保存。',
+        message: '配置完成后点击“保存”即可生效。',
         actionLabel: '知道了',
         padding: 8,
         highlightPadding: 12,
@@ -14831,7 +14891,7 @@ function getOnboardingStepConfig(step) {
       return {
         domain: 'center',
         selector: '#remoteSaveBtn',
-        message: '点击确认。',
+        message: '点击“保存”。',
         actionLabel: '知道了',
         padding: 8,
         highlightPadding: 12,
@@ -16660,6 +16720,7 @@ const ONBOARDING_CENTER_FLOAT_CONTAINER_SELECTORS = [
   '#shutdownConfirmOverlay',
   '#shutdownOverlay',
   '#runtimeHostLayer',
+  '#runtimeDeviceIdLayer',
   '#fileEditorOverlay',
   '#canvasEditorOverlay',
   '#vfsEditTourEditorPanel',
@@ -16872,6 +16933,9 @@ function hideExclusiveOverlayById(id) {
       return true;
     case 'runtimeHostLayer':
       closeRuntimeHostPanel();
+      return true;
+    case 'runtimeDeviceIdLayer':
+      closeRuntimeDevicePanel();
       return true;
     case 'installAppOverlay':
       closeInstallAppPopover();
@@ -41241,6 +41305,8 @@ let runtimeDeviceIdCache = '';
 let runtimeDeviceIdRequest = null;
 let runtimeDeviceIdCopyHintTimer = null;
 let runtimeDeviceIdCopyHintSeq = 0;
+let runtimeDeviceIdCurrentValue = '';
+let runtimeDeviceIdRequestPending = false;
 let systemEnvironmentDraft = null;
 let systemEnvironmentDetected = {};
 let systemEnvironmentInitialPayload = {};
@@ -42274,6 +42340,141 @@ async function readRuntimeDeviceId(force) {
   } finally {
     runtimeDeviceIdRequest = null;
   }
+}
+
+function getRuntimeDeviceIdLayer() {
+  return document.getElementById('runtimeDeviceIdLayer');
+}
+
+function setRuntimeDeviceIdStatus(message, isError) {
+  const el = document.getElementById('runtimeDeviceIdStatus');
+  if (!el) return;
+  el.textContent = message || '';
+  el.classList.toggle('error', !!(isError && message));
+}
+
+function setRuntimeDeviceIdPending(pending) {
+  runtimeDeviceIdRequestPending = !!pending;
+  ['runtimeDeviceIdCopyBtn', 'runtimeDeviceIdEditBtn', 'runtimeDeviceIdCancelBtn', 'runtimeDeviceIdSaveBtn', 'runtimeDeviceIdCloseBtn'].forEach(id => {
+    const button = document.getElementById(id);
+    if (button) button.disabled = runtimeDeviceIdRequestPending;
+  });
+  const input = document.getElementById('runtimeDeviceIdInput');
+  if (input) input.disabled = runtimeDeviceIdRequestPending;
+}
+
+function setRuntimeDeviceIdEditing(editing) {
+  const isEditing = !!editing;
+  const view = document.getElementById('runtimeDeviceIdView');
+  const editor = document.getElementById('runtimeDeviceIdEditor');
+  const viewFooter = document.getElementById('runtimeDeviceIdViewFooter');
+  const footer = document.getElementById('runtimeDeviceIdFooter');
+  if (view) view.hidden = isEditing;
+  if (editor) editor.hidden = !isEditing;
+  if (viewFooter) viewFooter.hidden = isEditing;
+  if (footer) footer.hidden = !isEditing;
+}
+
+async function loadRuntimeDeviceIdInfo() {
+  setRuntimeDeviceIdPending(true);
+  setRuntimeDeviceIdStatus('', false);
+  try {
+    const deviceId = await readRuntimeDeviceId(true);
+    runtimeDeviceIdCurrentValue = deviceId;
+    const current = document.getElementById('runtimeDeviceIdCurrent');
+    const input = document.getElementById('runtimeDeviceIdInput');
+    if (current) current.textContent = deviceId;
+    if (input) input.value = deviceId;
+    return true;
+  } catch (error) {
+    setRuntimeDeviceIdStatus('读取 DeviceID 失败：' + (error && error.message ? error.message : '网络异常'), true);
+    return false;
+  } finally {
+    setRuntimeDeviceIdPending(false);
+  }
+}
+
+function openRuntimeDevicePanel() {
+  const layer = getRuntimeDeviceIdLayer();
+  const card = document.getElementById('runtimeDeviceIdCard');
+  if (!layer) return;
+  setRuntimeDeviceIdEditing(false);
+  showExclusiveOverlay(layer, card);
+  void loadRuntimeDeviceIdInfo();
+}
+
+function openRuntimeDevicePanelFromSettings() {
+  if (isOnboardingActive()) return;
+  if (startRemoteAgentTourOnboarding()) return;
+  closeSettings(true);
+  openRuntimeDevicePanel();
+}
+
+function closeRuntimeDevicePanel() {
+  const layer = getRuntimeDeviceIdLayer();
+  const card = document.getElementById('runtimeDeviceIdCard');
+  if (!layer) return;
+  setOverlayVisible(layer, false, card);
+  setRuntimeDeviceIdEditing(false);
+  setRuntimeDeviceIdPending(false);
+  setRuntimeDeviceIdStatus('', false);
+}
+
+function handleRuntimeDeviceLayerClick(event) {
+  if (event && event.target === event.currentTarget) closeRuntimeDevicePanel();
+}
+
+function editRuntimeDeviceId() {
+  if (runtimeDeviceIdRequestPending) return;
+  const input = document.getElementById('runtimeDeviceIdInput');
+  if (input) input.value = runtimeDeviceIdCurrentValue;
+  setRuntimeDeviceIdStatus('', false);
+  setRuntimeDeviceIdEditing(true);
+  if (input) {
+    input.focus();
+    input.select();
+  }
+}
+
+async function saveRuntimeDeviceId() {
+  if (runtimeDeviceIdRequestPending) return;
+  const input = document.getElementById('runtimeDeviceIdInput');
+  const deviceId = String(input && input.value || '').trim();
+  if (!deviceId) {
+    setRuntimeDeviceIdStatus('DeviceID 不能为空', true);
+    if (input) input.focus();
+    return;
+  }
+  setRuntimeDeviceIdPending(true);
+  setRuntimeDeviceIdStatus('', false);
+  try {
+    const response = await fetchExecApi('/api/deviceId', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deviceId })
+    });
+    let data = null;
+    try { data = await response.json(); } catch {}
+    if (!response.ok || !data || data.status !== 0) {
+      throw new Error((data && data.content) || ('保存失败: HTTP ' + response.status));
+    }
+    runtimeDeviceIdCurrentValue = String(data.deviceId || deviceId).trim();
+    runtimeDeviceIdCache = runtimeDeviceIdCurrentValue;
+    runtimeDeviceIdRequest = null;
+    const current = document.getElementById('runtimeDeviceIdCurrent');
+    if (current) current.textContent = runtimeDeviceIdCurrentValue;
+    closeRuntimeDevicePanel();
+  } catch (error) {
+    setRuntimeDeviceIdStatus('保存 DeviceID 失败：' + (error && error.message ? error.message : '网络异常'), true);
+  } finally {
+    setRuntimeDeviceIdPending(false);
+  }
+}
+
+function copyRuntimeDeviceIdFromPanel() {
+  if (runtimeDeviceIdRequestPending) return;
+  closeRuntimeDevicePanel();
+  void copyRuntimeDeviceId();
 }
 
 async function copyRuntimeDeviceId() {
@@ -46854,14 +47055,17 @@ function getRuntimeHostLayer() {
 }
 
 function readRuntimeLocalServerPrefs() {
-  const defaults = { enabled: false, port: '19876', previousHost: '', stopPending: false, stopPorts: [] };
+  const defaults = { enabled: false, port: '19876', previousHost: '', startSucceeded: false, startedPort: 0, stopPending: false, stopPorts: [] };
   try {
     const parsed = JSON.parse(localStorage.getItem(RUNTIME_LOCAL_SERVER_PREFS_KEY) || '{}');
+    const startSucceeded = parsed.startSucceeded === true;
     return {
       enabled: parsed.enabled === true,
       port: String(parsed.port || defaults.port),
       previousHost: String(parsed.previousHost || ''),
-      stopPending: parsed.stopPending === true,
+      startSucceeded,
+      startedPort: parseRuntimeLocalServerPort(String(parsed.startedPort || '')),
+      stopPending: startSucceeded && parsed.stopPending === true,
       stopPorts: Array.isArray(parsed.stopPorts)
         ? parsed.stopPorts.map(value => parseRuntimeLocalServerPort(String(value))).filter(Boolean)
         : []
@@ -47036,11 +47240,13 @@ function handleRuntimeLocalServerEnabledChange() {
     prefs.previousHost = String(input.value || '').trim();
   }
   if (prefs.enabled && !enabled) {
-    prefs.stopPending = true;
+    prefs.stopPending = prefs.startSucceeded;
     const activePorts = runtimeLocalServerLatestStatus && runtimeLocalServerLatestStatus.activeServicePorts;
-    prefs.stopPorts = Array.isArray(activePorts) && activePorts.length
+    prefs.stopPorts = !prefs.startSucceeded
+      ? []
+      : Array.isArray(activePorts) && activePorts.length
       ? activePorts.map(value => parseRuntimeLocalServerPort(String(value))).filter(Boolean)
-      : [runtimeLocalServerBaselinePort || parseRuntimeLocalServerPort(prefs.port)].filter(Boolean);
+      : [prefs.startedPort, runtimeLocalServerBaselinePort, parseRuntimeLocalServerPort(prefs.port)].filter(Boolean);
   }
   if (enabled) {
     prefs.stopPending = false;
@@ -47196,12 +47402,7 @@ function openRuntimeHostPanelFromSettings() {
 async function runtimeLocalServerPortsToStop() {
   if (!runtimeHostIsLocalEnabled()) return [];
   const prefs = readRuntimeLocalServerPrefs();
-  const previousStatus = runtimeLocalServerLatestStatus || {};
-  const previouslyActivePorts = Array.isArray(previousStatus.activeServicePorts)
-    ? previousStatus.activeServicePorts.map(value => parseRuntimeLocalServerPort(String(value))).filter(Boolean)
-    : [];
-  const configuredLocalService = isRuntimeLocalServerURL(runtimeHostCurrentValue);
-  if (!prefs.enabled && !prefs.stopPending && !configuredLocalService && !previouslyActivePorts.length && !previousStatus.occupied && !previousStatus.starting && !runtimeLocalServerStatusPending) return [];
+  if (!prefs.startSucceeded) return [];
 
   stopRuntimeLocalServerPolling();
   runtimeLocalServerStatusRefreshQueued = false;
@@ -47215,6 +47416,7 @@ async function runtimeLocalServerPortsToStop() {
   const configuredPort = configuredMatch ? parseRuntimeLocalServerPort(configuredMatch[1]) : 0;
   const candidatePorts = Array.from(new Set([
     selectedPort,
+    prefs.startedPort,
     previousPort,
     configuredPort,
     ...prefs.stopPorts
@@ -47241,7 +47443,9 @@ async function runtimeLocalServerPortsToStop() {
     occupied: activePorts.size > 0,
     activeServicePorts: Array.from(activePorts).sort((a, b) => a - b)
   });
-  if (!activePorts.size && prefs.stopPending) {
+  if (!activePorts.size) {
+    prefs.startSucceeded = false;
+    prefs.startedPort = 0;
     prefs.stopPending = false;
     prefs.stopPorts = [];
     saveRuntimeLocalServerPrefs(prefs);
@@ -47273,6 +47477,8 @@ async function stopRuntimeLocalServerBeforeHostChange() {
       starting: false
     });
     const prefs = readRuntimeLocalServerPrefs();
+    prefs.startSucceeded = false;
+    prefs.startedPort = 0;
     prefs.stopPending = false;
     prefs.stopPorts = [];
     saveRuntimeLocalServerPrefs(prefs);
@@ -47321,6 +47527,8 @@ async function saveRuntimeHostOverride() {
       throw new Error(data && data.content ? data.content : '保存失败');
     }
     if (runtimeHostIsLocalEnabled() && !localServiceEnabled) {
+      prefs.startSucceeded = false;
+      prefs.startedPort = 0;
       prefs.stopPending = false;
       prefs.stopPorts = [];
       saveRuntimeLocalServerPrefs(prefs);
@@ -47338,12 +47546,12 @@ async function saveRuntimeHostOverride() {
 async function resetRuntimeHostOverride() {
   if (!runtimeHostConfigIsAvailable()) return;
   if (runtimeHostRequestPending) return;
-  const localServiceEnabled = runtimeHostIsLocalEnabled() && readRuntimeLocalServerPrefs().enabled;
+  const prefs = readRuntimeLocalServerPrefs();
   setRuntimeHostPending(true);
   setRuntimeHostStatus('', false);
   let failurePrefix = '恢复默认服务地址失败：';
   try {
-    if (localServiceEnabled) {
+    if (prefs.startSucceeded) {
       failurePrefix = '停止本地服务失败，未恢复默认值：';
       await stopRuntimeLocalServerBeforeHostChange();
     }
@@ -47356,6 +47564,8 @@ async function resetRuntimeHostOverride() {
     if (runtimeHostIsLocalEnabled()) {
       const prefs = readRuntimeLocalServerPrefs();
       prefs.enabled = false;
+      prefs.startSucceeded = false;
+      prefs.startedPort = 0;
       prefs.stopPending = false;
       prefs.stopPorts = [];
       saveRuntimeLocalServerPrefs(prefs);
@@ -47619,6 +47829,8 @@ async function startOrRestartRuntimeLocalServer() {
       throw new Error('本地服务开关已关闭');
     }
     currentPrefs.port = String(port);
+    currentPrefs.startSucceeded = true;
+    currentPrefs.startedPort = port;
     currentPrefs.stopPending = false;
     currentPrefs.stopPorts = [];
     saveRuntimeLocalServerPrefs(currentPrefs);
@@ -47666,6 +47878,16 @@ async function autoStartRuntimeLocalServerOnAppLaunch() {
     if (state.starting) startRuntimeLocalServerLogPolling();
     await waitForRuntimeLocalServerReady(port, Math.max(1, startupDeadline - Date.now()));
 
+    const readyPrefs = readRuntimeLocalServerPrefs();
+    if (!readyPrefs.enabled || parseRuntimeLocalServerPort(readyPrefs.port) !== port) return;
+    if (!state.alreadyRunning || readyPrefs.startSucceeded) {
+      readyPrefs.startSucceeded = true;
+      readyPrefs.startedPort = port;
+      readyPrefs.stopPending = false;
+      readyPrefs.stopPorts = [];
+      saveRuntimeLocalServerPrefs(readyPrefs);
+    }
+
     const currentPrefs = readRuntimeLocalServerPrefs();
     if (!currentPrefs.enabled || parseRuntimeLocalServerPort(currentPrefs.port) !== port) return;
 
@@ -47681,6 +47903,10 @@ async function autoStartRuntimeLocalServerOnAppLaunch() {
     }
 
     currentPrefs.port = String(port);
+    if (!state.alreadyRunning || currentPrefs.startSucceeded) {
+      currentPrefs.startSucceeded = true;
+      currentPrefs.startedPort = port;
+    }
     currentPrefs.stopPending = false;
     currentPrefs.stopPorts = [];
     saveRuntimeLocalServerPrefs(currentPrefs);
@@ -47715,10 +47941,8 @@ function updateStandaloneButton() {
     : pending
       ? '正在切换当前端口访问模式'
       : enabled
-        ? '当前为单机模式，点击切换为协作模式，允许其他 IP 访问当前端口上的全部服务'
-        : (isRemoteSiteAccess()
-          ? '当前为协作模式，切换为单机模式会阻断远程访问；需要本机页面才能恢复'
-          : '当前为协作模式，点击切换为单机模式，只允许本机访问当前端口上的全部服务');
+        ? '切换为协作模式，联网操作'
+        : '切换为单机模式，本机操作';
   btn.hidden = !available;
   btn.disabled = !available || pending || locked;
   if (labelEl) labelEl.textContent = label;
@@ -47909,6 +48133,117 @@ function toggleSettingsOnboardingEnabled() {
   renderSettingsOnboardingToggle();
 }
 
+async function loadSettingsProfileParity() {
+  settingsProfileParityLoaded = false;
+  settingsProfileParityLoadFailed = false;
+  renderSettingsProfileParityToggle();
+  try {
+    const response = await fetch('/api/profile_parity', { cache: 'no-store' });
+    const data = await response.json();
+    if (!response.ok || !data || data.status !== 0 || typeof data.enabled !== 'boolean') {
+      throw new Error((data && data.content) || '读取全面记忆设置失败');
+    }
+    state.settings.profileParity = data.enabled;
+    settingsProfileParityLoaded = true;
+    return data.enabled;
+  } catch (error) {
+    settingsProfileParityLoadFailed = true;
+    return null;
+  }
+}
+
+async function saveSettingsProfileParity(enabled) {
+  const response = await fetch('/api/profile_parity', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled: !!enabled })
+  });
+  const data = await response.json();
+  if (!response.ok || !data || data.status !== 0 || typeof data.enabled !== 'boolean') {
+    throw new Error((data && data.content) || '保存全面记忆设置失败');
+  }
+  state.settings.profileParity = data.enabled;
+}
+
+function getSettingsProfileParityDraftEnabled() {
+  return typeof settingsProfileParityDraftEnabled === 'boolean'
+    ? settingsProfileParityDraftEnabled
+    : !!state.settings.profileParity;
+}
+
+function initSettingsProfileParityDraft() {
+  settingsProfileParityDraftEnabled = !!state.settings.profileParity;
+}
+
+function resetSettingsProfileParityDraft() {
+  settingsProfileParityDraftEnabled = null;
+  const panel = getSettingsPanel();
+  const overlay = document.getElementById('settingsProfileParityOverlay');
+  if (overlay) {
+    overlay.classList.remove('show');
+    overlay.setAttribute('aria-hidden', 'true');
+  }
+  if (panel) panel.classList.remove('profile-parity-confirm-active');
+}
+
+function renderSettingsProfileParityToggle() {
+  const toggle = document.getElementById('settingsProfileParityToggle');
+  const box = document.getElementById('settingsProfileParityToggleBox');
+  if (!toggle || !box) return;
+  const enabled = getSettingsProfileParityDraftEnabled();
+  const disabled = !settingsProfileParityLoaded || isRemoteReadonlySiteAccess();
+  toggle.disabled = disabled;
+  toggle.classList.toggle('off', !enabled);
+  toggle.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+  toggle.title = disabled
+    ? (settingsProfileParityLoadFailed ? '全面记忆设置读取失败，请重新打开设置' : '当前不可修改')
+    : (enabled ? '点击关闭全面记忆，保存后生效' : '点击开启全面记忆，确认后再保存生效');
+  box.textContent = enabled ? '✓' : '×';
+}
+
+function openSettingsProfileParityConfirm() {
+  if (!settingsProfileParityLoaded || isRemoteReadonlySiteAccess()) return;
+  const panel = getSettingsPanel();
+  const overlay = document.getElementById('settingsProfileParityOverlay');
+  const card = document.getElementById('settingsProfileParityCard');
+  if (!panel || !overlay) return;
+  panel.classList.add('profile-parity-confirm-active');
+  overlay.classList.add('show');
+  overlay.setAttribute('aria-hidden', 'false');
+  if (card instanceof HTMLElement) {
+    requestAnimationFrame(() => {
+      try { card.focus({ preventScroll: true }); } catch { card.focus(); }
+    });
+  }
+}
+
+function resolveSettingsProfileParityConfirm(confirmed) {
+  if (confirmed) settingsProfileParityDraftEnabled = true;
+  const panel = getSettingsPanel();
+  const overlay = document.getElementById('settingsProfileParityOverlay');
+  if (overlay) {
+    overlay.classList.remove('show');
+    overlay.setAttribute('aria-hidden', 'true');
+  }
+  if (panel) panel.classList.remove('profile-parity-confirm-active');
+  renderSettingsProfileParityToggle();
+}
+
+function handleSettingsProfileParityOverlayClick(event) {
+  if (!event || event.target !== event.currentTarget) return;
+  resolveSettingsProfileParityConfirm(false);
+}
+
+function toggleSettingsProfileParityEnabled() {
+  if (!settingsProfileParityLoaded || isRemoteReadonlySiteAccess()) return;
+  if (getSettingsProfileParityDraftEnabled()) {
+    settingsProfileParityDraftEnabled = false;
+    renderSettingsProfileParityToggle();
+    return;
+  }
+  openSettingsProfileParityConfirm();
+}
+
 function updateSettingsFooterActions() {
   const saveBtn = document.getElementById('settingsSaveBtn');
   if (!saveBtn) return;
@@ -47930,6 +48265,7 @@ async function openSettings() {
   hideModelSelectToast();
   hideInputReloadConfirm();
   closeRuntimeHostPanel();
+  closeRuntimeDevicePanel();
   closeURLSessionGuide();
   closeSystemEnvironmentPanel();
   closeVoiceConfigPanel();
@@ -47958,7 +48294,8 @@ async function openSettings() {
     fetchAgentList(),
     loadModelProviderCatalog(),
     loadTokenSettings(),
-    loadCooperationConfig()
+    loadCooperationConfig(),
+    loadSettingsProfileParity()
   ]);
   if (agents.length) {
     sel.innerHTML = '<option value="">请选择 Agent</option>' + agents.map(a => `<option value="${a}">${a}</option>`).join('');
@@ -47979,6 +48316,9 @@ async function openSettings() {
   renderModelEntries();
   renderSettingsAccessNote();
   renderSettingsOnboardingToggle();
+  initSettingsProfileParityDraft();
+  renderSettingsProfileParityToggle();
+  if (settingsProfileParityLoadFailed) setSettingsErrorMessage('全面记忆设置读取失败，请关闭并重新打开设置后再试');
   updateSettingsHostButton();
   updateSettingsFooterActions();
   promoteOnboardingToModelsIntro();
@@ -48012,12 +48352,14 @@ function closeSettings(force) {
   closeMediaConfigPanel({ force: true, restoreEntry: false, preserveDraft: false });
   closeModelCurlImportPanel({ restoreFocus: false });
   closeRuntimeHostPanel();
+  closeRuntimeDevicePanel();
   hideNewAgentInput();
   clearSettingsErrorState();
   hideAgentImportChooser();
   resetAgentImportInputs();
   setOverlayVisible(document.getElementById('settingsOverlay'), false, getSettingsPanel());
   resetSettingsOnboardingDraft();
+  resetSettingsProfileParityDraft();
   hideSwarmPanel();
   hideRemotePanel();
   _swarmConfigLoadSeq++;
@@ -51023,7 +51365,7 @@ function syncSwarmSaveButtonState() {
   const btn = document.getElementById('swarmSaveBtn');
   if (!btn) return;
   btn.disabled = !!swarmConfigSaveInFlight;
-  btn.textContent = swarmConfigSaveInFlight ? '保存中...' : '确认';
+  btn.textContent = swarmConfigSaveInFlight ? '保存中...' : '保存';
 }
 
 function setPendingSwarmConfigSave(agentId, draft) {
@@ -53800,7 +54142,7 @@ function showSettingsSaveDraftConfirm(action) {
     if (title) title.textContent = '更新蜂群配置';
     if (description) description.textContent = '是否更新当前 Agent 的蜂群配置？';
     if (cancelBtn) cancelBtn.textContent = '取消';
-    if (confirmBtn) confirmBtn.textContent = '更新';
+    if (confirmBtn) confirmBtn.textContent = '保存';
   }
   setOverlayVisible(overlay, true, panel);
   window.setTimeout(() => confirmBtn && confirmBtn.focus({ preventScroll: true }), 0);
@@ -53854,6 +54196,11 @@ async function saveSettingsAsync() {
   if (isVoiceInputSessionLocked() || isRemoteReadonlySiteAccess()) return;
   const agentId = document.getElementById('agentSelect').value;
   const nextOnboardingEnabled = getSettingsOnboardingDraftEnabled();
+  const nextProfileParityEnabled = getSettingsProfileParityDraftEnabled();
+  if (settingsProfileParityLoadFailed && nextProfileParityEnabled !== !!state.settings.profileParity) {
+    setSettingsErrorMessage('全面记忆设置读取失败，请关闭并重新打开设置后再试');
+    return;
+  }
   if (!agentId) { setSettingsErrorMessage('Agent 为必填项'); return; }
   clearSettingsErrorState();
   const entries = document.querySelectorAll('#modelEntries .model-entry');
@@ -54003,6 +54350,14 @@ async function saveSettingsAsync() {
       }
     } catch (e) {
       setSettingsErrorMessage('保存 Agent 配置失败：' + (e && e.message ? e.message : '网络异常'));
+      return;
+    }
+  }
+  if (settingsProfileParityLoaded && nextProfileParityEnabled !== !!state.settings.profileParity) {
+    try {
+      await saveSettingsProfileParity(nextProfileParityEnabled);
+    } catch (error) {
+      setSettingsErrorMessage((error && error.message) || '保存全面记忆设置失败');
       return;
     }
   }
@@ -63707,6 +64062,8 @@ function resolveOverlayCancelButton(scope) {
   switch (String(scope.id || '').trim()) {
     case 'settingsOverlay':
       return findVisibleButton(scope, ['.settings-actions .btn-secondary']) || findVisibleButtonByText(scope, ['取消']);
+    case 'runtimeDeviceIdLayer':
+      return findVisibleButton(scope, ['#runtimeDeviceIdCancelBtn', '#runtimeDeviceIdCloseBtn']) || findVisibleButtonByText(scope, ['取消', '关闭']);
     case 'fileEditorOverlay':
       return findVisibleButton(scope, ['.file-editor-actions .btn-secondary', '.file-editor-close']) || findVisibleButtonByText(scope, ['取消']);
     case 'canvasEditorOverlay':
@@ -63826,6 +64183,8 @@ function resolveOverlayConfirmButton(scope, target) {
       return findVisibleButton(scope, ['#messageEditSendBtn']) || findVisibleButtonByText(scope, ['发送']);
     case 'runtimeHostLayer':
       return findVisibleButton(scope, ['#runtimeHostSaveBtn']) || findVisibleButtonByText(scope, ['保存']);
+    case 'runtimeDeviceIdLayer':
+      return findVisibleButton(scope, ['#runtimeDeviceIdSaveBtn']) || findVisibleButtonByText(scope, ['保存']);
     case 'installAppOverlay':
       return findVisibleButton(scope, ['#installAppConfirmBtn']) || findVisibleButtonByText(scope, ['确认']);
     case 'soulTidyOverlay':

@@ -13,6 +13,31 @@ import (
 	"time"
 )
 
+func TestResolveAgentCLIDeviceIDPrefersSavedSetting(t *testing.T) {
+	appDir := t.TempDir()
+	db, err := sql.Open("sqlite", filepath.Join(appDir, "data"))
+	if err != nil {
+		t.Fatalf("open settings db: %v", err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`CREATE TABLE integration_persistent_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`); err != nil {
+		t.Fatalf("create settings table: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO integration_persistent_settings(key, value) VALUES('device_id', 'saved-device')`); err != nil {
+		t.Fatalf("insert saved device ID: %v", err)
+	}
+
+	if got, err := resolveAgentCLIDeviceID(appDir, "flag-device"); err != nil || got != "saved-device" {
+		t.Fatalf("resolved device ID = %q, err=%v; want saved-device", got, err)
+	}
+	if _, err := db.Exec(`DELETE FROM integration_persistent_settings WHERE key = 'device_id'`); err != nil {
+		t.Fatalf("delete saved device ID: %v", err)
+	}
+	if got, err := resolveAgentCLIDeviceID(appDir, "flag-device"); err != nil || got != "flag-device" {
+		t.Fatalf("fallback device ID = %q, err=%v; want flag-device", got, err)
+	}
+}
+
 func TestGetAgentOutputIncludesGitField(t *testing.T) {
 	root := filepath.Join(".", "test-case")
 	data, err := GetAgentOutput(root, "test-device", 0*time.Millisecond)

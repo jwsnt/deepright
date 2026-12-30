@@ -60,6 +60,34 @@ func TestSetDeviceIDHeaderPreservesCamelCase(t *testing.T) {
 	}
 }
 
+func TestProxyCurrentDeviceIDRefreshesSavedSetting(t *testing.T) {
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "data"))
+	if err != nil {
+		t.Fatalf("open settings db: %v", err)
+	}
+	defer db.Close()
+	originalDBOpen := proxyPersistentSettingsDBOpenFn
+	proxyPersistentSettingsDBOpenFn = func() (*sql.DB, error) { return db, nil }
+	t.Cleanup(func() { proxyPersistentSettingsDBOpenFn = originalDBOpen })
+
+	proxy := &ProxyServer{DeviceID: "flag-device", refreshDeviceIDFromStore: true}
+	if got := proxy.currentDeviceID(); got != "flag-device" {
+		t.Fatalf("initial device ID = %q, want flag-device", got)
+	}
+	if err := writeProxyPersistentDeviceID("saved-device"); err != nil {
+		t.Fatalf("save device ID: %v", err)
+	}
+	if got := proxy.currentDeviceID(); got != "saved-device" {
+		t.Fatalf("device ID after save = %q, want saved-device", got)
+	}
+	if err := writeProxyPersistentDeviceID("updated-by-another-process"); err != nil {
+		t.Fatalf("update device ID: %v", err)
+	}
+	if got := proxy.currentDeviceID(); got != "updated-by-another-process" {
+		t.Fatalf("device ID after external update = %q, want updated-by-another-process", got)
+	}
+}
+
 func TestInjectAgentAutoUpdateDisableMetadata(t *testing.T) {
 	metadata := &AgentOutput{Agents: []Agent{
 		{AgentID: "locked", SoulUpdateDisable: true, UserUpdateDisable: true},
@@ -691,7 +719,8 @@ func TestProxyInjectsMetadataAndPreservesFields(t *testing.T) {
 	reqBody := `{
 		"model": "gpt-4",
 		"messages": [{"role":"user","content":"HELLO WORLD"}],
-		"stream": true
+		"stream": true,
+		"metadata": {"deviceId":"forged-device"}
 	}`
 	req, _ := http.NewRequest("POST", proxyServer.URL+"/v1/chat/completions",
 		strings.NewReader(reqBody))
@@ -744,6 +773,9 @@ func TestProxyInjectsMetadataAndPreservesFields(t *testing.T) {
 	meta, ok := capturedBody["metadata"].(map[string]interface{})
 	if !ok {
 		t.Fatal("metadata not injected")
+	}
+	if meta["deviceId"] != "test-device-123" {
+		t.Fatalf("metadata deviceId = %v, want test-device-123", meta["deviceId"])
 	}
 	knowledge, ok := meta["knowledge"].(map[string]interface{})
 	if !ok {

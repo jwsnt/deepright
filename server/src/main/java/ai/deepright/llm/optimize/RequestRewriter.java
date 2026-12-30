@@ -100,7 +100,7 @@ public class RequestRewriter implements ProviderRequestRewriter {
         this.requestFunCall.allowed(providerRequest, llmConfig, llmQuery);
         this.requestDiscard.discard(providerRequest, llmConfig, llmQuery);
         // LLMConfig配置当前节点是否需要总结，默认True（Summary节点及特殊节点需要跳过）
-        if (this.shouldRewrite(providerRequest, llmConfig, llmQuery)) {
+        if (!FeatureFlag.isTest(providerRequest.getMessage()) && this.shouldRewrite(providerRequest, llmConfig, llmQuery)) {
             // 先FunCall，可能会添加额外History
             this.compressFunCall(providerRequest, llmConfig, llmQuery);
             this.compressHistory(providerRequest, llmConfig, llmQuery);

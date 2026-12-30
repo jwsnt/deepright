@@ -44,7 +44,8 @@ type Agent = agentcore.Agent
 type AgentOutput = agentcore.Output
 
 var (
-	osExecutable = os.Executable
+	osExecutable                         = os.Executable
+	cliGetPersistentDeviceSettingsAppDir = "."
 )
 
 const (
@@ -165,6 +166,33 @@ func getAgentOutput(root string, deviceID string, ttl time.Duration) (*AgentOutp
 	cloned := *output
 	cloned.Dir = applicationDataDir(root)
 	return &cloned, nil
+}
+
+func resolveCliGetDeviceID(fallback string) (string, error) {
+	return resolveCliGetDeviceIDForAppDir(cliGetPersistentDeviceSettingsAppDir, fallback)
+}
+
+func resolveCliGetDeviceIDForAppDir(appDir, fallback string) (string, error) {
+	savedDeviceID, found, err := agentcore.ReadPersistentDeviceID(appDir)
+	if err != nil {
+		return "", err
+	}
+	if found {
+		return savedDeviceID, nil
+	}
+	if fallback = strings.TrimSpace(fallback); fallback != "" {
+		return fallback, nil
+	}
+	return generateDeviceID(), nil
+}
+
+func cloneAgentOutputWithDeviceID(metadata *AgentOutput, deviceID string) *AgentOutput {
+	if metadata == nil {
+		return nil
+	}
+	cloned := *metadata
+	cloned.DeviceID = strings.TrimSpace(deviceID)
+	return &cloned
 }
 
 // applicationDataDir resolves the application data root from the Agent root.
@@ -632,6 +660,11 @@ func setDeviceIDHeader(req *http.Request, deviceID string) {
 
 // Heartbeat sends agent metadata to cli/get and returns a task if available.
 func Heartbeat(client *http.Client, host string, metadata *AgentOutput) (*TaskContent, error) {
+	deviceID, err := resolveCliGetDeviceID(metadata.DeviceID)
+	if err != nil {
+		return nil, fmt.Errorf("read active device ID: %w", err)
+	}
+	metadata = cloneAgentOutputWithDeviceID(metadata, deviceID)
 	reqBody, _ := json.Marshal(GetRequest{
 		Model:    "",
 		Messages: []Message{{Role: "user", Content: ""}},
@@ -747,6 +780,11 @@ func ExecuteTask(task *TaskContent, terminal string) *ResultPayload {
 
 // PublishResult sends the execution result to cli/pub.
 func PublishResult(client *http.Client, host string, result *ResultPayload, metadata *AgentOutput) error {
+	deviceID, err := resolveCliGetDeviceID(metadata.DeviceID)
+	if err != nil {
+		return fmt.Errorf("read active device ID: %w", err)
+	}
+	metadata = cloneAgentOutputWithDeviceID(metadata, deviceID)
 	payloadResult := result
 	pendingInsertItems := result.Insert
 	if len(pendingInsertItems) == 0 {
@@ -1057,6 +1095,29 @@ func readCliGetConfigRaw() map[string]interface{} {
 		return raw
 	}
 	return map[string]interface{}{}
+}
+
+func configuredCliGetDeviceFromRaw(raw map[string]interface{}) string {
+	deviceID, _ := raw["device"].(string)
+	return strings.TrimSpace(deviceID)
+}
+
+func configuredCliGetSettingsAppDir(raw map[string]interface{}) string {
+	for _, key := range []string{"resources-dir", "app-dir"} {
+		if value, ok := raw[key].(string); ok && strings.TrimSpace(value) != "" {
+			if abs, err := filepath.Abs(strings.TrimSpace(value)); err == nil {
+				return abs
+			}
+			return filepath.Clean(strings.TrimSpace(value))
+		}
+	}
+	if value, ok := raw["app"].(string); ok && strings.TrimSpace(value) != "" {
+		if abs, err := filepath.Abs(filepath.Dir(strings.TrimSpace(value))); err == nil {
+			return abs
+		}
+		return filepath.Clean(filepath.Dir(strings.TrimSpace(value)))
+	}
+	return "."
 }
 
 func configuredSandboxAppFromRaw(raw map[string]interface{}) string {
@@ -1531,6 +1592,10 @@ func main() {
 		os.Exit(1)
 	}
 	startupConfig := readCliGetConfigRaw()
+	cliGetPersistentDeviceSettingsAppDir = configuredCliGetSettingsAppDir(startupConfig)
+	if strings.TrimSpace(cfg.Device) == "" {
+		cfg.Device = configuredCliGetDeviceFromRaw(startupConfig)
+	}
 	configuredSleepMs, configuredAwaitMs, configuredCheck := configuredHeartbeatSettingsFromRaw(startupConfig)
 	if !sleepProvided {
 		cfg.SleepMs = configuredSleepMs
@@ -1611,7 +1676,14 @@ func main() {
 			continue
 		}
 		stateLogger.transition(heartbeatStateFetch, "heartbeat")
-		metadata, err := getAgentOutput(cfg.AgentDir, cfg.Device, agentTTL)
+		deviceID, err := resolveCliGetDeviceID(cfg.Device)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "device ID lookup error: %v\n", err)
+			stateLogger.transition(heartbeatStateSleep, "device_id_lookup_error")
+			time.Sleep(sleepDur)
+			continue
+		}
+		metadata, err := getAgentOutput(cfg.AgentDir, deviceID, agentTTL)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "agent scan error: %v\n", err)
 			stateLogger.transition(heartbeatStateSleep, "agent_scan_error")

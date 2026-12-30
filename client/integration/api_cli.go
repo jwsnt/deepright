@@ -76,13 +76,13 @@ func printIntegrationAPIHelp() {
 	fmt.Println("  integration api <command> [options]")
 	fmt.Println("")
 	fmt.Println("Description:")
-	fmt.Println("  Expose Integration HTTP endpoints through CLI commands.")
+	fmt.Println("  Call Integration HTTP endpoints from the command line.")
 	fmt.Println("  Existing local CLI commands are reused when available; other commands call the local Integration HTTP service.")
 	fmt.Println("")
 	fmt.Println("Common options:")
-	fmt.Println("  --addr URL        Integration HTTP base address, default http://127.0.0.1:<runtime port>")
-	fmt.Println("  --port INT        Integration HTTP port; defaults to config/config.json port, then 8080")
-	fmt.Println("  --output PATH     Save response body to file instead of stdout (for download/knowledge etc.)")
+	fmt.Println("  --addr URL        Integration HTTP base address. Defaults to http://127.0.0.1:<runtime port>")
+	fmt.Println("  --port INT        Integration HTTP port. Defaults to the port in config/config.json, or 8080 if unset")
+	fmt.Println("  --output PATH     Save the response body to a file instead of writing it to stdout")
 	fmt.Println("")
 	fmt.Println("Commands:")
 	fmt.Println("  chat-completions      Call POST /v1/chat/completions")
@@ -102,38 +102,38 @@ func printIntegrationAPIHelp() {
 	fmt.Println("  del                   Call GET /api/del")
 	fmt.Println("  raw                   Call GET /api/raw")
 	fmt.Println("  file-last-update      Call GET /file/lastUpdate")
-	fmt.Println("  host                  Reuse the service-address CLI for /api/host")
-	fmt.Println("  standalone            Reuse existing runtime standalone CLI for /api/standalone")
+	fmt.Println("  host                  Read or update the service address through /api/host")
+	fmt.Println("  standalone            Read or update standalone mode through /api/standalone")
 	fmt.Println("  site-access           Call GET /api/site/access")
-	fmt.Println("  agent                 Agent-related endpoints")
+	fmt.Println("  agent                 Export, import, copy, or manage Agent files")
 	fmt.Println("  upload                Call POST /api/upload")
 	fmt.Println("  config                Call POST /api/config")
-	fmt.Println("  token                 GET/POST /api/token")
+	fmt.Println("  token                 Read or update the token store through /api/token")
 	fmt.Println("  consume               Call GET /api/consume")
-	fmt.Println("  message-insert        Message insert endpoints")
-	fmt.Println("  sandbox               Reuse existing sandbox CLI for /api/sandbox*")
-	fmt.Println("  connect               Connect endpoints")
-	fmt.Println("  cron                  Cron endpoints")
+	fmt.Println("  message-insert        Add, cancel, or list pending chat messages")
+	fmt.Println("  sandbox               Read or update sandbox settings through /api/sandbox endpoints")
+	fmt.Println("  connect               Manage third-party connection metadata, requests, and responses")
+	fmt.Println("  cron                  Create, query, or update cron tasks")
 	fmt.Println("  cancel                Call POST /api/cancel")
 	fmt.Println("  restore               Call POST /api/restore")
 	fmt.Println("  chat-session-log      Call GET /api/chat_session_log")
 	fmt.Println("  download              Call GET /api/download")
-	fmt.Println("  cmd                   Call POST /api/cmd")
-	fmt.Println("  kill                  Call POST /api/kill")
-	fmt.Println("  plugins               Plugin endpoints")
+	fmt.Println("  cmd                   Execute a command through POST /api/cmd")
+	fmt.Println("  kill                  Stop a running CLI process through POST /api/kill")
+	fmt.Println("  plugins               Manage plugins and read plugin logs")
 	fmt.Println("  skills-warning        Call GET /skills_warning")
 	fmt.Println("  install-app           Call GET /install_app")
-	fmt.Println("  log-round             Reuse existing /log_round CLI")
+	fmt.Println("  log-round             Export chat and CLI logs with the local log-round command")
 	fmt.Println("  log-skill             Call GET /log_skill")
 	fmt.Println("  log-skill-status      Call GET /log_skill_status")
 	fmt.Println("  knowledge             Call GET /knowledge[/path]")
 	fmt.Println("  knowledge-last-update Call GET /knowledge_lastUpdate")
 	fmt.Println("  knowledge-path        Call GET /knowledge_path")
-	fmt.Println("  whisper               Whisper audio transcription queue endpoints")
-	fmt.Println("  rembg                 Image subject extraction queue endpoints")
-	fmt.Println("  voxcpm                VoxCPM text-to-speech queue endpoints")
-	fmt.Println("  wav2lip               Person video lip-sync queue endpoints")
-	fmt.Println("  rvm                   Video subject extraction queue endpoints")
+	fmt.Println("  whisper               Queue and manage Whisper audio transcription tasks")
+	fmt.Println("  rembg                 Queue and manage image subject extraction tasks")
+	fmt.Println("  voxcpm                Queue and manage VoxCPM text-to-speech tasks")
+	fmt.Println("  wav2lip               Queue and manage video lip-sync tasks")
+	fmt.Println("  rvm                   Queue and manage video subject extraction tasks")
 	fmt.Println("")
 	fmt.Println("Examples:")
 	fmt.Println("  integration api heartbeat")
@@ -304,10 +304,10 @@ func integrationAPIHandleHTTPResult(stdout, stderr io.Writer, resp *http.Respons
 func newIntegrationAPICommonFlagSet(name, usage, description string, stderr io.Writer) (*flag.FlagSet, *string, *int, *string, *bool) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	addr := fs.String("addr", "", "integration HTTP base address")
-	port := fs.Int("port", 0, "integration HTTP port")
-	output := fs.String("output", "", "write response body to file")
-	pretty := fs.Bool("pretty", true, "pretty-print JSON responses")
+	addr := fs.String("addr", "", "Integration HTTP base address")
+	port := fs.Int("port", 0, "Integration HTTP port")
+	output := fs.String("output", "", "Write the response body to a file")
+	pretty := fs.Bool("pretty", true, "Format JSON responses with indentation")
 	fs.Usage = func() {
 		fmt.Fprintln(fs.Output(), "Usage:")
 		fmt.Fprintf(fs.Output(), "  %s\n", usage)
@@ -411,9 +411,9 @@ func loadIntegrationAPIRawBody(raw, path string) ([]byte, error) {
 func runIntegrationAPIRawBodyCLI(command, usage, description, method, path string, queryFlags []integrationAPIQueryFlag, args []string, stdout, stderr io.Writer) int {
 	fs, addr, port, output, pretty := newIntegrationAPICommonFlagSet("integration api "+command, usage, description, stderr)
 	valueFlags := addIntegrationAPIStringFlags(fs, queryFlags)
-	bodyRaw := fs.String("body", "", "raw request body")
-	bodyFile := fs.String("body-file", "", "read request body from file")
-	contentType := fs.String("content-type", "application/json", "request content-type")
+	bodyRaw := fs.String("body", "", "Raw request body")
+	bodyFile := fs.String("body-file", "", "Read the request body from a file")
+	contentType := fs.String("content-type", "application/json", "Content type of the request body")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -444,16 +444,16 @@ func printIntegrationAPIWhisperHelp(stdout io.Writer) {
 	fmt.Fprintln(stdout, "Usage:")
 	fmt.Fprintln(stdout, "  integration api whisper <check|list|create|cancel|restart|delete|log> [options]")
 	fmt.Fprintln(stdout, "")
-	fmt.Fprintln(stdout, "Description: Transcribe audio to text. This task shares the model queue with the other four task types; it stays queued while waiting for a slot and becomes running when a slot is available.")
+	fmt.Fprintln(stdout, "Description: Transcribe audio to text. These tasks share the model queue with four other task types and remain queued until a slot is available.")
 	fmt.Fprintln(stdout, "")
 	fmt.Fprintln(stdout, "Commands:")
-	fmt.Fprintln(stdout, "  check       Check whether the controlled environment can run Whisper")
-	fmt.Fprintln(stdout, "  list        List one Agent's transcription tasks, five tasks per page")
-	fmt.Fprintln(stdout, "  create      Queue one or more audio files in one Agent workspace")
+	fmt.Fprintln(stdout, "  check       Check whether the configured environment can run Whisper")
+	fmt.Fprintln(stdout, "  list        List one Agent's transcription tasks (five per page)")
+	fmt.Fprintln(stdout, "  create      Queue one or more audio files from an Agent workspace")
 	fmt.Fprintln(stdout, "  cancel      Cancel a queued or running task")
-	fmt.Fprintln(stdout, "  restart     Requeue one failed or cancelled task; previous logs are cleared")
-	fmt.Fprintln(stdout, "  delete      Delete one failed or cancelled task record; output files are preserved")
-	fmt.Fprintln(stdout, "  log         Read a task and its persisted execution log")
+	fmt.Fprintln(stdout, "  restart     Requeue a failed or cancelled task and clear its previous logs")
+	fmt.Fprintln(stdout, "  delete      Delete a failed or cancelled task record; output files are preserved")
+	fmt.Fprintln(stdout, "  log         Read task details and the saved execution log")
 	fmt.Fprintln(stdout, "")
 	fmt.Fprintln(stdout, "Examples:")
 	fmt.Fprintln(stdout, "  integration api whisper check")
@@ -562,7 +562,7 @@ func runIntegrationAPIWhisperTaskActionCLI(command, path, description string, ar
 }
 
 func runIntegrationAPIWhisperCLI(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 || strings.TrimSpace(args[0]) == "--help" || strings.TrimSpace(args[0]) == "-h" || strings.TrimSpace(args[0]) == "help" {
+	if len(args) == 0 || isIntegrationHelpToken(args[0]) {
 		printIntegrationAPIWhisperHelp(stdout)
 		return 0
 	}
@@ -610,16 +610,16 @@ func printIntegrationAPIRembgHelp(stdout io.Writer) {
 	fmt.Fprintln(stdout, "Usage:")
 	fmt.Fprintln(stdout, "  integration api rembg <check|list|create|cancel|restart|delete|log> [options]")
 	fmt.Fprintln(stdout, "")
-	fmt.Fprintln(stdout, "Description: Extract the subject from images. This task shares the model queue with the other four task types; it stays queued while waiting for a slot and becomes running when a slot is available.")
+	fmt.Fprintln(stdout, "Description: Extract the foreground subject from images. These tasks share the model queue with four other task types and remain queued until a slot is available.")
 	fmt.Fprintln(stdout, "")
 	fmt.Fprintln(stdout, "Commands:")
-	fmt.Fprintln(stdout, "  check       Check whether the controlled environment can run rembg")
-	fmt.Fprintln(stdout, "  list        List one Agent's image subject extraction tasks, five tasks per page")
-	fmt.Fprintln(stdout, "  create      Queue one or more image files in one Agent workspace")
+	fmt.Fprintln(stdout, "  check       Check whether the configured environment can run rembg")
+	fmt.Fprintln(stdout, "  list        List one Agent's image subject extraction tasks (five per page)")
+	fmt.Fprintln(stdout, "  create      Queue one or more image files from an Agent workspace")
 	fmt.Fprintln(stdout, "  cancel      Cancel a queued or running task")
-	fmt.Fprintln(stdout, "  restart     Requeue one failed or cancelled task; previous logs are cleared")
-	fmt.Fprintln(stdout, "  delete      Delete one failed or cancelled task record; source and output files are preserved")
-	fmt.Fprintln(stdout, "  log         Read a task and its persisted execution log")
+	fmt.Fprintln(stdout, "  restart     Requeue a failed or cancelled task and clear its previous logs")
+	fmt.Fprintln(stdout, "  delete      Delete a failed or cancelled task record; source and output files are preserved")
+	fmt.Fprintln(stdout, "  log         Read task details and the saved execution log")
 	fmt.Fprintln(stdout, "")
 	fmt.Fprintln(stdout, "Create options:")
 	fmt.Fprintln(stdout, "  --path PATH          Workspace-relative image path; may be repeated")
@@ -739,7 +739,7 @@ func runIntegrationAPIRembgTaskActionCLI(command, path, description string, args
 }
 
 func runIntegrationAPIRembgCLI(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 || strings.TrimSpace(args[0]) == "--help" || strings.TrimSpace(args[0]) == "-h" || strings.TrimSpace(args[0]) == "help" {
+	if len(args) == 0 || isIntegrationHelpToken(args[0]) {
 		printIntegrationAPIRembgHelp(stdout)
 		return 0
 	}
@@ -787,23 +787,23 @@ func printIntegrationAPIVoxCPMHelp(stdout io.Writer) {
 	fmt.Fprintln(stdout, "Usage:")
 	fmt.Fprintln(stdout, "  integration api voxcpm <check|list|create|cancel|restart|delete|log> [options]")
 	fmt.Fprintln(stdout, "")
-	fmt.Fprintln(stdout, "Description: Convert text to speech. This task shares the model queue with the other four task types; it stays queued while waiting for a slot and becomes running when a slot is available.")
+	fmt.Fprintln(stdout, "Description: Convert text to speech. These tasks share the model queue with four other task types and remain queued until a slot is available.")
 	fmt.Fprintln(stdout, "")
 	fmt.Fprintln(stdout, "Commands:")
-	fmt.Fprintln(stdout, "  check       Check whether the controlled environment can run VoxCPM")
-	fmt.Fprintln(stdout, "  list        List one Agent's text-to-speech tasks, five tasks per page")
+	fmt.Fprintln(stdout, "  check       Check whether the configured environment can run VoxCPM")
+	fmt.Fprintln(stdout, "  list        List one Agent's text-to-speech tasks (five per page)")
 	fmt.Fprintln(stdout, "  create      Queue one to five text-to-speech tasks")
 	fmt.Fprintln(stdout, "  cancel      Cancel a queued or running task")
-	fmt.Fprintln(stdout, "  restart     Requeue one failed or cancelled task; previous logs are cleared")
-	fmt.Fprintln(stdout, "  delete      Delete one failed or cancelled task record; source and output files are preserved")
-	fmt.Fprintln(stdout, "  log         Read a task and its persisted execution log")
+	fmt.Fprintln(stdout, "  restart     Requeue a failed or cancelled task and clear its previous logs")
+	fmt.Fprintln(stdout, "  delete      Delete a failed or cancelled task record; source and output files are preserved")
+	fmt.Fprintln(stdout, "  log         Read task details and the saved execution log")
 	fmt.Fprintln(stdout, "")
 	fmt.Fprintln(stdout, "Create options:")
 	fmt.Fprintln(stdout, "  --textPath PATH              Workspace-relative UTF-8 text path; may be repeated")
 	fmt.Fprintln(stdout, "  --referenceAudioPath PATH    Optional reference audio path; one value applies to all tasks,")
 	fmt.Fprintln(stdout, "                               or provide one value for each text path")
 	fmt.Fprintln(stdout, "  --scenario NAME              balanced (default), quality, fast, clean, warm_narration, or lively")
-	fmt.Fprintln(stdout, "  --control TEXT               Optional expression-style instruction; one value applies to all")
+	fmt.Fprintln(stdout, "  --control TEXT               Optional instruction for the speech style; one value applies to all")
 	fmt.Fprintln(stdout, "                               tasks, or provide one value for each text path")
 	fmt.Fprintln(stdout, "  --outputName NAME.wav        Required output name; batch tasks receive collision-safe names")
 	fmt.Fprintln(stdout, "")
@@ -929,7 +929,7 @@ func runIntegrationAPIVoxCPMTaskActionCLI(command string, args []string, stdout,
 }
 
 func runIntegrationAPIVoxCPMCLI(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 || strings.TrimSpace(args[0]) == "--help" || strings.TrimSpace(args[0]) == "-h" || strings.TrimSpace(args[0]) == "help" {
+	if len(args) == 0 || isIntegrationHelpToken(args[0]) {
 		printIntegrationAPIVoxCPMHelp(stdout)
 		return 0
 	}
@@ -966,7 +966,7 @@ func printIntegrationAPIAgentHelp() {
 }
 
 func runIntegrationAPIAgentCLI(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 || strings.TrimSpace(args[0]) == "--help" || strings.TrimSpace(args[0]) == "-h" || strings.TrimSpace(args[0]) == "help" {
+	if len(args) == 0 || isIntegrationHelpToken(args[0]) {
 		printIntegrationAPIAgentHelp()
 		return 0
 	}
@@ -1020,12 +1020,12 @@ func printIntegrationAPIConnectHelp() {
 	fmt.Println("  integration api connect <subcommand> [options]")
 	fmt.Println("")
 	fmt.Println("Notes:")
-	fmt.Println("  Reuses the existing integration connect CLI and maps commands to /api/connect/meta, /api/connect/request, and /api/connect/response.")
+	fmt.Println("  Reuses the existing Integration connect CLI and routes commands to /api/connect/meta, /api/connect/request, and /api/connect/response.")
 	fmt.Println("  Supported subcommands are meta-create/meta-update/meta-delete/meta-get/meta-list/add-request/request-list/add-response/response-list.")
 }
 
 func runIntegrationAPIConnectCLI(args []string) int {
-	if len(args) == 0 || strings.TrimSpace(args[0]) == "--help" || strings.TrimSpace(args[0]) == "-h" || strings.TrimSpace(args[0]) == "help" {
+	if len(args) == 0 || isIntegrationHelpToken(args[0]) {
 		printIntegrationAPIConnectHelp()
 		return 0
 	}
@@ -1044,12 +1044,12 @@ func printIntegrationAPICronHelp() {
 	fmt.Println("  integration api cron detail-status --agentId ID --detailId ID --status N [--addr URL]")
 	fmt.Println("")
 	fmt.Println("Notes:")
-	fmt.Println("  create/create-cron/detail-metadata/detail-list/delete/detail-delete reuse the existing cron CLI.")
+	fmt.Println("  create, create-cron, detail-metadata, detail-list, delete, and detail-delete reuse the existing cron CLI.")
 	fmt.Println("  detail-status calls /api/cron/detail/status through a running Integration HTTP service.")
 }
 
 func runIntegrationAPICronCLI(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 || strings.TrimSpace(args[0]) == "--help" || strings.TrimSpace(args[0]) == "-h" || strings.TrimSpace(args[0]) == "help" {
+	if len(args) == 0 || isIntegrationHelpToken(args[0]) {
 		printIntegrationAPICronHelp()
 		return 0
 	}
@@ -1100,12 +1100,12 @@ func printIntegrationAPIPluginsHelp() {
 	fmt.Println("  integration api plugins log --key KEY [--last N] [--output PATH]")
 	fmt.Println("")
 	fmt.Println("Notes:")
-	fmt.Println("  start/stop/exec/status reuse the existing plugins CLI.")
-	fmt.Println("  meta/config/log call the corresponding API through a running Integration HTTP service.")
+	fmt.Println("  start, stop, exec, and status reuse the existing plugins CLI.")
+	fmt.Println("  meta, config, and log call their corresponding endpoints through a running Integration HTTP service.")
 }
 
 func runIntegrationAPIPluginsCLI(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 || strings.TrimSpace(args[0]) == "--help" || strings.TrimSpace(args[0]) == "-h" || strings.TrimSpace(args[0]) == "help" {
+	if len(args) == 0 || isIntegrationHelpToken(args[0]) {
 		printIntegrationAPIPluginsHelp()
 		return 0
 	}
@@ -1156,16 +1156,16 @@ func runIntegrationAPIPluginsCLI(args []string, stdout, stderr io.Writer) int {
 
 func printIntegrationAPITokenHelp() {
 	fmt.Println("Usage:")
-	fmt.Println("  integration api token get [--addr URL]")
-	fmt.Println("  integration api token set --body-file PATH [--addr URL]")
+	fmt.Println("  integration api token get [--addr URL] [--port 8080]")
+	fmt.Println("  integration api token set --body-file PATH [--addr URL] [--port 8080]")
 	fmt.Println("")
 	fmt.Println("Notes:")
-	fmt.Println("  get calls GET /api/token.")
-	fmt.Println("  set calls POST /api/token; the request body must match the HTTP API schema.")
+	fmt.Println("  get reads the token store through GET /api/token.")
+	fmt.Println("  set updates the token store through POST /api/token. The request body must match the HTTP API schema.")
 }
 
 func runIntegrationAPITokenCLI(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 || strings.TrimSpace(args[0]) == "--help" || strings.TrimSpace(args[0]) == "-h" || strings.TrimSpace(args[0]) == "help" {
+	if len(args) == 0 || isIntegrationHelpToken(args[0]) {
 		printIntegrationAPITokenHelp()
 		return 0
 	}
@@ -1818,7 +1818,7 @@ func integrationAPICommonSimpleSpecs() map[string]integrationAPIGenericRequestSp
 }
 
 func runIntegrationAPICLI(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 || strings.TrimSpace(args[0]) == "--help" || strings.TrimSpace(args[0]) == "-h" || strings.TrimSpace(args[0]) == "help" {
+	if len(args) == 0 || isIntegrationHelpToken(args[0]) {
 		printIntegrationAPIHelp()
 		return 0
 	}

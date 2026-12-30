@@ -1,6 +1,7 @@
 package ai.deepright.workflow.assistant;
 
 import ai.deepright.cli.CliPrinter;
+import ai.deepright.feature.FeatureField;
 import ai.deepright.feature.FeatureFlag;
 import ai.deepright.llm.notifier.MultiSourceFlag;
 import ai.deepright.memory.MemoryService;
@@ -81,7 +82,7 @@ public class HistoryCloseAssistant extends PassageAssistant {
         // 关闭历史总结允许模型无变更时返回空正文；该标记只作用于本次内部请求，不改变全局默认校验。
         metadata.put(ProviderRequestService.KEY_INTERNAL + "allowedEmpty", true);
         metadata.put(ProviderRequestService.KEY_INTERNAL + "printReason", false);
-        metadata.remove(FeatureFlag.KEY_SITE);
+        metadata.remove(FeatureField.KEY_SITE);
         return metadata;
     }
 

@@ -1123,7 +1123,7 @@ func TestProxyChatCompletions(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(handleChatCompletions(cfg, proxyClient)))
 	defer server.Close()
 
-	reqBody := `{"model":"gpt-4","messages":[{"role":"user","content":"HELLO WORLD"}],"stream":true,"metadata":{"config":"/tmp/forged/config.json","version":"forged","theme":"cold","dir":"/tmp/forged","plugins":["browser"],"port":9999}}`
+	reqBody := `{"model":"gpt-4","messages":[{"role":"user","content":"HELLO WORLD"}],"stream":true,"metadata":{"config":"/tmp/forged/config.json","version":"forged","theme":"cold","dir":"/tmp/forged","plugins":["browser"],"port":9999,"deviceId":"forged-device"}}`
 	req, _ := http.NewRequest("POST", server.URL, strings.NewReader(reqBody))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer sk-test")
@@ -9984,6 +9984,34 @@ func TestIntegrationDeviceStateUsesFlagConfigThenSystem(t *testing.T) {
 	}
 	if generated != 3 {
 		t.Fatalf("system device generated %d times, want once per service startup", generated)
+	}
+}
+
+func TestIntegrationEffectiveDeviceIDRefreshesSavedSetting(t *testing.T) {
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "data"))
+	if err != nil {
+		t.Fatalf("open settings db: %v", err)
+	}
+	defer db.Close()
+	originalDBOpen := integrationPersistentHostDBOpenFn
+	integrationPersistentHostDBOpenFn = func() (*sql.DB, error) { return db, nil }
+	t.Cleanup(func() { integrationPersistentHostDBOpenFn = originalDBOpen })
+
+	cfg := &Config{DeviceState: newIntegrationDeviceState("flag-device", "config-device", "system-device")}
+	if got := cfg.effectiveDeviceID(); got != "flag-device" {
+		t.Fatalf("initial effective device ID = %q, want flag-device", got)
+	}
+	if err := writeIntegrationPersistentDeviceID("saved-device"); err != nil {
+		t.Fatalf("save device ID: %v", err)
+	}
+	if got := cfg.effectiveDeviceID(); got != "saved-device" {
+		t.Fatalf("effective device ID after save = %q, want saved-device", got)
+	}
+	if err := writeIntegrationPersistentDeviceID("updated-by-another-process"); err != nil {
+		t.Fatalf("update device ID: %v", err)
+	}
+	if got := cfg.effectiveDeviceID(); got != "updated-by-another-process" {
+		t.Fatalf("effective device ID after external update = %q, want updated-by-another-process", got)
 	}
 }
 

@@ -13,12 +13,11 @@ public class FeatureFlag {
 
     public static final Pattern WINDOWS_DRIVE_PATH = Pattern.compile("^[A-Za-z]:[\\\\/].*");
 
-    // 是否为主动更新知识库请求
-    public static final String KEY_KNOWLEDGE_COMMIT = "knowledge_commit";
-
     public static final String KEY_SOUL_UPDATE = "soul_update_disable";
 
     public static final String KEY_USER_UPDATE = "user_update_disable";
+
+    public static final String KEY_PROFILE_PARITY = "profile_parity";
 
     // 是否为主动更新偏好请求
     public static final String KEY_PROFILE_COMMIT = "profile_commit";
@@ -31,9 +30,6 @@ public class FeatureFlag {
     public static final String KEY_PLUGINS = "plugins";
 
     public static final String KEY_VERIFY = "verify";
-
-    // 是否开启了SITE输出
-    public static final String KEY_SITE = "site";
 
     public static final String KEY_TEST = "test";
 
@@ -51,7 +47,12 @@ public class FeatureFlag {
     // 是否为更新知识库
     public static Boolean isKnowledgeCommit(WorkflowTask workTask) throws Exception {
         // 不为只读
-        return !FeatureFlag.isReadonly(workTask) && MapUtils.getBoolean(workTask.getMetadata(), FeatureFlag.KEY_KNOWLEDGE_COMMIT, false);
+        return !FeatureFlag.isReadonly(workTask) && MapUtils.getBoolean(workTask.getMetadata(), FeatureField.KEY_KNOWLEDGE_COMMIT, false);
+    }
+
+    public static Boolean isProfileParity(WorkflowTask workTask) throws Exception {
+        // 不考虑Profile复杂度
+        return MapUtils.getBoolean(workTask.getMetadata(), FeatureFlag.KEY_PROFILE_PARITY, false);
     }
 
     public static Boolean isProfileCommit(WorkflowTask workTask) throws Exception {
@@ -170,7 +171,7 @@ public class FeatureFlag {
     }
 
     public static Boolean isSite(WorkflowTask workTask) throws Exception {
-        return MapUtils.getBoolean(workTask.getMetadata(), FeatureFlag.KEY_SITE, false);
+        return MapUtils.getBoolean(workTask.getMetadata(), FeatureField.KEY_SITE, false);
     }
 
     public static Boolean isTask(WorkflowTask workTask) throws Exception {

@@ -20,13 +20,13 @@ public class FeatureUtils {
     // 可静态替换
     public static final String KEY_LOCALHOST = "http://localhost";
 
+    public static final String KEY_MCP_LIST = "mcp_list";
+
     public static final String KEY_AGENTS = "agents";
 
     public static final String KEY_HOST = "Host";
 
     public static final String KEY_PORT = "port";
-
-    public static final String KEY_MCP_LIST = "mcp_list";
 
     public static String escapePath(WorkflowTask workTask, String path) throws Exception {
         return FeatureUtils.escapePath(FeatureFlag.isWindows(workTask), path);

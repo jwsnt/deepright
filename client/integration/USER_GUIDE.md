@@ -522,10 +522,12 @@ Integration 服务使用同一个全局 `deviceId` 快照构建 Agent 元数据�
 - 如果 `start` 期间因为端口占用或其他启动异常导致服务没有起来，CLI 会把明确失败原因输出到控制台，同时写入 `integration.log`
 - `GET /api/standalone` 可读取当前运行中的本机独占状态，`POST /api/standalone=true` 与 `POST /api/standalone=false` 可直接切换该状态
 - 也可以通过 `integration standalone get|set|reset` 在本机调用同一套运行时能力
+- 启动默认模式由 `config/config.json` 的 `cooperation.default` 决定：`true` 默认协作，`false` 默认单机；`integration serve`、`start` 和 `restart` 可传 `--cooperation_default=true|false` 覆盖该值
+- `cooperation.config` / `--cooperation_config` 控制远程用户能否修改配置，与启动访问模式分开设置；`cooperation.config=false` 时远程配置为只读
 - `POST /api/standalone=true|false` 与 `GET/POST /api/shutdown` 只接受来自 `localhost` 或 `127.0.0.1` 的请求
 - 当 `standalone=true` 时，这个 `--port` 端口上的所有 HTTP 服务都只允许 `localhost`、`127.0.0.1`、`::1` 访问，不仅是 `/api/...`，也包括 `/site/...` 等静态页面
 - 非本机请求不会收到额外的 JSON 或静态页响应，而是会被服务端直接断开连接
-- `standalone` 只修改当前运行进程内存，重启后会恢复为默认关闭
+- `standalone` 切换只修改当前运行进程内存；重启后使用 `cooperation.default` 或 `--cooperation_default` 指定的启动默认值
 - `stop` 会先尽力停止已配置插件，再释放 HTTP 服务、cli-get、cron、连接池和活跃子进程，最后安全退出
 - `POST /api/shutdown` 或 `GET /api/shutdown` 在来自 `localhost` 或 `127.0.0.1` 时会返回接受成功，并在约 5 秒后触发与 `integration stop` 等效的关闭流程
 - 这个延迟关闭流程也会先按插件自身 `stop` 命令关闭所有已启动插件，再回收 integration 主进程启动的资源
@@ -1395,6 +1397,15 @@ cd /path/to/deepright/cli/module/integration
 ```
 
 命令按行输出飞书插件 metadata 中非空的 `appId`、`appSecret` 和 `mcp_url`，键名分别为 `feishu_appId`、`feishu_appSecret` 和 `feishu_mcp_url`。插件未启动时不输出飞书配置；未填写的字段会省略。`--name feishu` 可省略 `--agent`，查询仅限本机，且响应不可缓存。飞书插件已启动时，普通 `./integration env --agent cfg` 输出也会在标准环境字段和邮件字段后追加这些非空值。
+
+查询 Integration 当前有效 DeviceID：
+
+```bash
+./integration env --name deviceId
+```
+
+命令无需 `--agent`，有值时输出 `deviceId=<值>`。常驻服务运行时返回的值与 `GET /api/deviceId` 一致；服务未运行时优先读取已保存的 DeviceID，再读取主配置 `device`，均不可用时不输出内容。
+完整说明见 [iteration/20261230-2/USER_GUIDE.md](iteration/20261230-2/USER_GUIDE.md)。
 
 Integration CLI 根帮助和命令帮助均使用英文。运行 `./integration help` 查看命令列表，或在支持的命令后使用 `--help` / `-h` 查看参数说明。
 

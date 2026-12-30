@@ -48,7 +48,7 @@ public class ClientTokenNotifier implements TokenNotifier, TokenSource {
 
     public static final String LANG_KEY_TOKEN_CHAT = "token.chat";
 
-    protected static final String NAME = "token_notifier_client";
+    public static final String KEY_CACHE = "token_client";
 
     protected static final String TEST = "test";
 
@@ -58,6 +58,7 @@ public class ClientTokenNotifier implements TokenNotifier, TokenSource {
 
     @Override
     public void notify(ProviderRequest request, TokenData tokenData) throws Exception {
+        this.update(request, tokenData);
         this.executorService.execute(NotifierRunnable.builder()
                 .cliSubFetcher(this.cliSubFetcher)
                 .providerRequest(request)
@@ -90,6 +91,13 @@ public class ClientTokenNotifier implements TokenNotifier, TokenSource {
             }
             return XmlResourceLang.get(ClientTokenNotifier.LANG_KEY_TOKEN_CHAT);
         }
+    }
+
+    // 累计更新
+    protected void update(ProviderRequest request, TokenData tokenData) throws Exception {
+        // UserContext在用户连续任务中保证唯一且串行（Task属于分支任务，不在范围内）
+        TokenData current = request.getMessage().getUserContext().getMetadata(ClientTokenNotifier.KEY_CACHE, TokenData.class);
+        request.getMessage().getUserContext().putMetadata(ClientTokenNotifier.KEY_CACHE, current != null ? current.merge(request.getMessage(), tokenData) : tokenData);
     }
 
     @Builder

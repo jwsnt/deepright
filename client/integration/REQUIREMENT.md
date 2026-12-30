@@ -90,6 +90,8 @@
 ./integration connect add-response
 ./integration connect response-list
 ```
+> 新增自 ./iteration/20261230-2/REQUIREMENT.md
++ `integration env --name deviceId` 无需 `--agent`，输出当前有效 DeviceID；常驻服务运行时与 `GET /api/deviceId` 保持一致。
 
 ### Knowledge能力
 > 新增自 iteration/20260510-1/REQUIREMENT.md

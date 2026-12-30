@@ -5,6 +5,8 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"agent-scanner/agentcore"
@@ -50,6 +52,17 @@ func FlushCache() {
 	agentcore.FlushCache()
 }
 
+func resolveAgentCLIDeviceID(appDir, fallback string) (string, error) {
+	savedDeviceID, found, err := agentcore.ReadPersistentDeviceID(appDir)
+	if err != nil {
+		return "", err
+	}
+	if found {
+		return savedDeviceID, nil
+	}
+	return strings.TrimSpace(fallback), nil
+}
+
 // ── CLI entry point ─────────────────────────────────────────────────────────
 
 func main() {
@@ -75,9 +88,20 @@ func main() {
 
 	root := args[0]
 	ttl := time.Duration(*cacheMs) * time.Millisecond
+	settingsAppDir := strings.TrimSpace(*appDirFlag)
+	if settingsAppDir == "" {
+		if absoluteRoot, err := filepath.Abs(root); err == nil {
+			settingsAppDir = filepath.Dir(absoluteRoot)
+		}
+	}
+	deviceID, err := resolveAgentCLIDeviceID(settingsAppDir, *deviceFlag)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error: read saved DeviceID:", err)
+		os.Exit(1)
+	}
 
 	if *listIDs {
-		ids, err := agentcore.GetAgentIDs(root, *deviceFlag, ttl)
+		ids, err := agentcore.GetAgentIDs(root, deviceID, ttl)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "error:", err)
 			os.Exit(1)
@@ -88,7 +112,7 @@ func main() {
 	}
 
 	if *getID != "" {
-		output, err := agentcore.GetOutputForAppAndChat(root, *appDirFlag, *deviceFlag, ttl, *chatIDFlag)
+		output, err := agentcore.GetOutputForAppAndChat(root, *appDirFlag, deviceID, ttl, *chatIDFlag)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "error:", err)
 			os.Exit(1)
@@ -111,7 +135,7 @@ func main() {
 	}
 
 	if *skillsID != "" {
-		names, err := agentcore.GetSkillNames(root, *deviceFlag, ttl, *skillsID)
+		names, err := agentcore.GetSkillNames(root, deviceID, ttl, *skillsID)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "error:", err)
 			os.Exit(1)
@@ -121,7 +145,7 @@ func main() {
 		return
 	}
 
-	data, err := GetAgentOutputForAppAndChat(root, *appDirFlag, *deviceFlag, ttl, *chatIDFlag)
+	data, err := GetAgentOutputForAppAndChat(root, *appDirFlag, deviceID, ttl, *chatIDFlag)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)

@@ -619,20 +619,33 @@ func listIntegrationMCPDirect(ctx context.Context, agentName, agentDir string) (
 	return proxy.DescribeServers(ctx)
 }
 
-// currentIntegrationMCPDeviceIDProvider resolves the device ID exposed by
-// GET /api/deviceId: config/config.json's device value, or the generated
-// system ID when that value is empty.
+// currentIntegrationMCPDeviceIDProvider resolves the active device ID from
+// the saved Integration setting, bundled config, or generated system ID.
 func currentIntegrationMCPDeviceIDProvider() (func() string, error) {
-	configuredDevice, err := readIntegrationConfiguredDevice()
+	configuredDevice, found, err := readIntegrationPersistentDeviceID()
 	if err != nil {
-		return nil, fmt.Errorf("read Integration device configuration: %w", err)
+		return nil, fmt.Errorf("read saved Integration device ID: %w", err)
+	}
+	if !found {
+		configuredDevice, err = readIntegrationConfiguredDevice()
+		if err != nil {
+			return nil, fmt.Errorf("read Integration device configuration: %w", err)
+		}
 	}
 	state := newIntegrationDeviceState("", configuredDevice, integrationGenerateDeviceID())
+	if found {
+		state.setSavedDeviceID(configuredDevice)
+	}
 	deviceID := strings.TrimSpace(state.effectiveDeviceID())
 	if deviceID == "" {
 		return nil, errors.New("Integration device ID is empty")
 	}
-	return func() string { return deviceID }, nil
+	return func() string {
+		if savedDeviceID, found, err := readIntegrationPersistentDeviceID(); err == nil && found {
+			state.setSavedDeviceID(savedDeviceID)
+		}
+		return strings.TrimSpace(state.effectiveDeviceID())
+	}, nil
 }
 
 func integrationMCPListJSONForAgent(ctx context.Context, agentName, agentDir string) string {

@@ -1,5 +1,7 @@
 package ai.open.right.workflow.flow.llm.token;
 
+import ai.open.right.workflow.flow.WorkflowTask;
+import org.easymock.EasyMock;
 import org.junit.Assert;
 import org.junit.Test;
 
@@ -127,5 +129,55 @@ public class TokenDataTest {
         Assert.assertEquals(Integer.valueOf(2), data.getTotal());
         Assert.assertEquals(Integer.valueOf(0), data.getCache());
         Assert.assertTrue(data.hasData());
+    }
+
+    /** merge：分别累加各字段，并返回新的 TokenData */
+    @Test
+    public void testMerge() {
+        TokenData first = TokenData.builder()
+                .thinking(3)
+                .input(2)
+                .total(100)
+                .cache(11)
+                .build();
+        TokenData second = TokenData.builder()
+                .thinking(7)
+                .input(5)
+                .total(200)
+                .cache(13)
+                .build();
+
+        TokenData merged = first.merge(EasyMock.createMock(WorkflowTask.class), second);
+
+        Assert.assertNotSame(first, merged);
+        Assert.assertEquals(Integer.valueOf(10), merged.getThinking());
+        Assert.assertEquals(Integer.valueOf(7), merged.getInput());
+        Assert.assertEquals(Integer.valueOf(300), merged.getTotal());
+        Assert.assertEquals(Integer.valueOf(24), merged.getCache());
+        Assert.assertEquals(Integer.valueOf(2), first.getInput());
+        Assert.assertEquals(Integer.valueOf(100), first.getTotal());
+        Assert.assertEquals(Integer.valueOf(5), second.getInput());
+        Assert.assertEquals(Integer.valueOf(200), second.getTotal());
+    }
+
+    /** 子类覆盖 merge 时可以接收 WorkflowTask */
+    @Test
+    public void testMergeCanBeOverriddenWithWorkflowTask() {
+        WorkflowTask expectedWorkflowTask = EasyMock.createMock(WorkflowTask.class);
+        TokenData first = new TokenData(1, 2, 10, 3) {
+            @Override
+            public TokenData merge(WorkflowTask workflowTask, TokenData tokenData) {
+                Assert.assertSame(expectedWorkflowTask, workflowTask);
+                return super.merge(workflowTask, tokenData);
+            }
+        };
+        TokenData second = new TokenData(4, 5, 20, 6);
+
+        TokenData merged = first.merge(expectedWorkflowTask, second);
+
+        Assert.assertEquals(Integer.valueOf(5), merged.getThinking());
+        Assert.assertEquals(Integer.valueOf(7), merged.getInput());
+        Assert.assertEquals(Integer.valueOf(30), merged.getTotal());
+        Assert.assertEquals(Integer.valueOf(9), merged.getCache());
     }
 }

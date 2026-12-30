@@ -243,6 +243,7 @@
   },
   "seekHelp": "我正在使用 $function，请解释或解决以下问题： $log",
   "cooperation": {
-    "config": false
+    "config": false,
+    "default": false
   }
 }

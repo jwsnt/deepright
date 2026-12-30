@@ -1,5 +1,6 @@
 package ai.open.right.workflow.flow.llm.token;
 
+import ai.open.right.workflow.flow.WorkflowTask;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -42,5 +43,15 @@ public class TokenData {
 
     public Boolean hasData() {
         return total != null && total > 0;
+    }
+
+    // 合并并构建新的TokenData
+    public TokenData merge(WorkflowTask workflowTask, TokenData tokenData) {
+        return TokenData.builder()
+                .thinking(this.getThinking() + tokenData.getThinking())
+                .input(this.getInput() + tokenData.getInput())
+                .total(this.getTotal() + tokenData.getTotal())
+                .cache(this.getCache() + tokenData.getCache())
+                .build();
     }
 }

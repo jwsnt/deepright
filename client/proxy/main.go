@@ -535,6 +535,105 @@ func getDataDBPath() (string, error) {
 	return knowledgecore.DBPath(proxyAppDir())
 }
 
+const proxyPersistentDeviceIDSettingKey = "device_id"
+
+var proxyPersistentSettingsDBOpenFn = proxyPersistentSettingsDBOpen
+
+func readProxyPersistentDeviceID() (string, bool) {
+	db, err := proxyPersistentSettingsDBOpenFn()
+	if err != nil || ensureProxyPersistentSettingsTable(db) != nil {
+		return "", false
+	}
+	var deviceID string
+	err = db.QueryRow(`SELECT value FROM `+proxyPersistentSettingsTable+` WHERE key = ?`, proxyPersistentDeviceIDSettingKey).Scan(&deviceID)
+	if err != nil {
+		return "", false
+	}
+	deviceID = strings.TrimSpace(deviceID)
+	return deviceID, deviceID != ""
+}
+
+func writeProxyPersistentDeviceID(deviceID string) error {
+	deviceID = strings.TrimSpace(deviceID)
+	if deviceID == "" {
+		return errors.New("deviceId cannot be empty")
+	}
+	db, err := proxyPersistentSettingsDBOpenFn()
+	if err != nil {
+		return fmt.Errorf("open proxy settings database: %w", err)
+	}
+	if err := ensureProxyPersistentSettingsTable(db); err != nil {
+		return fmt.Errorf("initialize proxy settings database: %w", err)
+	}
+	if _, err := db.Exec(`INSERT INTO `+proxyPersistentSettingsTable+`(key, value) VALUES(?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, proxyPersistentDeviceIDSettingKey, deviceID); err != nil {
+		return fmt.Errorf("save persisted device ID: %w", err)
+	}
+	return nil
+}
+
+const profileParitySettingsTable = "application_settings"
+const profileParitySettingKey = "profile_parity"
+
+func ensureProfileParitySettingsTable(db *sql.DB) error {
+	if db == nil {
+		return errors.New("settings database is not initialized")
+	}
+	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS ` + profileParitySettingsTable + ` (
+		key TEXT PRIMARY KEY,
+		value TEXT NOT NULL
+	)`)
+	return err
+}
+
+func readProxyProfileParitySetting() (bool, error) {
+	db, err := getDataDB()
+	if err != nil {
+		return false, err
+	}
+	var value string
+	err = db.QueryRow(`SELECT value FROM `+profileParitySettingsTable+` WHERE key = ?`, profileParitySettingKey).Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) || (err != nil && strings.Contains(strings.ToLower(err.Error()), "no such table")) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return strings.EqualFold(strings.TrimSpace(value), "true") || strings.TrimSpace(value) == "1", nil
+}
+
+func writeProxyProfileParitySetting(enabled bool) error {
+	db, err := getDataDB()
+	if err != nil {
+		return err
+	}
+	if err := ensureProfileParitySettingsTable(db); err != nil {
+		return err
+	}
+	value := "0"
+	if enabled {
+		value = "1"
+	}
+	_, err = db.Exec(`INSERT INTO `+profileParitySettingsTable+`(key, value) VALUES(?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, profileParitySettingKey, value)
+	return err
+}
+
+func injectProxyProfileParityMetadata(metaMap map[string]interface{}) {
+	if metaMap == nil {
+		return
+	}
+	delete(metaMap, profileParitySettingKey)
+	enabled, err := readProxyProfileParitySetting()
+	if err != nil {
+		log.Printf("profile parity setting read failed: %v", err)
+		return
+	}
+	if enabled {
+		metaMap[profileParitySettingKey] = true
+	}
+}
+
 func getEventLogger() (*eventlog.Logger, error) {
 	path, err := getDataDBPath()
 	if err != nil {
@@ -1204,22 +1303,56 @@ func pluginPIDFile(key, callback string) string {
 
 // ProxyServer holds the proxy configuration and state.
 type ProxyServer struct {
-	Host                    string
-	hostMu                  sync.RWMutex
-	AgentDir                string
-	DefaultDir              string
-	DeviceID                string
-	CacheTTL                time.Duration
-	SiteDir                 string
-	ConnectTimeout          time.Duration
-	KnowledgeUpdateInterval time.Duration
-	KnowledgeUpdateLock     time.Duration
-	Client                  *http.Client
-	ConnectCacheTTL         time.Duration
-	AutoReply               string
-	ConnectService          *connectsvc.Service
-	WarningScanRoot         string
-	PluginExecTimeout       time.Duration
+	Host                     string
+	hostMu                   sync.RWMutex
+	AgentDir                 string
+	DefaultDir               string
+	DeviceID                 string
+	deviceIDMu               sync.RWMutex
+	savedDeviceID            string
+	refreshDeviceIDFromStore bool
+	CacheTTL                 time.Duration
+	SiteDir                  string
+	ConnectTimeout           time.Duration
+	KnowledgeUpdateInterval  time.Duration
+	KnowledgeUpdateLock      time.Duration
+	Client                   *http.Client
+	ConnectCacheTTL          time.Duration
+	AutoReply                string
+	ConnectService           *connectsvc.Service
+	WarningScanRoot          string
+	PluginExecTimeout        time.Duration
+}
+
+func (p *ProxyServer) currentDeviceID() string {
+	if p == nil {
+		return ""
+	}
+	if p.refreshDeviceIDFromStore {
+		if savedDeviceID, found := readProxyPersistentDeviceID(); found {
+			p.setSavedDeviceID(savedDeviceID)
+		}
+	}
+	p.deviceIDMu.Lock()
+	deviceID := strings.TrimSpace(p.savedDeviceID)
+	if deviceID == "" {
+		deviceID = strings.TrimSpace(p.DeviceID)
+	}
+	if deviceID == "" {
+		deviceID = generateDeviceID()
+		p.DeviceID = deviceID
+	}
+	p.deviceIDMu.Unlock()
+	return deviceID
+}
+
+func (p *ProxyServer) setSavedDeviceID(deviceID string) {
+	if p == nil {
+		return
+	}
+	p.deviceIDMu.Lock()
+	p.savedDeviceID = strings.TrimSpace(deviceID)
+	p.deviceIDMu.Unlock()
 }
 
 func (p *ProxyServer) currentHost() string {
@@ -2245,7 +2378,7 @@ func (p *ProxyServer) HandleCmd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	metadata, err := getAgentOutput(p.AgentDir, p.DeviceID, p.CacheTTL)
+	metadata, err := getAgentOutput(p.AgentDir, p.currentDeviceID(), p.CacheTTL)
 	if err != nil {
 		log.Printf("api/cmd: agent scan error: %v", err)
 		sharedutil.WriteCmdResponse(w, http.StatusInternalServerError, CmdResponse{
@@ -2367,7 +2500,7 @@ func (p *ProxyServer) HandleKill(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	metadata, err := getAgentOutput(p.AgentDir, p.DeviceID, p.CacheTTL)
+	metadata, err := getAgentOutput(p.AgentDir, p.currentDeviceID(), p.CacheTTL)
 	if err != nil {
 		log.Printf("api/kill: agent scan error: %v", err)
 		sharedutil.WriteKillResponse(w, http.StatusInternalServerError, KillResponse{
@@ -2484,7 +2617,7 @@ func (p *ProxyServer) HandleSwarmAgents(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	metadata, err := getAgentOutput(p.AgentDir, p.DeviceID, p.CacheTTL)
+	metadata, err := getAgentOutput(p.AgentDir, p.currentDeviceID(), p.CacheTTL)
 	if err != nil {
 		log.Printf("swarm agent metadata error: %v", err)
 		http.Error(w, "Failed to get agent metadata", http.StatusInternalServerError)
@@ -2495,30 +2628,51 @@ func (p *ProxyServer) HandleSwarmAgents(w http.ResponseWriter, r *http.Request) 
 	json.NewEncoder(w).Encode(swarmAgentIDs(metadata, r.URL.Query().Get("agentId")))
 }
 
-// HandleDeviceID serves GET /api/deviceId, returning the shared deviceId from agent metadata.
+// HandleDeviceID returns or updates the active deviceId used by the proxy.
 func (p *ProxyServer) HandleDeviceID(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
+	writeJSON := func(code int, payload map[string]interface{}) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(code)
+		_ = json.NewEncoder(w).Encode(payload)
+	}
+	switch r.Method {
+	case http.MethodGet:
+		deviceID := p.currentDeviceID()
+		if deviceID == "" {
+			writeJSON(http.StatusInternalServerError, map[string]interface{}{"status": 1, "content": "deviceId is empty"})
+			return
+		}
+		writeJSON(http.StatusOK, map[string]interface{}{"status": 0, "deviceId": deviceID})
+	case http.MethodPost:
+		if !isProxyLocalManagementRequest(r) {
+			writeJSON(http.StatusForbidden, map[string]interface{}{"status": 1, "content": "only localhost requests can modify deviceId"})
+			return
+		}
+		defer r.Body.Close()
+		var request struct {
+			DeviceID string `json:"deviceId"`
+		}
+		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&request); err != nil {
+			writeJSON(http.StatusBadRequest, map[string]interface{}{"status": 1, "content": "invalid deviceId request: " + err.Error()})
+			return
+		}
+		deviceID := strings.TrimSpace(request.DeviceID)
+		if deviceID == "" {
+			writeJSON(http.StatusBadRequest, map[string]interface{}{"status": 1, "content": "deviceId cannot be empty"})
+			return
+		}
+		if err := writeProxyPersistentDeviceID(deviceID); err != nil {
+			writeJSON(http.StatusInternalServerError, map[string]interface{}{"status": 1, "content": "save deviceId failed: " + err.Error()})
+			return
+		}
+		p.setSavedDeviceID(deviceID)
+		writeJSON(http.StatusOK, map[string]interface{}{"status": 0, "deviceId": deviceID})
+	default:
+		w.Header().Set("Allow", "GET, POST")
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
 	}
-
-	metadata, err := getAgentOutput(p.AgentDir, p.DeviceID, p.CacheTTL)
-	if err != nil {
-		log.Printf("deviceId metadata error: %v", err)
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "failed to get deviceId"})
-		return
-	}
-
-	deviceID := strings.TrimSpace(metadata.DeviceID)
-	if deviceID == "" {
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "deviceId is empty"})
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]interface{}{"status": 0, "deviceId": deviceID})
 }
 
 // HandlePluginsMeta serves GET /api/plugins/meta, returning available plugin metadata.
@@ -2794,7 +2948,7 @@ func (p *ProxyServer) HandleFolder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	metadata, err := getAgentOutput(p.AgentDir, p.DeviceID, p.CacheTTL)
+	metadata, err := getAgentOutput(p.AgentDir, p.currentDeviceID(), p.CacheTTL)
 	if err != nil {
 		log.Printf("agent scan error: %v", err)
 		http.Error(w, "Failed to get agent metadata", http.StatusInternalServerError)
@@ -3070,9 +3224,9 @@ func (p *ProxyServer) HandleSkills(w http.ResponseWriter, r *http.Request) {
 		err      error
 	)
 	if chatID != "" {
-		metadata, err = getAgentOutputForChat(p.AgentDir, p.DeviceID, p.CacheTTL, chatID)
+		metadata, err = getAgentOutputForChat(p.AgentDir, p.currentDeviceID(), p.CacheTTL, chatID)
 	} else {
-		metadata, err = getAgentOutput(p.AgentDir, p.DeviceID, p.CacheTTL)
+		metadata, err = getAgentOutput(p.AgentDir, p.currentDeviceID(), p.CacheTTL)
 	}
 	if err != nil {
 		log.Printf("agent scan error: %v", err)
@@ -4054,7 +4208,7 @@ func (p *ProxyServer) HandleWorkspace(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "agentId is required", http.StatusBadRequest)
 		return
 	}
-	metadata, err := getAgentOutput(p.AgentDir, p.DeviceID, p.CacheTTL)
+	metadata, err := getAgentOutput(p.AgentDir, p.currentDeviceID(), p.CacheTTL)
 	if err != nil {
 		log.Printf("agent scan error: %v", err)
 		http.Error(w, "Failed to get agent metadata", http.StatusInternalServerError)
@@ -4145,7 +4299,7 @@ func (p *ProxyServer) HandleEdit(w http.ResponseWriter, r *http.Request) {
 	saveAsNew := strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("saveAsNew")), "true")
 
 	// Find agent workspace
-	metadata, err := getAgentOutput(p.AgentDir, p.DeviceID, p.CacheTTL)
+	metadata, err := getAgentOutput(p.AgentDir, p.currentDeviceID(), p.CacheTTL)
 	if err != nil {
 		writeEditResponse(w, EditResponse{AgentID: agentID, Path: relPath, Content: "Agent 元数据获取失败: " + err.Error(), Status: 1})
 		return
@@ -4267,7 +4421,7 @@ func (p *ProxyServer) HandleDel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	metadata, err := getAgentOutput(p.AgentDir, p.DeviceID, p.CacheTTL)
+	metadata, err := getAgentOutput(p.AgentDir, p.currentDeviceID(), p.CacheTTL)
 	if err != nil {
 		writeDelResponse(w, DelResponse{AgentID: agentID, Path: relPath, Content: "Agent 元数据获取失败: " + err.Error(), Status: 1})
 		return
@@ -4355,7 +4509,7 @@ func (p *ProxyServer) HandleRaw(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		metadata, err := getAgentOutput(p.AgentDir, p.DeviceID, p.CacheTTL)
+		metadata, err := getAgentOutput(p.AgentDir, p.currentDeviceID(), p.CacheTTL)
 		if err != nil {
 			writeRawResponse(w, RawResponse{AgentID: agentID, Path: pathParam, Content: "Agent 元数据获取失败: " + err.Error(), Status: 1})
 			return
@@ -4598,7 +4752,7 @@ func (p *ProxyServer) HandleAgentAutoUpdateDisable(w http.ResponseWriter, r *htt
 			writeAgentJSONResponse(w, http.StatusBadRequest, map[string]interface{}{"status": 1, "content": "agentId is required"})
 			return
 		}
-		metadata, err := getAgentOutput(p.AgentDir, p.DeviceID, p.CacheTTL)
+		metadata, err := getAgentOutput(p.AgentDir, p.currentDeviceID(), p.CacheTTL)
 		if err != nil {
 			writeAgentJSONResponse(w, http.StatusInternalServerError, map[string]interface{}{"status": 1, "content": "agent metadata error: " + err.Error()})
 			return
@@ -4633,7 +4787,7 @@ func (p *ProxyServer) HandleAgentAutoUpdateDisable(w http.ResponseWriter, r *htt
 		writeAgentJSONResponse(w, http.StatusBadRequest, map[string]interface{}{"status": 1, "content": "file must be Soul.md or User.md"})
 		return
 	}
-	metadata, err := getAgentOutput(p.AgentDir, p.DeviceID, p.CacheTTL)
+	metadata, err := getAgentOutput(p.AgentDir, p.currentDeviceID(), p.CacheTTL)
 	if err != nil {
 		writeAgentJSONResponse(w, http.StatusInternalServerError, map[string]interface{}{"status": 1, "content": "agent metadata error: " + err.Error()})
 		return
@@ -4753,7 +4907,7 @@ func (p *ProxyServer) HandleAgentCreate(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	// Find agent workspace
-	metadata, err := getAgentOutput(p.AgentDir, p.DeviceID, p.CacheTTL)
+	metadata, err := getAgentOutput(p.AgentDir, p.currentDeviceID(), p.CacheTTL)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "agent metadata error: " + err.Error()})
@@ -4863,7 +5017,7 @@ func (p *ProxyServer) HandleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	metadata, err := getAgentOutput(p.AgentDir, p.DeviceID, p.CacheTTL)
+	metadata, err := getAgentOutput(p.AgentDir, p.currentDeviceID(), p.CacheTTL)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "agent metadata error: " + err.Error()})
@@ -6055,7 +6209,7 @@ func (p *ProxyServer) HandleSwarm(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "agentId is required"})
 		return
 	}
-	metadata, err := getAgentOutput(p.AgentDir, p.DeviceID, p.CacheTTL)
+	metadata, err := getAgentOutput(p.AgentDir, p.currentDeviceID(), p.CacheTTL)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "agent metadata error: " + err.Error()})
@@ -6201,6 +6355,35 @@ func (p *ProxyServer) HandleDownload(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, filepath.Base(resolved), info.ModTime(), f)
 }
 
+// HandleProfileParitySettings serves the global app-level memory preference.
+func (p *ProxyServer) HandleProfileParitySettings(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	switch r.Method {
+	case http.MethodGet:
+		enabled, err := readProxyProfileParitySetting()
+		if err != nil {
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "read profile parity setting failed: " + err.Error()})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": 0, "enabled": enabled})
+	case http.MethodPost:
+		var request struct {
+			Enabled *bool `json:"enabled"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.Enabled == nil {
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "enabled must be a boolean"})
+			return
+		}
+		if err := writeProxyProfileParitySetting(*request.Enabled); err != nil {
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "save profile parity setting failed: " + err.Error()})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": 0, "enabled": *request.Enabled})
+	default:
+		w.WriteHeader(http.StatusMethodNotAllowed)
+	}
+}
+
 // HandleCron serves POST /api/cron/create?agentId=xxx, creating a cron task.
 func (p *ProxyServer) HandleCron(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -6220,7 +6403,7 @@ func (p *ProxyServer) HandleCron(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "invalid request: " + err.Error()})
 		return
 	}
-	if err := validateProxyAgentExists(p.AgentDir, p.DeviceID, agentID); err != nil {
+	if err := validateProxyAgentExists(p.AgentDir, p.currentDeviceID(), agentID); err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": err.Error()})
 		return
@@ -7995,7 +8178,7 @@ type roundLogOptions struct {
 const roundLogStorageTimeLayout = "2006-01-02T15:04:05.000"
 
 func (p *ProxyServer) getWorkspaceByAgentID(agentID string) (string, error) {
-	metadata, err := getAgentOutput(p.AgentDir, p.DeviceID, p.CacheTTL)
+	metadata, err := getAgentOutput(p.AgentDir, p.currentDeviceID(), p.CacheTTL)
 	if err != nil {
 		return "", err
 	}
@@ -9712,6 +9895,15 @@ func setDeviceIDHeader(req *http.Request, deviceID string) {
 	req.Header["DeviceId"] = []string{deviceID}
 }
 
+func injectProxyDeviceIDMetadata(p *ProxyServer, metaMap map[string]interface{}) {
+	if p == nil || metaMap == nil {
+		return
+	}
+	if deviceID := strings.TrimSpace(p.currentDeviceID()); deviceID != "" {
+		metaMap["deviceId"] = deviceID
+	}
+}
+
 func runDueTask(p *ProxyServer, db *sql.DB, task dueTask, alreadyStarted bool) bool {
 	if p == nil || db == nil {
 		return false
@@ -9721,7 +9913,7 @@ func runDueTask(p *ProxyServer, db *sql.DB, task dueTask, alreadyStarted bool) b
 	}
 
 	task.TaskType = sharedutil.NormalizeTaskType(task.TaskType)
-	if !agentExists(p.AgentDir, p.DeviceID, task.AgentID, p.CacheTTL) {
+	if !agentExists(p.AgentDir, p.currentDeviceID(), task.AgentID, p.CacheTTL) {
 		appendCronDetailLog(db, cronDetailLogEntry{
 			DetailID:   task.ID,
 			MetaID:     task.MetaID,
@@ -9776,7 +9968,7 @@ func runDueTask(p *ProxyServer, db *sql.DB, task dueTask, alreadyStarted bool) b
 		logCronDetailStatusByID(db, task.ID, "update_chat_id")
 	}
 
-	metadata, err := getAgentOutputForChat(p.AgentDir, p.DeviceID, p.CacheTTL, chatID)
+	metadata, err := getAgentOutputForChat(p.AgentDir, p.currentDeviceID(), p.CacheTTL, chatID)
 	if err != nil {
 		if !alreadyStarted {
 			_, _ = db.Exec(`UPDATE task_detail SET started = 0 WHERE id = ?`, task.ID)
@@ -9805,7 +9997,7 @@ func runDueTask(p *ProxyServer, db *sql.DB, task dueTask, alreadyStarted bool) b
 	selectedAgent := selectedAgentMetadata(metadata, task.AgentID)
 	attachLiveAgentMedia(selectedAgent, workspaceForAgent(metadata, task.AgentID), mediaByAgentID[strings.TrimSpace(task.AgentID)])
 	metaMap["agent"] = selectedAgent
-	if routerRemote := readAgentRouterRemote(p.AgentDir, p.DeviceID, task.AgentID, p.CacheTTL); len(routerRemote) > 0 {
+	if routerRemote := readAgentRouterRemote(p.AgentDir, p.currentDeviceID(), task.AgentID, p.CacheTTL); len(routerRemote) > 0 {
 		metaMap["router_remote"] = routerRemote
 	}
 	if metaID := lastMetaRefID(task.MetaRef); metaID != "" {
@@ -9823,6 +10015,8 @@ func runDueTask(p *ProxyServer, db *sql.DB, task dueTask, alreadyStarted bool) b
 		return false
 	}
 	injectConfiguredModelMetadata(metaMap, modelCfg)
+	injectProxyProfileParityMetadata(metaMap)
+	injectProxyDeviceIDMetadata(p, metaMap)
 
 	reqData := map[string]interface{}{
 		"model":    task.Model,
@@ -10249,7 +10443,7 @@ func (p *ProxyServer) HandleChatCompletions(w http.ResponseWriter, r *http.Reque
 
 	// Inject metadata
 	_, requestedChatID := requestChatContext(reqData["metadata"])
-	metadata, err := getAgentOutputForChat(p.AgentDir, p.DeviceID, p.CacheTTL, requestedChatID)
+	metadata, err := getAgentOutputForChat(p.AgentDir, p.currentDeviceID(), p.CacheTTL, requestedChatID)
 	if err != nil {
 		log.Printf("agent scan error: %v", err)
 		http.Error(w, "Failed to get agent metadata", http.StatusInternalServerError)
@@ -10333,6 +10527,8 @@ func (p *ProxyServer) HandleChatCompletions(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	injectProxySystemMetadata(metaMap)
+	injectProxyProfileParityMetadata(metaMap)
+	injectProxyDeviceIDMetadata(p, metaMap)
 	reqData["metadata"] = metaMap
 
 	// Cancel any existing connection for this chat, even if the bound agent changed.
@@ -10728,6 +10924,28 @@ func writeProxyStartupConfig(data map[string]interface{}) {
 }
 
 func proxyAppDir() string {
+	if runtime.GOOS == "darwin" {
+		if home, err := os.UserHomeDir(); err == nil && strings.TrimSpace(home) != "" {
+			return runtimepaths.MacAppRuntimeBaseDir(home, runtimepaths.DeepRightMacBundleIdentifier, runtimepaths.DeepRightAppName)
+		}
+	}
+	if runtime.GOOS == "linux" && proxyInstallAppIsWSL() {
+		if home, err := os.UserHomeDir(); err == nil && strings.TrimSpace(home) != "" {
+			return filepath.Join(home, runtimepaths.DeepRightAppName)
+		}
+	}
+	if runtimeDir := strings.TrimSpace(os.Getenv("DEEPRIGHT_INTEGRATION_RUNTIME_DIR")); runtimeDir != "" {
+		if abs, err := filepath.Abs(runtimeDir); err == nil {
+			return abs
+		}
+		return filepath.Clean(runtimeDir)
+	}
+	if resourcesDir := configuredProxyStringValue("resources-dir"); resourcesDir != "" {
+		if abs, err := filepath.Abs(resourcesDir); err == nil {
+			return abs
+		}
+		return filepath.Clean(resourcesDir)
+	}
 	if appDir := configuredProxyStringValue("app-dir"); appDir != "" {
 		if abs, err := filepath.Abs(appDir); err == nil {
 			return abs
@@ -10740,11 +10958,6 @@ func proxyAppDir() string {
 			return abs
 		}
 		return filepath.Clean(dir)
-	}
-	if runtime.GOOS == "darwin" {
-		if home, err := os.UserHomeDir(); err == nil && strings.TrimSpace(home) != "" {
-			return runtimepaths.MacAppRuntimeBaseDir(home, runtimepaths.DeepRightMacBundleIdentifier, runtimepaths.DeepRightAppName)
-		}
 	}
 	if cwd, err := os.Getwd(); err == nil {
 		if abs, err := filepath.Abs(cwd); err == nil {
@@ -10951,20 +11164,21 @@ func runServe(opts serveOptions) {
 	defer connectSvc.Close()
 
 	proxy := &ProxyServer{
-		Host:                    opts.host,
-		AgentDir:                opts.agentDir,
-		DefaultDir:              opts.defaultDir,
-		DeviceID:                opts.device,
-		CacheTTL:                time.Duration(opts.agentCacheMs) * time.Millisecond,
-		SiteDir:                 site,
-		ConnectTimeout:          connectTimeout,
-		KnowledgeUpdateInterval: time.Duration(opts.knowledgeUpdateIntervalMs) * time.Millisecond,
-		KnowledgeUpdateLock:     time.Duration(opts.knowledgeUpdateLockMs) * time.Millisecond,
-		Client:                  client,
-		ConnectCacheTTL:         time.Duration(opts.connectCacheMs) * time.Millisecond,
-		AutoReply:               strings.TrimSpace(opts.reply),
-		ConnectService:          connectSvc,
-		PluginExecTimeout:       time.Duration(opts.pluginExecTimeoutMs) * time.Millisecond,
+		Host:                     opts.host,
+		AgentDir:                 opts.agentDir,
+		DefaultDir:               opts.defaultDir,
+		DeviceID:                 resolveProxyDeviceID(opts.device),
+		refreshDeviceIDFromStore: true,
+		CacheTTL:                 time.Duration(opts.agentCacheMs) * time.Millisecond,
+		SiteDir:                  site,
+		ConnectTimeout:           connectTimeout,
+		KnowledgeUpdateInterval:  time.Duration(opts.knowledgeUpdateIntervalMs) * time.Millisecond,
+		KnowledgeUpdateLock:      time.Duration(opts.knowledgeUpdateLockMs) * time.Millisecond,
+		Client:                   client,
+		ConnectCacheTTL:          time.Duration(opts.connectCacheMs) * time.Millisecond,
+		AutoReply:                strings.TrimSpace(opts.reply),
+		ConnectService:           connectSvc,
+		PluginExecTimeout:        time.Duration(opts.pluginExecTimeoutMs) * time.Millisecond,
 	}
 	startCronExecutor(proxy)
 	startConnectPendingRequestSync(proxy)
@@ -10982,6 +11196,7 @@ func runServe(opts serveOptions) {
 	mux.Handle("/api/connect/response", connectHandler)
 	mux.HandleFunc("/v1/chat/completions", proxy.HandleChatCompletions)
 	mux.HandleFunc("/api/host", proxy.HandleHost)
+	mux.HandleFunc("/api/profile_parity", proxy.HandleProfileParitySettings)
 	mux.HandleFunc("/install_app", proxy.HandleInstallApp)
 	mux.HandleFunc("/api/agentId", proxy.HandleAgentIDs)
 	mux.HandleFunc("/api/swarm_agent", proxy.HandleSwarmAgents)
@@ -11191,6 +11406,9 @@ func resolveAgentDir(agentDir string) (string, error) {
 }
 
 func resolveProxyDeviceID(deviceID string) string {
+	if savedDevice, found := readProxyPersistentDeviceID(); found {
+		return savedDevice
+	}
 	deviceID = strings.TrimSpace(deviceID)
 	if deviceID != "" {
 		return deviceID

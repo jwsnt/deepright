@@ -7,6 +7,7 @@ import ai.deepright.feature.FeatureField;
 import ai.deepright.feature.FeatureFlag;
 import ai.deepright.lang.XmlResourceLang;
 import ai.deepright.llm.notifier.MultiSourceFlag;
+import ai.deepright.llm.token.impl.ClientTokenNotifier;
 import ai.deepright.skills.SkillsChecker;
 import ai.deepright.utils.TemplateChecker;
 import ai.deepright.workflow.worktask.ResetStateWorkTask;
@@ -217,11 +218,16 @@ public class LogicVerifyAssistant extends DefaultAssistant {
     }
 
     protected WorkflowTask reContext(WorkflowTask workTask) throws Exception {
-        // 清空整个共享UserContext.metadata，仅保留KEY_INSERT
+        // 清空整个共享UserContext.metadata
+        // ClientTokenNotifier.KEY_CACHE需要保留，记录消耗
         // CliInsertRag.KEY_RECALL不需要保留，会从缓存召回
         // CliInsertRag.KEY_INSERT需要保留，尚未插入
+        Object client = workTask.getUserContext().getMetadata(ClientTokenNotifier.KEY_CACHE, Object.class);
         Object insert = workTask.getUserContext().getMetadata(CliInsertRag.KEY_INSERT, Object.class);
         workTask.getUserContext().getMetadata().clear();
+        if (client != null) {
+            workTask.getUserContext().putMetadata(ClientTokenNotifier.KEY_CACHE, client);
+        }
         if (insert != null) {
             workTask.getUserContext().putMetadata(CliInsertRag.KEY_INSERT, insert);
         }

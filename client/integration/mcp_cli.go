@@ -252,6 +252,9 @@ func runIntegrationMCPHelpCLI(args []string, stdout, stderr io.Writer) int {
 	agent := fs.String("agent", "", "Agent name to use in examples")
 	fs.Usage = func() { printIntegrationMCPHelp(stderr) }
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
 		return 2
 	}
 	if fs.NArg() != 0 {
@@ -324,11 +327,11 @@ func printIntegrationMCPListHelp(out io.Writer) {
 	fmt.Fprintln(out, "Usage:")
 	fmt.Fprintln(out, "  integration mcp list [--agent NAME] [--agent-dir DIR]")
 	fmt.Fprintln(out)
-	fmt.Fprintln(out, "List MCP server names and descriptions from the selected configuration as a JSON array.")
-	fmt.Fprintln(out, "HTTP and stdio servers are supported. A non-empty configured instructions value takes precedence over handshake instructions.")
-	fmt.Fprintln(out, "When --agent is specified, that Agent directory must exist under the selected Agent root.")
-	fmt.Fprintln(out, "If the Agent exists but has no mcp.json, the global configuration is used. A missing Agent is an error.")
-	fmt.Fprintln(out, "--agent-dir sets the Agent root. Relative paths are resolved from the CLI working directory. If omitted, Integration startup configuration, AGENT_DIR, or the platform default is used.")
+	fmt.Fprintln(out, "List the configured MCP server names and descriptions as a JSON array.")
+	fmt.Fprintln(out, "HTTP and stdio servers are supported. Configured instructions take precedence over instructions returned during the handshake.")
+	fmt.Fprintln(out, "When --agent is specified, its directory must exist under the selected Agent root.")
+	fmt.Fprintln(out, "If the Agent exists but has no mcp.json file, the global configuration is used. A nonexistent Agent is an error.")
+	fmt.Fprintln(out, "--agent-dir sets the Agent root directory. Relative paths are resolved from the current working directory. If omitted, Integration uses its startup configuration, AGENT_DIR, or the platform default.")
 	fmt.Fprintln(out, "If a server is unavailable, its entry includes an error and the command exits with a non-zero status.")
 }
 
@@ -344,7 +347,7 @@ func printIntegrationMCPHelpForAgent(out io.Writer, agentName string) {
 		agentDescription = "Examples use the specified Agent name " + agentExample + "."
 	}
 	lines := []string{
-		"Integration MCP protocol proxy.",
+		"MCP protocol proxy for Integration.",
 		"Supports Streamable HTTP and stdio MCP servers.",
 		"",
 		"Usage",
@@ -353,21 +356,21 @@ func printIntegrationMCPHelpForAgent(out io.Writer, agentName string) {
 		"    [--language VALUE] [--system VALUE] [--region VALUE] [--brand VALUE] [--model VALUE]",
 		"",
 		"MCP request mapping",
-		"  --server NAME        Selects the configured MCP service alias. For example, --server sample selects mcpServers.sample.",
-		"  --method METHOD      Maps to the MCP JSON-RPC method field.",
-		"  --param JSON         Maps to the MCP JSON-RPC params object; see the method examples below.",
-		"  --agent NAME         Selects an Agent's MCP configuration.",
-		"  --chat VALUE         Optional. Sends mcp-chat on HTTP requests when VALUE is non-empty.",
-		"  --conversation VALUE Optional. Sends mcp-conversation on HTTP requests when VALUE is non-empty.",
-		"  --language VALUE     Optional. Sends mcp-language on HTTP requests when VALUE is non-empty.",
-		"  --system VALUE       Optional. Sends mcp-system on HTTP requests when VALUE is non-empty.",
-		"  --region VALUE       Optional. Sends mcp-region on HTTP requests when VALUE is non-empty.",
-		"  --brand VALUE        Optional. Sends mcp-brand on HTTP requests when VALUE is non-empty.",
-		"  --model VALUE        Optional. Sends mcp-model on HTTP requests when VALUE is non-empty.",
-		"  If language, region, brand, or model is omitted, Integration uses its effective system environment value; an explicit option takes precedence.",
-		"  These options are ignored for stdio servers.",
+		"  --server NAME        Select a configured MCP server alias. For example, --server sample selects mcpServers.sample.",
+		"  --method METHOD      MCP JSON-RPC method to call.",
+		"  --param JSON         JSON object containing MCP method parameters; see the examples below.",
+		"  --agent NAME         Select the Agent's MCP configuration.",
+		"  --chat VALUE         Optional value for the mcp-chat HTTP header.",
+		"  --conversation VALUE Optional value for the mcp-conversation HTTP header.",
+		"  --language VALUE     Optional value for the mcp-language HTTP header.",
+		"  --system VALUE       Optional value for the mcp-system HTTP header.",
+		"  --region VALUE       Optional value for the mcp-region HTTP header.",
+		"  --brand VALUE        Optional value for the mcp-brand HTTP header.",
+		"  --model VALUE        Optional value for the mcp-model HTTP header.",
+		"  If language, region, brand, or model is omitted, Integration uses its effective system environment value. Explicit values take precedence.",
+		"  Header options are ignored for stdio servers.",
 		"  Supported methods: tools/list, prompts/list, resources/list, resources/templates/list, tools/call, prompts/get, and resources/read.",
-		"  The MCP method result is written to stdout as JSON.",
+		"  The method result is written to stdout as JSON.",
 		"",
 		"Examples",
 		"  " + agentDescription,
@@ -382,17 +385,17 @@ func printIntegrationMCPHelpForAgent(out io.Writer, agentName string) {
 		"  ./integration mcp --method resources/read --server sample --param '{\"uri\":\"mcp-test://sample/items/42\"}' --agent CURRENT_AGENT",
 		"",
 		"On-demand discovery",
-		"  If the prompt name is unknown, run prompts/list first.",
-		"  If the resource URI is unknown, run resources/list first.",
+		"  If you do not know a prompt name, run prompts/list first.",
+		"  If you do not know a resource URI, run resources/list first.",
 		"  To discover URI templates, run resources/templates/list first.",
 		"  Before calling a tool, run tools/list and use the returned tool name and parameter schema.",
 		"",
 		"MCP field mapping:",
-		"  --method becomes the JSON-RPC method; --param becomes the JSON-RPC params object.",
-		"  Prompt templates are listed with prompts/list and rendered with prompts/get; there is no separate templatePrompt RPC method.",
-		"  Resource templates are listed with resources/templates/list (optional params.cursor); fill the returned uriTemplate variables and pass the URI to resources/read.",
-		"  prompts/get params use name and optional arguments; resources/read params use uri.",
-		"  MCP names this resource operation resources/read (not resources/get).",
+		"  --method sets the JSON-RPC method, and --param sets the JSON-RPC params object.",
+		"  List prompt templates with prompts/list and render them with prompts/get. There is no separate templatePrompt RPC method.",
+		"  List resource templates with resources/templates/list (optionally using params.cursor). Fill in the returned uriTemplate variables and pass the resulting URI to resources/read.",
+		"  prompts/get uses name and optional arguments; resources/read uses uri.",
+		"  The MCP method name for reading a resource is resources/read.",
 	}
 	if agentExample != "CURRENT_AGENT" {
 		for index := range lines {

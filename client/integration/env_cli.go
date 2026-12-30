@@ -85,7 +85,7 @@ func runIntegrationEnvironmentCLIFromService(args []string, stdout, stderr io.Wr
 	if err != nil || len(body) > 1024*1024 {
 		return 0, false
 	}
-	if response.StatusCode == http.StatusNotFound || (response.StatusCode == http.StatusBadRequest && integrationEnvironmentArgsSelectTimezone(args)) {
+	if response.StatusCode == http.StatusNotFound || (response.StatusCode == http.StatusBadRequest && (integrationEnvironmentArgsSelectTimezone(args) || integrationEnvironmentArgsSelectDeviceID(args))) {
 		return 0, false
 	}
 	if codeValue := response.Header.Get("X-Integration-CLI-Exit-Code"); codeValue != "" {
@@ -113,7 +113,7 @@ func runIntegrationEnvironmentCLIFromService(args []string, stdout, stderr io.Wr
 	return 1, true
 }
 
-func handleIntegrationEnvironmentCLI() http.HandlerFunc {
+func handleIntegrationEnvironmentCLI(cfg *Config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			w.Header().Set("Allow", http.MethodGet)
@@ -123,8 +123,9 @@ func handleIntegrationEnvironmentCLI() http.HandlerFunc {
 		args := r.URL.Query()["arg"]
 		sensitivePlugin := integrationEnvironmentArgsSelectSensitivePlugin(args)
 		systemTimezoneQuery := integrationEnvironmentArgsSelectTimezone(args)
+		deviceIDQuery := integrationEnvironmentArgsSelectDeviceID(args)
 		requestIsLocal := isLocalManagementRequest(r)
-		if sensitivePlugin != "" || systemTimezoneQuery || requestIsLocal {
+		if sensitivePlugin != "" || systemTimezoneQuery || deviceIDQuery || requestIsLocal {
 			w.Header().Set("Cache-Control", "no-store")
 		}
 		if sensitivePlugin != "" && !requestIsLocal {
@@ -135,7 +136,11 @@ func handleIntegrationEnvironmentCLI() http.HandlerFunc {
 			return
 		}
 		var stdout, stderr bytes.Buffer
-		code := runIntegrationEnvironmentCLILocalWithDefaultPluginValues(args, &stdout, &stderr, requestIsLocal)
+		effectiveDeviceID := ""
+		if deviceIDQuery {
+			effectiveDeviceID = integrationEnvironmentEffectiveDeviceID(cfg)
+		}
+		code := runIntegrationEnvironmentCLILocalWithDefaultPluginValues(args, &stdout, &stderr, requestIsLocal, effectiveDeviceID)
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("X-Integration-CLI-Exit-Code", strconv.Itoa(code))
 		if code != 0 {
@@ -152,26 +157,28 @@ func handleIntegrationEnvironmentCLI() http.HandlerFunc {
 }
 
 func runIntegrationEnvironmentCLILocal(args []string, stdout, stderr io.Writer) int {
-	return runIntegrationEnvironmentCLILocalWithDefaultPluginValues(args, stdout, stderr, true)
+	return runIntegrationEnvironmentCLILocalWithDefaultPluginValues(args, stdout, stderr, true, "")
 }
 
-func runIntegrationEnvironmentCLILocalWithDefaultPluginValues(args []string, stdout, stderr io.Writer, includePluginValuesInDefault bool) int {
+func runIntegrationEnvironmentCLILocalWithDefaultPluginValues(args []string, stdout, stderr io.Writer, includePluginValuesInDefault bool, effectiveDeviceID string) int {
 	fs := flag.NewFlagSet("integration env", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	agentID := fs.String("agent", "", "Agent directory name")
-	name := fs.String("name", "", "Only print one value or plugin settings: workspace, origin, mcp, git, git_data, knowledge, language, region, brand, model, timezone, email, or feishu")
+	name := fs.String("name", "", "Print one value or plugin settings: workspace, origin, mcp, git, git_data, knowledge, language, region, brand, model, timezone, deviceId, email, or feishu")
 	fs.Usage = func() {
 		fmt.Fprintln(stderr, "Usage:")
 		fmt.Fprintln(stderr, "  integration env --agent NAME [--name KEY]")
 		fmt.Fprintln(stderr, "  integration env --name timezone")
+		fmt.Fprintln(stderr, "  integration env --name deviceId")
 		fmt.Fprintln(stderr, "  integration env [--agent NAME] --name email")
 		fmt.Fprintln(stderr, "  integration env [--agent NAME] --name feishu")
-		fmt.Fprintln(stderr, "Print Agent workspace, origin, MCP path, Git path, Git data path, knowledge path, and effective system values as key=value lines.")
+		fmt.Fprintln(stderr, "Print the Agent workspace, origin URL, MCP path, Git path, Git data path, knowledge path, and effective system values as key=value lines.")
 		fmt.Fprintln(stderr, "When the email or feishu plugin is running, the default output also includes its non-empty settings.")
-		fmt.Fprintln(stderr, "Supported --name values: workspace, origin, mcp, git, git_data, knowledge, language, region, brand, model, timezone, email, and feishu. A specified name prints only that value or group.")
-		fmt.Fprintln(stderr, "timezone prints the effective system timezone as an IANA timezone ID, such as Asia/Shanghai; --agent is not required.")
-		fmt.Fprintln(stderr, "email prints the non-empty email_address, email_pop3, email_smtp, and email_password settings from the running email plugin.")
-		fmt.Fprintln(stderr, "feishu prints the non-empty feishu_appId, feishu_appSecret, and feishu_mcp_url settings from the running feishu plugin.")
+		fmt.Fprintln(stderr, "Supported --name values: workspace, origin, mcp, git, git_data, knowledge, language, region, brand, model, timezone, deviceId, email, and feishu. A specified name prints only that value or group.")
+		fmt.Fprintln(stderr, "timezone prints the effective system time zone as an IANA time zone ID, such as Asia/Shanghai; --agent is not required.")
+		fmt.Fprintln(stderr, "deviceId prints the effective Integration device ID; --agent is not required.")
+		fmt.Fprintln(stderr, "email prints non-empty email_address, email_pop3, email_smtp, and email_password settings from the running email plugin.")
+		fmt.Fprintln(stderr, "feishu prints non-empty feishu_appId, feishu_appSecret, and feishu_mcp_url settings from the running feishu plugin.")
 		fmt.Fprintln(stderr, "Plugin settings are available only to local requests.")
 	}
 	if hasHelpFlag(args) {
@@ -186,7 +193,7 @@ func runIntegrationEnvironmentCLILocalWithDefaultPluginValues(args []string, std
 		return 2
 	}
 	selectedName := strings.TrimSpace(*name)
-	if strings.TrimSpace(*agentID) == "" && selectedName != "timezone" && !integrationEnvironmentCLIIsPluginName(selectedName) {
+	if strings.TrimSpace(*agentID) == "" && selectedName != "timezone" && selectedName != "deviceId" && !integrationEnvironmentCLIIsPluginName(selectedName) {
 		fmt.Fprintln(stderr, "env: --agent is required")
 		return 2
 	}
@@ -202,7 +209,7 @@ func runIntegrationEnvironmentCLILocalWithDefaultPluginValues(args []string, std
 		return 2
 	}
 	if selectedName != "" && !integrationEnvironmentCLIHasName(selectedName) {
-		fmt.Fprintf(stderr, "env: unsupported --name %q; choose workspace, origin, mcp, git, git_data, knowledge, language, region, brand, model, timezone, email, or feishu\n", selectedName)
+		fmt.Fprintf(stderr, "env: unsupported --name %q; choose workspace, origin, mcp, git, git_data, knowledge, language, region, brand, model, timezone, deviceId, email, or feishu\n", selectedName)
 		return 2
 	}
 
@@ -232,6 +239,23 @@ func runIntegrationEnvironmentCLILocalWithDefaultPluginValues(args []string, std
 	if selectedName == "timezone" {
 		if timezone := strings.TrimSpace(currentIntegrationSystemInfo().timezone); timezone != "" {
 			if _, err := fmt.Fprintf(stdout, "timezone=%s\n", timezone); err != nil {
+				fmt.Fprintf(stderr, "env: write output: %v\n", err)
+				return 1
+			}
+		}
+		return 0
+	}
+	if selectedName == "deviceId" {
+		deviceID := strings.TrimSpace(effectiveDeviceID)
+		if deviceID == "" {
+			cfg := &Config{}
+			if value, ok := readIntegrationStartupConfigValue("device"); ok {
+				cfg.Device = strings.TrimSpace(value)
+			}
+			deviceID = strings.TrimSpace(cfg.effectiveDeviceID())
+		}
+		if deviceID != "" {
+			if _, err := fmt.Fprintf(stdout, "deviceId=%s\n", deviceID); err != nil {
 				fmt.Fprintf(stderr, "env: write output: %v\n", err)
 				return 1
 			}
@@ -318,6 +342,13 @@ func runIntegrationEnvironmentCLILocalWithDefaultPluginValues(args []string, std
 	return 0
 }
 
+func integrationEnvironmentEffectiveDeviceID(cfg *Config) string {
+	if cfg == nil {
+		return ""
+	}
+	return strings.TrimSpace(cfg.effectiveDeviceID())
+}
+
 func integrationEnvironmentAgentDetailsFor(cfg *Config, agentID, resolvedWorkspace string) (integrationEnvironmentAgentDetails, error) {
 	mcpConfig, hasMCPConfig := readIntegrationMCPConfig()
 	appDir := integrationAppDir()
@@ -393,7 +424,7 @@ func integrationEnvironmentMCPFileFingerprint(workspace, defaultPath string) str
 
 func integrationEnvironmentCLIHasName(name string) bool {
 	switch name {
-	case "workspace", "origin", "mcp", "git", "git_data", "knowledge", "language", "region", "brand", "model", "timezone", "email", "feishu":
+	case "workspace", "origin", "mcp", "git", "git_data", "knowledge", "language", "region", "brand", "model", "timezone", "deviceId", "email", "feishu":
 		return true
 	default:
 		return false
@@ -401,11 +432,19 @@ func integrationEnvironmentCLIHasName(name string) bool {
 }
 
 func integrationEnvironmentArgsSelectTimezone(args []string) bool {
+	return integrationEnvironmentArgsSelectName(args, "timezone")
+}
+
+func integrationEnvironmentArgsSelectDeviceID(args []string) bool {
+	return integrationEnvironmentArgsSelectName(args, "deviceId")
+}
+
+func integrationEnvironmentArgsSelectName(args []string, name string) bool {
 	for index, arg := range args {
-		if arg == "--name=timezone" {
+		if strings.HasPrefix(arg, "--name=") && strings.TrimSpace(strings.TrimPrefix(arg, "--name=")) == name {
 			return true
 		}
-		if arg == "--name" && index+1 < len(args) && strings.TrimSpace(args[index+1]) == "timezone" {
+		if arg == "--name" && index+1 < len(args) && strings.TrimSpace(args[index+1]) == name {
 			return true
 		}
 	}

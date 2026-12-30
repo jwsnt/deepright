@@ -2568,6 +2568,15 @@ func buildCLIRequestMetadataMap(metadata *AgentOutput) map[string]interface{} {
 	return metaMap
 }
 
+func injectIntegrationDeviceIDMetadata(cfg *Config, metaMap map[string]interface{}) {
+	if cfg == nil || metaMap == nil {
+		return
+	}
+	if deviceID := strings.TrimSpace(cfg.effectiveDeviceID()); deviceID != "" {
+		metaMap["deviceId"] = deviceID
+	}
+}
+
 func injectAgentAutoUpdateDisableMetadata(metaMap map[string]interface{}, metadata *AgentOutput) {
 	if metaMap == nil {
 		return
@@ -3165,6 +3174,7 @@ func setDeviceIDHeader(req *http.Request, deviceID string) {
 
 func heartbeat(client *http.Client, host string, metadata *AgentOutput, cfg *Config) (*TaskContent, error) {
 	metaMap := buildCLIRequestMetadataMap(metadata)
+	injectIntegrationDeviceIDMetadata(cfg, metaMap)
 	injectIntegrationSystemMetadata(metaMap)
 	if cfg != nil {
 		injectApplicationDataDirMetadata(metaMap, cfg.AgentDir)
@@ -3568,6 +3578,7 @@ func publishResult(client *http.Client, host string, result *ResultPayload, meta
 		rawResult,
 	)
 	metaMap := buildCLIRequestMetadataMap(metadata)
+	injectIntegrationDeviceIDMetadata(cfg, metaMap)
 	// /cli/pub is the plugin-command result path. The result carries the
 	// concrete Agent that executed the command, so attach that Agent's current
 	// automatic-update locks just like the chat and cron paths do.
@@ -4589,26 +4600,51 @@ func handleSwarmAgents(cfg *Config) http.HandlerFunc {
 
 func handleDeviceID(cfg *Config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
+		writeJSON := func(code int, payload map[string]interface{}) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(code)
+			_ = json.NewEncoder(w).Encode(payload)
+		}
+		switch r.Method {
+		case http.MethodGet:
+			deviceID := ""
+			if cfg != nil {
+				deviceID = strings.TrimSpace(cfg.effectiveDeviceID())
+			}
+			if deviceID == "" {
+				writeJSON(http.StatusInternalServerError, map[string]interface{}{"status": 1, "content": "deviceId is empty"})
+				return
+			}
+			writeJSON(http.StatusOK, map[string]interface{}{"status": 0, "deviceId": deviceID})
+		case http.MethodPost:
+			if !canManageIntegrationConfiguration(r, cfg) {
+				writeJSON(http.StatusForbidden, map[string]interface{}{"status": 1, "content": "remote configuration is read-only"})
+				return
+			}
+			defer r.Body.Close()
+			var request struct {
+				DeviceID string `json:"deviceId"`
+			}
+			decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024))
+			decoder.DisallowUnknownFields()
+			if err := decoder.Decode(&request); err != nil {
+				writeJSON(http.StatusBadRequest, map[string]interface{}{"status": 1, "content": "invalid deviceId request: " + err.Error()})
+				return
+			}
+			deviceID := strings.TrimSpace(request.DeviceID)
+			if deviceID == "" {
+				writeJSON(http.StatusBadRequest, map[string]interface{}{"status": 1, "content": "deviceId cannot be empty"})
+				return
+			}
+			if err := setIntegrationPersistentDeviceID(cfg, deviceID); err != nil {
+				writeJSON(http.StatusInternalServerError, map[string]interface{}{"status": 1, "content": "save deviceId failed: " + err.Error()})
+				return
+			}
+			writeJSON(http.StatusOK, map[string]interface{}{"status": 0, "deviceId": deviceID})
+		default:
+			w.Header().Set("Allow", "GET, POST")
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-			return
 		}
-		agentTTL := time.Duration(cfg.AgentCacheMs) * time.Millisecond
-		metadata, err := getAgentOutput(cfg.AgentDir, cfg.effectiveDeviceID(), agentTTL)
-		if err != nil {
-			log.Printf("api/deviceId: agent scan error: %v", err)
-			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "failed to get deviceId"})
-			return
-		}
-		deviceID := strings.TrimSpace(metadata.DeviceID)
-		if deviceID == "" {
-			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "deviceId is empty"})
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": 0, "deviceId": deviceID})
 	}
 }
 
@@ -11244,11 +11280,11 @@ func runIntegrationSandboxCLI(args []string) {
 
 	fs := flag.NewFlagSet("integration sandbox", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	agentID := fs.String("agentId", "", "agent id")
-	chatID := fs.String("chatId", "", "chat id")
-	chatAlias := fs.String("chat", "", "chat id")
-	sandboxRaw := fs.String("sandbox", "", "sandbox mode")
-	allowedDir := fs.String("dir", "", "manual whitelist directory for filepick modes")
+	agentID := fs.String("agentId", "", "Agent ID")
+	chatID := fs.String("chatId", "", "Chat ID")
+	chatAlias := fs.String("chat", "", "Alias for --chatId")
+	sandboxRaw := fs.String("sandbox", "", "Sandbox mode")
+	allowedDir := fs.String("dir", "", "Allowed directory for filepick modes")
 	if err := fs.Parse(args); err != nil {
 		log.Fatal(err)
 	}
@@ -12013,6 +12049,7 @@ func handleModelTest(cfg *Config, proxyClient *http.Client) http.HandlerFunc {
 			return
 		}
 		injectIntegrationSystemMetadata(metadata)
+		injectIntegrationDeviceIDMetadata(cfg, metadata)
 		if err := injectIntegrationConfigPathMetadata(metadata, cfg); err != nil {
 			writeModelTestJSONError(w, http.StatusInternalServerError, "配置错误：Integration 主配置不可用")
 			return
@@ -14366,11 +14403,20 @@ func queryCronDetails(db *sql.DB, filter cronDetailFilter) ([]cronDetailResult, 
 
 func hasHelpFlag(args []string) bool {
 	for _, arg := range args {
-		if arg == "--help" || arg == "-h" {
+		if isIntegrationHelpToken(arg) && arg != "help" {
 			return true
 		}
 	}
 	return false
+}
+
+func isIntegrationHelpToken(arg string) bool {
+	switch strings.TrimSpace(arg) {
+	case "--help", "-help", "-h", "help":
+		return true
+	default:
+		return false
+	}
 }
 
 func cronLogTimestamp() string {
@@ -18235,7 +18281,9 @@ func handleChatCompletions(cfg *Config, proxyClient *http.Client) http.HandlerFu
 		injectChatHistoryMessagesAt(reqData, chatID, currentHistoryUserCreated)
 		// Inject host metadata immediately before serialization so later
 		// request normalization cannot remove or replace the detected values.
+		injectIntegrationProfileParityMetadata(metaMap)
 		injectIntegrationSystemMetadata(metaMap)
+		injectIntegrationDeviceIDMetadata(cfg, metaMap)
 		reqData["metadata"] = metaMap
 
 		// Cancel any existing connection for this chat, even if the bound agent changed.
@@ -18742,6 +18790,7 @@ const (
 	integrationDeviceSourceFlag   = "flag"
 	integrationDeviceSourceConfig = "config"
 	integrationDeviceSourceSystem = "system"
+	integrationDeviceSourceSaved  = "saved"
 )
 
 var integrationGenerateDeviceID = agentcore.GenerateDeviceID
@@ -18764,18 +18813,20 @@ func (v integrationDeviceConfigVersion) equal(other integrationDeviceConfigVersi
 
 type integrationDeviceState struct {
 	flagDevice   string
-	configDevice string
+	configDevice atomic.Value // string
 	fallbackID   string
+	savedDevice  atomic.Value // string
 	current      atomic.Value // integrationDeviceSnapshot
 	lastVersion  integrationDeviceConfigVersion
 }
 
 func newIntegrationDeviceState(flagDevice, configDevice, fallbackID string) *integrationDeviceState {
 	state := &integrationDeviceState{
-		flagDevice:   strings.TrimSpace(flagDevice),
-		configDevice: strings.TrimSpace(configDevice),
-		fallbackID:   strings.TrimSpace(fallbackID),
+		flagDevice: strings.TrimSpace(flagDevice),
+		fallbackID: strings.TrimSpace(fallbackID),
 	}
+	state.configDevice.Store(strings.TrimSpace(configDevice))
+	state.savedDevice.Store("")
 	state.current.Store(state.nextSnapshot())
 	return state
 }
@@ -18784,11 +18835,18 @@ func (s *integrationDeviceState) nextSnapshot() integrationDeviceSnapshot {
 	if s == nil {
 		return integrationDeviceSnapshot{}
 	}
+	if value := s.savedDevice.Load(); value != nil {
+		if deviceID, ok := value.(string); ok && strings.TrimSpace(deviceID) != "" {
+			return integrationDeviceSnapshot{ID: strings.TrimSpace(deviceID), Source: integrationDeviceSourceSaved}
+		}
+	}
 	if s.flagDevice != "" {
 		return integrationDeviceSnapshot{ID: s.flagDevice, Source: integrationDeviceSourceFlag}
 	}
-	if s.configDevice != "" {
-		return integrationDeviceSnapshot{ID: s.configDevice, Source: integrationDeviceSourceConfig}
+	if value := s.configDevice.Load(); value != nil {
+		if deviceID, ok := value.(string); ok && strings.TrimSpace(deviceID) != "" {
+			return integrationDeviceSnapshot{ID: strings.TrimSpace(deviceID), Source: integrationDeviceSourceConfig}
+		}
 	}
 	return integrationDeviceSnapshot{ID: s.fallbackID, Source: integrationDeviceSourceSystem}
 }
@@ -18807,6 +18865,14 @@ func (s *integrationDeviceState) snapshot() integrationDeviceSnapshot {
 
 func (s *integrationDeviceState) effectiveDeviceID() string {
 	return s.snapshot().ID
+}
+
+func (s *integrationDeviceState) setSavedDeviceID(deviceID string) {
+	if s == nil {
+		return
+	}
+	s.savedDevice.Store(strings.TrimSpace(deviceID))
+	s.current.Store(s.nextSnapshot())
 }
 
 func integrationDeviceConfigVersionForPath(path string) integrationDeviceConfigVersion {
@@ -18868,7 +18934,7 @@ func (s *integrationDeviceState) refreshConfig() {
 		return
 	}
 	previous := s.snapshot()
-	s.configDevice = configDevice
+	s.configDevice.Store(configDevice)
 	current := s.nextSnapshot()
 	s.current.Store(current)
 	log.Printf("device refresh succeeded source=%s changed=%t", current.Source, previous != current)
@@ -18900,23 +18966,30 @@ func initializeIntegrationDeviceState(cfg *Config, explicitDevice string) error 
 	if err != nil {
 		return err
 	}
+	savedDevice, _, err := readIntegrationPersistentDeviceID()
+	if err != nil {
+		return err
+	}
 	explicitDevice = strings.TrimSpace(explicitDevice)
 	state := newIntegrationDeviceState(explicitDevice, configDevice, integrationGenerateDeviceID())
+	state.setSavedDeviceID(savedDevice)
 	cfg.DeviceState = state
-	if explicitDevice != "" {
-		cfg.Device = explicitDevice
-	} else {
-		cfg.Device = configDevice
-	}
+	cfg.Device = state.effectiveDeviceID()
 	return nil
 }
 
 func (cfg *Config) effectiveDeviceID() string {
-	if cfg != nil && cfg.DeviceState != nil {
-		return cfg.DeviceState.effectiveDeviceID()
-	}
 	if cfg == nil {
 		return ""
+	}
+	if deviceID, found, err := readIntegrationPersistentDeviceID(); err == nil && found {
+		if cfg.DeviceState != nil {
+			cfg.DeviceState.setSavedDeviceID(deviceID)
+		}
+		return deviceID
+	}
+	if cfg.DeviceState != nil {
+		return cfg.DeviceState.effectiveDeviceID()
 	}
 	return strings.TrimSpace(cfg.Device)
 }
@@ -18930,18 +19003,19 @@ type Config struct {
 	StartupConfigPath string
 	// ClientVersion is read from the main config/config.json during startup and
 	// remains stable for the lifetime of this Integration process.
-	ClientVersion     string
-	RuntimeHost       *runtimehost.State
-	Standalone        *integrationstandalone.State
-	AgentDir          string
-	DefaultDir        string
-	Device            string
-	DeviceState       *integrationDeviceState
-	AgentCacheMs      int
-	ConnectCacheMs    int
-	Site              string
-	CooperationConfig bool
-	Provider          map[string]map[string]string
+	ClientVersion      string
+	RuntimeHost        *runtimehost.State
+	Standalone         *integrationstandalone.State
+	AgentDir           string
+	DefaultDir         string
+	Device             string
+	DeviceState        *integrationDeviceState
+	AgentCacheMs       int
+	ConnectCacheMs     int
+	Site               string
+	CooperationConfig  bool
+	CooperationDefault bool
+	Provider           map[string]map[string]string
 	// ProviderTokenDefaults are server-side startup defaults. They are written
 	// only when a model has no existing token_store record and are never exposed
 	// by /api/model_provider.
@@ -19053,6 +19127,9 @@ type integrationStartupStatus struct {
 const defaultUpstreamHost = "https://www.deepright.cn"
 
 const integrationPersistentSettingsTable = "integration_persistent_settings"
+const integrationApplicationSettingsTable = "application_settings"
+const integrationProfileParitySettingKey = "profile_parity"
+const integrationPersistentDeviceIDSettingKey = "device_id"
 
 // integrationPersistentHostDBOpenFn is replaceable by tests so host settings
 // can be verified without touching the user's shared application database.
@@ -19078,6 +19155,102 @@ func ensureIntegrationPersistentSettingsTable(db *sql.DB) error {
 	return err
 }
 
+func ensureIntegrationApplicationSettingsTable(db *sql.DB) error {
+	if db == nil {
+		return errors.New("application settings database is not initialized")
+	}
+	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS ` + integrationApplicationSettingsTable + ` (
+		key TEXT PRIMARY KEY,
+		value TEXT NOT NULL
+	)`)
+	return err
+}
+
+func openIntegrationApplicationSettingsDB() (*sql.DB, error) {
+	if cronDB != nil {
+		return cronDB, nil
+	}
+	return integrationPersistentHostDBOpenFn()
+}
+
+func readIntegrationProfileParitySetting() (bool, error) {
+	db, err := openIntegrationApplicationSettingsDB()
+	if err != nil {
+		return false, fmt.Errorf("open integration settings: %w", err)
+	}
+	var value string
+	err = db.QueryRow(`SELECT value FROM `+integrationApplicationSettingsTable+` WHERE key = ?`, integrationProfileParitySettingKey).Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) || (err != nil && strings.Contains(strings.ToLower(err.Error()), "no such table")) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read profile parity setting: %w", err)
+	}
+	return strings.EqualFold(strings.TrimSpace(value), "true") || strings.TrimSpace(value) == "1", nil
+}
+
+func writeIntegrationProfileParitySetting(enabled bool) error {
+	db, err := openIntegrationApplicationSettingsDB()
+	if err != nil {
+		return fmt.Errorf("open integration settings: %w", err)
+	}
+	if err := ensureIntegrationApplicationSettingsTable(db); err != nil {
+		return fmt.Errorf("initialize integration settings: %w", err)
+	}
+	value := "0"
+	if enabled {
+		value = "1"
+	}
+	if _, err := db.Exec(`INSERT INTO `+integrationApplicationSettingsTable+`(key, value) VALUES(?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, integrationProfileParitySettingKey, value); err != nil {
+		return fmt.Errorf("save profile parity setting: %w", err)
+	}
+	return nil
+}
+
+func injectIntegrationProfileParityMetadata(metaMap map[string]interface{}) {
+	if metaMap == nil {
+		return
+	}
+	delete(metaMap, integrationProfileParitySettingKey)
+	enabled, err := readIntegrationProfileParitySetting()
+	if err != nil {
+		log.Printf("profile parity setting read failed: %v", err)
+		return
+	}
+	if enabled {
+		metaMap[integrationProfileParitySettingKey] = true
+	}
+}
+
+func handleIntegrationProfileParitySettings(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	switch r.Method {
+	case http.MethodGet:
+		enabled, err := readIntegrationProfileParitySetting()
+		if err != nil {
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "读取全面记忆设置失败: " + err.Error()})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": 0, "enabled": enabled})
+	case http.MethodPost:
+		var request struct {
+			Enabled *bool `json:"enabled"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.Enabled == nil {
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "enabled must be a boolean"})
+			return
+		}
+		if err := writeIntegrationProfileParitySetting(*request.Enabled); err != nil {
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": 1, "content": "保存全面记忆设置失败: " + err.Error()})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": 0, "enabled": *request.Enabled})
+	default:
+		w.WriteHeader(http.StatusMethodNotAllowed)
+	}
+}
+
 func readIntegrationPersistentHost() (string, bool, error) {
 	db, err := integrationPersistentHostDBOpenFn()
 	if err != nil {
@@ -19100,6 +19273,62 @@ func readIntegrationPersistentHost() (string, bool, error) {
 		return "", false, fmt.Errorf("validate persisted service address: %w", err)
 	}
 	return normalized, true, nil
+}
+
+func readIntegrationPersistentDeviceID() (string, bool, error) {
+	db, err := integrationPersistentHostDBOpenFn()
+	if err != nil {
+		return "", false, fmt.Errorf("open integration settings: %w", err)
+	}
+	if err := ensureIntegrationPersistentSettingsTable(db); err != nil {
+		return "", false, fmt.Errorf("initialize integration settings: %w", err)
+	}
+	var deviceID string
+	err = db.QueryRow(`SELECT value FROM `+integrationPersistentSettingsTable+` WHERE key = ?`, integrationPersistentDeviceIDSettingKey).Scan(&deviceID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("read persisted device ID: %w", err)
+	}
+	deviceID = strings.TrimSpace(deviceID)
+	return deviceID, deviceID != "", nil
+}
+
+func writeIntegrationPersistentDeviceID(deviceID string) error {
+	deviceID = strings.TrimSpace(deviceID)
+	if deviceID == "" {
+		return errors.New("deviceId cannot be empty")
+	}
+	db, err := integrationPersistentHostDBOpenFn()
+	if err != nil {
+		return fmt.Errorf("open integration settings: %w", err)
+	}
+	if err := ensureIntegrationPersistentSettingsTable(db); err != nil {
+		return fmt.Errorf("initialize integration settings: %w", err)
+	}
+	if _, err := db.Exec(`INSERT INTO `+integrationPersistentSettingsTable+`(key, value) VALUES(?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, integrationPersistentDeviceIDSettingKey, deviceID); err != nil {
+		return fmt.Errorf("save persisted device ID: %w", err)
+	}
+	return nil
+}
+
+func setIntegrationPersistentDeviceID(cfg *Config, deviceID string) error {
+	deviceID = strings.TrimSpace(deviceID)
+	if deviceID == "" {
+		return errors.New("deviceId cannot be empty")
+	}
+	if err := writeIntegrationPersistentDeviceID(deviceID); err != nil {
+		return err
+	}
+	if cfg != nil {
+		cfg.Device = deviceID
+		if cfg.DeviceState != nil {
+			cfg.DeviceState.setSavedDeviceID(deviceID)
+		}
+	}
+	return nil
 }
 
 func writeIntegrationPersistentHost(host string) error {
@@ -19208,7 +19437,7 @@ func (cfg *Config) ensureStandaloneState() *integrationstandalone.State {
 		return integrationstandalone.New(false)
 	}
 	if cfg.Standalone == nil {
-		cfg.Standalone = integrationstandalone.New(false)
+		cfg.Standalone = integrationstandalone.New(!cfg.CooperationDefault)
 	}
 	return cfg.Standalone
 }
@@ -19792,6 +20021,11 @@ func applyIntegrationStartupConfig(opts *integrationStartupOptions, values map[s
 					return err
 				}
 			}
+			if value, exists := cooperation["default"]; exists {
+				if err := assignIntegrationStartupConfigBool(value, "cooperation.default", &opts.Config.CooperationDefault); err != nil {
+					return err
+				}
+			}
 		case "connect_timeout":
 			if err := assignIntegrationStartupConfigInt(raw, key, &opts.Config.ConnectTimeoutMs); err != nil {
 				return err
@@ -19965,36 +20199,37 @@ func bindIntegrationServeFlags(fs *flag.FlagSet, cfg *Config, pidFileFlag, logFi
 		*startupStatusFile = ""
 	}
 	fs.IntVar(&cfg.Port, "port", defaults.Config.Port, "HTTP service port")
-	fs.StringVar(&cfg.Host, "host", defaults.Config.Host, "upstream server URL")
-	fs.StringVar(&cfg.AgentDir, "agent-dir", defaults.Config.AgentDir, "agent directory (auto-created if missing)")
-	fs.StringVar(&cfg.DefaultDir, "default-dir", defaults.Config.DefaultDir, "default agent template directory (default: ./config)")
-	fs.StringVar(&cfg.Device, "device", defaults.Config.Device, "device ID (auto-generated if empty)")
-	fs.IntVar(&cfg.AgentCacheMs, "agent-cache", defaults.Config.AgentCacheMs, "agent metadata cache TTL in ms")
-	fs.IntVar(&cfg.ConnectCacheMs, "connect-cache", defaults.Config.ConnectCacheMs, "connect metadata cache TTL in ms")
-	fs.StringVar(&cfg.Site, "site", defaults.Config.Site, "static site directory (default: ./site)")
-	fs.BoolVar(&cfg.CooperationConfig, "cooperation_config", defaults.Config.CooperationConfig, "allow remote access to modify configuration")
-	fs.IntVar(&cfg.ConnectTimeoutMs, "connect_timeout", defaults.Config.ConnectTimeoutMs, "upstream connect timeout in ms")
-	fs.IntVar(&cfg.KnowledgeUpdateIntervalMs, "knowledge_update_interval", defaults.Config.KnowledgeUpdateIntervalMs, "knowledge lastUpdate refresh interval in ms")
-	fs.IntVar(&cfg.KnowledgeUpdateLockMs, "knowledge_update_lock", defaults.Config.KnowledgeUpdateLockMs, "knowledge refresh request lock window in ms")
-	fs.StringVar(&cfg.Reply, "reply", defaults.Config.Reply, "reply text sent once per plugin when scheduled details are created")
-	fs.IntVar(&cfg.SleepMs, "sleep", defaults.Config.SleepMs, "cli-get heartbeat error sleep in ms")
+	fs.StringVar(&cfg.Host, "host", defaults.Config.Host, "Upstream service URL")
+	fs.StringVar(&cfg.AgentDir, "agent-dir", defaults.Config.AgentDir, "Agent root directory; created if missing")
+	fs.StringVar(&cfg.DefaultDir, "default-dir", defaults.Config.DefaultDir, "Template directory for new Agents; defaults to ./config")
+	fs.StringVar(&cfg.Device, "device", defaults.Config.Device, "Device ID; generated automatically if omitted")
+	fs.IntVar(&cfg.AgentCacheMs, "agent-cache", defaults.Config.AgentCacheMs, "Agent metadata cache duration, in milliseconds")
+	fs.IntVar(&cfg.ConnectCacheMs, "connect-cache", defaults.Config.ConnectCacheMs, "Connection metadata cache duration, in milliseconds")
+	fs.StringVar(&cfg.Site, "site", defaults.Config.Site, "Static site directory; defaults to ./site")
+	fs.BoolVar(&cfg.CooperationConfig, "cooperation_config", defaults.Config.CooperationConfig, "Allow remote access to modify configuration")
+	fs.BoolVar(&cfg.CooperationDefault, "cooperation_default", defaults.Config.CooperationDefault, "Use collaboration mode by default at startup")
+	fs.IntVar(&cfg.ConnectTimeoutMs, "connect_timeout", defaults.Config.ConnectTimeoutMs, "Upstream connection timeout, in milliseconds")
+	fs.IntVar(&cfg.KnowledgeUpdateIntervalMs, "knowledge_update_interval", defaults.Config.KnowledgeUpdateIntervalMs, "Knowledge lastUpdate refresh interval, in milliseconds")
+	fs.IntVar(&cfg.KnowledgeUpdateLockMs, "knowledge_update_lock", defaults.Config.KnowledgeUpdateLockMs, "Lock window for knowledge refresh requests, in milliseconds")
+	fs.StringVar(&cfg.Reply, "reply", defaults.Config.Reply, "Reply text sent once per plugin when scheduled task details are created")
+	fs.IntVar(&cfg.SleepMs, "sleep", defaults.Config.SleepMs, "cli-get heartbeat error delay, in milliseconds")
 	fs.IntVar(&cfg.Thread, "thread", defaults.Config.Thread, "cli-get worker pool size")
 	fs.IntVar(&cfg.Queue, "queue", defaults.Config.Queue, "cli-get local task queue size")
-	fs.IntVar(&cfg.RetryIntervalMs, "retry_interval", defaults.Config.RetryIntervalMs, "cli-get publish retry interval in ms")
-	fs.IntVar(&cfg.RetryTimes, "retry_times", defaults.Config.RetryTimes, "cli-get publish retry count after first failure")
-	fs.IntVar(&cfg.HTTPTimeout, "http_timeout", defaults.Config.HTTPTimeout, "cli-get HTTP total timeout in ms")
-	fs.IntVar(&cfg.HTTPConnTimeout, "http_connect_timeout", defaults.Config.HTTPConnTimeout, "cli-get HTTP connect timeout in ms")
-	fs.IntVar(&cfg.HTTPSocketTimeout, "http_socket_timeout", defaults.Config.HTTPSocketTimeout, "cli-get HTTP read timeout in ms")
-	fs.IntVar(&cfg.IdleTimeout, "idle_timeout", defaults.Config.IdleTimeout, "cli-get idle timeout in seconds")
-	fs.IntVar(&cfg.PluginExecTimeout, "plugin_exec_timeout", defaults.Config.PluginExecTimeout, "plugin exec timeout in ms")
+	fs.IntVar(&cfg.RetryIntervalMs, "retry_interval", defaults.Config.RetryIntervalMs, "cli-get publish retry interval, in milliseconds")
+	fs.IntVar(&cfg.RetryTimes, "retry_times", defaults.Config.RetryTimes, "cli-get publish retry count after the first failure")
+	fs.IntVar(&cfg.HTTPTimeout, "http_timeout", defaults.Config.HTTPTimeout, "cli-get HTTP request timeout, in milliseconds")
+	fs.IntVar(&cfg.HTTPConnTimeout, "http_connect_timeout", defaults.Config.HTTPConnTimeout, "cli-get HTTP connection timeout, in milliseconds")
+	fs.IntVar(&cfg.HTTPSocketTimeout, "http_socket_timeout", defaults.Config.HTTPSocketTimeout, "cli-get HTTP read timeout, in milliseconds")
+	fs.IntVar(&cfg.IdleTimeout, "idle_timeout", defaults.Config.IdleTimeout, "cli-get idle timeout, in seconds")
+	fs.IntVar(&cfg.PluginExecTimeout, "plugin_exec_timeout", defaults.Config.PluginExecTimeout, "Plugin execution timeout, in milliseconds")
 	if pidFileFlag != nil {
-		fs.StringVar(pidFileFlag, "pid-file", defaults.PIDFile, "integration pid file path")
+		fs.StringVar(pidFileFlag, "pid-file", defaults.PIDFile, "Integration PID file path")
 	}
 	if logFileFlag != nil {
-		fs.StringVar(logFileFlag, "log-file", defaults.LogFile, "integration log file path")
+		fs.StringVar(logFileFlag, "log-file", defaults.LogFile, "Integration log file path")
 	}
 	if startupStatusFile != nil {
-		fs.StringVar(startupStatusFile, "startup-status-file", "", "integration startup status file path")
+		fs.StringVar(startupStatusFile, "startup-status-file", "", "Integration startup status file path")
 	}
 }
 
@@ -20300,12 +20535,15 @@ func resolveIntegrationAgentDir(agentDir string) (string, error) {
 }
 
 func resolveIntegrationDeviceID(deviceID string) string {
+	if savedDevice, found, err := readIntegrationPersistentDeviceID(); err == nil && found {
+		return savedDevice
+	}
 	deviceID = strings.TrimSpace(deviceID)
 	if deviceID != "" {
 		return deviceID
 	}
 	if value, ok := readIntegrationStartupConfigValue("device"); ok {
-		deviceID = value
+		deviceID = strings.TrimSpace(value)
 	}
 	return deviceID
 }
@@ -20365,15 +20603,15 @@ func printCronCreateHelp() {
 	fmt.Println("")
 	fmt.Println("Options:")
 	fmt.Println("  --content TEXT                 Task content (required)")
-	fmt.Println("  --schema JSON                  Optional; saved as response_schema and forwarded as response_format.json_schema")
+	fmt.Println("  --schema JSON                  Save this schema as response_schema and forward it as response_format.json_schema")
 	fmt.Println("  --model NAME                   Model name (required)")
 	fmt.Println("  --thinking[=true|false]        Enable or disable deep thinking; also accepts --thinking true")
-	fmt.Println("  --router_disable[=true|false]  Disable or enable the router; defaults to true")
+	fmt.Println("  --router_disable[=true|false]  Set to true to disable the router; defaults to true")
 	fmt.Println("  --rawTime 'YYYY-MM-DD HH:MM'   First execution time (required); also accepts --time")
 	fmt.Println("  --cycle INT                    0=once, 1=weekdays, 2=calendar days, 3=hourly, 4=every 15 minutes, 5=every 30 minutes")
 	fmt.Println("  --chatId ID                    Optional chat ID; also accepts --chat")
-	fmt.Println("  --agent ID                     Bound Agent ID (required); also accepts --agentId")
-	fmt.Println("  --agent-dir DIR                Agent root; also accepts AGENT_DIR or defaults to ./agent")
+	fmt.Println("  --agent ID                     Agent ID to bind to the task (required); also accepts --agentId")
+	fmt.Println("  --agent-dir DIR                Agent root directory; also accepts AGENT_DIR or defaults to ./agent")
 	fmt.Println("")
 	fmt.Println("Notes:")
 	fmt.Println("  When the HTTP service is not running, create initializes the shared SQLite database and uses the same validation as the HTTP endpoint.")
@@ -20392,14 +20630,14 @@ func printCronCreateCronHelp() {
 	fmt.Println("")
 	fmt.Println("Options:")
 	fmt.Println("  --content TEXT                 Task content (required)")
-	fmt.Println("  --schema JSON                  Optional; saved as response_schema and forwarded as response_format.json_schema for each task detail")
+	fmt.Println("  --schema JSON                  Save this schema as response_schema and forward it as response_format.json_schema for each task detail")
 	fmt.Println("  --model NAME                   Model name (required)")
 	fmt.Println("  --thinking[=true|false]        Enable or disable deep thinking; also accepts --thinking true")
-	fmt.Println("  --router_disable[=true|false]  Disable or enable the router; defaults to true")
+	fmt.Println("  --router_disable[=true|false]  Set to true to disable the router; defaults to true")
 	fmt.Println("  --cron EXPR                    Cron expression (required)")
 	fmt.Println("  --chatId ID                    Optional chat ID; also accepts --chat")
-	fmt.Println("  --agent ID                     Bound Agent ID (required); also accepts --agentId")
-	fmt.Println("  --agent-dir DIR                Agent root; also accepts AGENT_DIR or defaults to ./agent")
+	fmt.Println("  --agent ID                     Agent ID to bind to the task (required); also accepts --agentId")
+	fmt.Println("  --agent-dir DIR                Agent root directory; also accepts AGENT_DIR or defaults to ./agent")
 	fmt.Println("")
 	fmt.Println("Notes:")
 	fmt.Println("  When the HTTP service is not running, create-cron initializes the shared SQLite database and uses the same validation as the HTTP endpoint.")
@@ -20533,14 +20771,17 @@ func printCLIHelp() {
 	fmt.Println("  integration agent import --input PATH [--agent-dir DIR]")
 	fmt.Println("  integration agent copy --source ID --target ID [--agent-dir DIR]")
 	fmt.Println("  integration sandbox --agentId ID --chatId ID [--sandbox off|filepick|net|filepick_net] [--dir DIR]")
+	fmt.Println("  integration message-insert <add|del|list> [options]")
 	fmt.Println("  integration token [--provider MODEL]")
 	fmt.Println("  integration token get [--n N] [--start 'YYYY-MM-DD HH:MM:SS'] [--close 'YYYY-MM-DD HH:MM:SS'] [--agentId ID]")
 	fmt.Println("  integration token --agentId ID --model MODEL --function NAME --total N [--thinking N --input N --cache N --timestamp MS]")
 	fmt.Println("  integration plugins exec --key KEY --command 'SUBCOMMAND [ARGS...]' [plugin flags...]")
+	fmt.Println("  integration plugins start --key KEY [plugin flags...]")
+	fmt.Println("  integration plugins stop --key KEY [plugin flags...]")
 	fmt.Println("  integration plugins status --key KEY [--pid-file PATH]")
 	fmt.Println("  integration plugins sync-bundled [--check]")
 	fmt.Println("  integration notify [--title TEXT] [--message TEXT]")
-	fmt.Println("  integration log-round --agent A --chat chat-001 --round 3")
+	fmt.Println("  integration log-round --chat chat-001 --round 3")
 	fmt.Println("  integration skills-warning [--refresh]")
 	fmt.Println("  integration file-last-update [options]")
 	fmt.Println("  integration backup-clean [options]")
@@ -20561,33 +20802,34 @@ func printCLIHelp() {
 	fmt.Println("  integration help")
 	fmt.Println("")
 	fmt.Println("Commands:")
-	fmt.Println("  serve              Run integration in foreground")
-	fmt.Println("  start              Start integration in background and write pid file")
-	fmt.Println("  stop               Stop the background integration process")
-	fmt.Println("  restart            Restart the background integration process")
-	fmt.Println("  splash             Show the macOS launch splash logo")
-	fmt.Println("  cron create        Create task metadata from cycle + first start time")
-	fmt.Println("  cron create-cron   Create task metadata from explicit cron expression")
+	fmt.Println("  serve              Run Integration in the foreground")
+	fmt.Println("  start              Start Integration in the background and write its PID file")
+	fmt.Println("  stop               Stop the background Integration process")
+	fmt.Println("  restart            Restart the background Integration process")
+	fmt.Println("  splash             Show the macOS launch splash screen")
+	fmt.Println("  cron create        Create task metadata from a cycle and initial run time")
+	fmt.Println("  cron create-cron   Create task metadata from a cron expression")
 	fmt.Println("  cron find-meta     Query task metadata")
 	fmt.Println("  cron find-detail   Query task details")
 	fmt.Println("  cron delete-meta   Delete task metadata and its details")
 	fmt.Println("  cron delete-detail Delete task details")
-	fmt.Println("  knowledge         Knowledge runtime helper commands")
-	fmt.Println("  host              Read or update the persisted service address of a running integration service")
-	fmt.Println("  standalone        Read or update the in-memory localhost-only mode of a running integration service")
-	fmt.Println("  agent             Export, import, or copy managed Agent files")
-	fmt.Println("  sandbox           Read or update sandbox mode for one AgentId + ChatId")
-	fmt.Println("  token             Print saved model tokens, query token consume details, or record token consume details")
-	fmt.Println("  connect            Manage third-party connect metadata, requests and responses")
+	fmt.Println("  knowledge          Manage knowledge runtime metadata")
+	fmt.Println("  host               Read or update the saved service address of a running Integration service")
+	fmt.Println("  standalone         Read or update localhost-only access for a running Integration service")
+	fmt.Println("  agent              Export, import, or copy managed Agent files")
+	fmt.Println("  sandbox            Read or update sandbox mode for an Agent and chat")
+	fmt.Println("  message-insert     Add, cancel, or list pending chat messages")
+	fmt.Println("  token              Read saved model tokens and query or record token usage")
+	fmt.Println("  connect            Manage third-party connection metadata, requests, and responses")
 	fmt.Println("  mcp                Call configured MCP servers over Streamable HTTP or stdio")
-	fmt.Println("  env                Print Agent paths, effective system values, and email settings when the email plugin is running")
-	fmt.Println("  plugins            Plugin helper commands")
-	fmt.Println("  notify             Trigger one local macOS notification")
-	fmt.Println("  log-round          Export the latest N rounds of chat and cli logs to agent tmp")
-	fmt.Println("  skills-warning     Read current SKILL parse warnings from shared sqlite")
-	fmt.Println("  file-last-update   Print milliseconds since the target file was last updated")
-	fmt.Println("  backup-clean       Move stale User/Soul backup files into bak and delete stale bak files")
-	fmt.Println("  api                Call integration HTTP APIs; use `integration api --help`")
+	fmt.Println("  env                Print Agent paths and effective system values, including available plugin settings")
+	fmt.Println("  plugins            Manage plugin processes and bundled plugins")
+	fmt.Println("  notify             Send a local macOS notification")
+	fmt.Println("  log-round          Export recent chat and CLI logs to the Agent's tmp directory")
+	fmt.Println("  skills-warning     Read SKILL parsing warnings from the shared SQLite database")
+	fmt.Println("  file-last-update   Print how many milliseconds ago the target file was updated")
+	fmt.Println("  backup-clean       Archive old User.md and SOUL.md backups, then delete expired backups")
+	fmt.Println("  api                Call Integration HTTP APIs; run `integration api --help` for details")
 	fmt.Println("  help               Show this help")
 	fmt.Println("")
 	fmt.Println("Help shortcuts:")
@@ -20603,6 +20845,7 @@ func printCLIHelp() {
 	fmt.Println("  integration token --help")
 	fmt.Println("  integration token get --help")
 	fmt.Println("  integration plugins --help")
+	fmt.Println("  integration message-insert --help")
 	fmt.Println("  integration connect --help")
 	fmt.Println("  integration mcp --help")
 	fmt.Println("  integration env --help")
@@ -20613,57 +20856,58 @@ func printCLIHelp() {
 	fmt.Println("  integration api wav2lip --help")
 	fmt.Println("  integration api rvm --help")
 	fmt.Println("  integration notify --help")
-	fmt.Println("  integration skills-warning --refresh")
-	fmt.Println("  integration file-last-update --agent A --file USER.md")
-	fmt.Println("  integration file-last-update --file /abs/path/to/file.md")
-	fmt.Println("  integration backup-clean --agent-dir ./agent")
+	fmt.Println("  integration skills-warning --help")
+	fmt.Println("  integration file-last-update --help")
+	fmt.Println("  integration log-round --help")
+	fmt.Println("  integration backup-clean --help")
 	fmt.Println("")
 	fmt.Println("Serve options:")
-	fmt.Println("  --agent-dir=DIR    Agent root; defaults to the app container's deepright/agent on macOS or ~/deepright/agent on WSL; created if missing")
-	fmt.Println("  --default-dir=DIR  Default template directory for new Agents; defaults to ./config")
-	fmt.Println("  --port=INT         HTTP port; reads config/config.json.port when omitted, then defaults to 8080")
-	fmt.Println("  --host=URL         Upstream service address; defaults to " + defaultUpstreamHost)
-	fmt.Println("  --device=ID        Optional device ID")
-	fmt.Println("  --cooperation_config=BOOL  Allow remote configuration updates; overrides config/config.json.cooperation.config")
-	fmt.Println("  --agent-cache=MS   Agent metadata cache duration in milliseconds")
-	fmt.Println("  --connect-cache=MS Connect read cache duration in milliseconds")
-	fmt.Println("  --site=DIR         Static site directory; defaults to ./site")
-	fmt.Println("  --connect_timeout=MS            Upstream connection timeout in milliseconds")
-	fmt.Println("  --knowledge_update_interval=MS  Threshold for forwarding knowledge.lastUpdate; defaults to 7200000")
-	fmt.Println("  --knowledge_update_lock=MS      Knowledge update request lock window; defaults to 1800000")
-	fmt.Println("  --pid-file=PATH    Background process PID file; defaults to integration.pid beside the app (~/deepright/integration.pid on WSL)")
-	fmt.Println("  --log-file=PATH    Background process log; defaults to integration.log beside the app (~/deepright/integration.log on WSL)")
+	fmt.Println("  --agent-dir=DIR    Agent root directory. Defaults to deepright/agent in the app container on macOS or ~/deepright/agent on WSL; created if missing")
+	fmt.Println("  --default-dir=DIR  Template directory for new Agents. Defaults to ./config")
+	fmt.Println("  --port=INT         HTTP service port. Defaults to config/config.json.port, or 8080 if unset")
+	fmt.Println("  --host=URL         Upstream service URL. Defaults to " + defaultUpstreamHost)
+	fmt.Println("  --device=ID        Device ID to use; generated automatically if omitted")
+	fmt.Println("  --cooperation_config=BOOL  Allow remote configuration updates. Overrides config/config.json.cooperation.config")
+	fmt.Println("  --cooperation_default=BOOL Use collaboration mode by default at startup. Overrides config/config.json.cooperation.default")
+	fmt.Println("  --agent-cache=MS   Agent metadata cache duration, in milliseconds")
+	fmt.Println("  --connect-cache=MS Connect metadata cache duration, in milliseconds")
+	fmt.Println("  --site=DIR         Static site directory. Defaults to ./site")
+	fmt.Println("  --connect_timeout=MS            Upstream connection timeout, in milliseconds")
+	fmt.Println("  --knowledge_update_interval=MS  Minimum interval for forwarding knowledge.lastUpdate, in milliseconds; defaults to 7200000")
+	fmt.Println("  --knowledge_update_lock=MS      Lock window for knowledge update requests, in milliseconds; defaults to 1800000")
+	fmt.Println("  --pid-file=PATH    PID file for the background process. Defaults to integration.pid beside the app (~/deepright/integration.pid on WSL)")
+	fmt.Println("  --log-file=PATH    Log file for the background process. Defaults to integration.log beside the app (~/deepright/integration.log on WSL)")
 	fmt.Println("")
 	fmt.Println("Backup-clean options:")
-	fmt.Println("  --agent-dir DIR               Agent root; defaults to the main app config/config.json, AGENT_DIR, or platform default")
-	fmt.Println("  --archive-after DURATION      Move workspace backups into bak after this duration; defaults to 24h")
-	fmt.Println("  --delete-after DURATION       Delete files in bak after this duration; defaults to 72h")
+	fmt.Println("  --agent-dir DIR               Agent root directory. Defaults to config/config.json, AGENT_DIR, or the platform default")
+	fmt.Println("  --archive-after DURATION      Move workspace backups into bak after this duration. Defaults to 24h")
+	fmt.Println("  --delete-after DURATION       Delete files in bak after this duration. Defaults to 72h")
 	fmt.Println("")
 	fmt.Println("Splash options:")
-	fmt.Println("  --logo=PATH        Path to the launch logo; defaults to site/icon.png in the current Integration resource directory")
-	fmt.Println("  --duration=5s      Animation duration; defaults to 5 seconds")
-	fmt.Println("  --async            Start the splash asynchronously and return immediately")
+	fmt.Println("  --logo=PATH        Path to the launch logo. Defaults to site/icon.png in the current Integration resource directory")
+	fmt.Println("  --duration=5s      Splash animation duration. Defaults to 5 seconds")
+	fmt.Println("  --async            Start the splash screen in the background and return immediately")
 	fmt.Println("")
 	fmt.Println("Cron create options:")
 	fmt.Println("  --content TEXT                 Task content (required)")
 	fmt.Println("  --model NAME                  Model name (required)")
 	fmt.Println("  --thinking[=true|false]       Enable or disable deep thinking; also accepts --thinking true")
-	fmt.Println("  --router_disable[=true|false] Disable or enable the router; defaults to true")
+	fmt.Println("  --router_disable[=true|false] Set to true to disable the router; defaults to true")
 	fmt.Println("  --rawTime 'YYYY-MM-DD HH:MM'  First execution time (required); also accepts --time")
 	fmt.Println("  --cycle INT                   0=once, 1=weekdays, 2=calendar days, 3=hourly, 4=every 15 minutes, 5=every 30 minutes")
 	fmt.Println("  --chatId ID                   Optional chat ID; also accepts --chat")
-	fmt.Println("  --agent ID                    Bound Agent ID (required); also accepts --agentId")
-	fmt.Println("  --agent-dir DIR               Agent root; also accepts AGENT_DIR or defaults to ./agent")
+	fmt.Println("  --agent ID                    Agent ID to bind to the task (required); also accepts --agentId")
+	fmt.Println("  --agent-dir DIR               Agent root directory; also accepts AGENT_DIR or defaults to ./agent")
 	fmt.Println("")
 	fmt.Println("Cron create-cron options:")
 	fmt.Println("  --content TEXT                 Task content (required)")
 	fmt.Println("  --model NAME                  Model name (required)")
 	fmt.Println("  --thinking[=true|false]       Enable or disable deep thinking; also accepts --thinking true")
-	fmt.Println("  --router_disable[=true|false] Disable or enable the router; defaults to true")
+	fmt.Println("  --router_disable[=true|false] Set to true to disable the router; defaults to true")
 	fmt.Println("  --cron EXPR                   Cron expression (required)")
 	fmt.Println("  --chatId ID                   Optional chat ID; also accepts --chat")
-	fmt.Println("  --agent ID                    Bound Agent ID (required); also accepts --agentId")
-	fmt.Println("  --agent-dir DIR               Agent root; also accepts AGENT_DIR or defaults to ./agent")
+	fmt.Println("  --agent ID                    Agent ID to bind to the task (required); also accepts --agentId")
+	fmt.Println("  --agent-dir DIR               Agent root directory; also accepts AGENT_DIR or defaults to ./agent")
 	fmt.Println("")
 	fmt.Println("Cron find-meta options:")
 	fmt.Println("  --agent=ID / --agentId ID      Match an Agent ID exactly")
@@ -20687,16 +20931,16 @@ func printCLIHelp() {
 	fmt.Println("  --date='YYYY-MM-DD'            Match an execution date")
 	fmt.Println("  --from='YYYY-MM-DD HH:MM'      Start of the execution time range")
 	fmt.Println("  --to='YYYY-MM-DD HH:MM'        End of the execution time range")
-	fmt.Println("  Without a time filter, future task details are preferred; retained completed details are also returned")
+	fmt.Println("  Without a time filter, future task details are preferred; retained completed details are also returned.")
 	fmt.Println("")
 	fmt.Println("Cron delete-meta options:")
 	fmt.Println("  --id=ID                        Delete by metadata ID; accepts 1 / cron_1 / meta_1")
-	fmt.Println("  Other filters are the same as find-meta")
+	fmt.Println("  Other filters are the same as those for find-meta.")
 	fmt.Println("")
 	fmt.Println("Cron delete-detail options:")
 	fmt.Println("  --detailId=ID                  Delete by detail ID; accepts 1 / detail_1")
 	fmt.Println("  --meta=ID / --metaId ID        Delete matching details under one metadata ID")
-	fmt.Println("  Other filters are the same as find-detail; deletion is not limited to future tasks when no time filter is supplied")
+	fmt.Println("  Other filters are the same as those for find-detail. Without a time filter, matching tasks are not limited to future tasks.")
 	fmt.Println("")
 	fmt.Println("Examples:")
 	fmt.Println("  integration")
@@ -20736,39 +20980,39 @@ func printConnectHelp() {
 	fmt.Println("  integration connect <subcommand> [options]")
 	fmt.Println("")
 	fmt.Println("Subcommands:")
-	fmt.Println("  meta-create")
-	fmt.Println("  meta-update")
-	fmt.Println("  meta-delete")
-	fmt.Println("  meta-get")
-	fmt.Println("  meta-list")
-	fmt.Println("  list-plugins")
-	fmt.Println("  add-request")
-	fmt.Println("  request-list")
-	fmt.Println("  add-response")
-	fmt.Println("  response-list")
+	fmt.Println("  meta-create    Create plugin metadata")
+	fmt.Println("  meta-update    Update plugin metadata")
+	fmt.Println("  meta-delete    Delete plugin metadata")
+	fmt.Println("  meta-get       Read metadata for one plugin")
+	fmt.Println("  meta-list      List configured plugin metadata")
+	fmt.Println("  list-plugins   List available plugins")
+	fmt.Println("  add-request    Add a request record")
+	fmt.Println("  request-list   List request records")
+	fmt.Println("  add-response   Add a response record")
+	fmt.Println("  response-list  List response records")
 	fmt.Println("")
 	fmt.Println("Common options:")
-	fmt.Println("  --key NAME")
-	fmt.Println("  --meta JSON")
-	fmt.Println("  --stream true|false")
-	fmt.Println("  --callback VALUE (stored callback is fixed to plugins/<plugin-key>)")
-	fmt.Println("  --agent ID / --agentId ID")
-	fmt.Println("  --chat ID / --chatId ID")
-	fmt.Println("  --model NAME")
-	fmt.Println("  --thinking true|false")
-	fmt.Println("  --request TEXT")
-	fmt.Println("  --schema JSON")
-	fmt.Println("  --response TEXT")
-	fmt.Println("  --request-id N")
-	fmt.Println("  --artifacts PATHS")
-	fmt.Println("  --after-id N")
-	fmt.Println("  --limit N")
-	fmt.Println("  --connect-cache MS")
+	fmt.Println("  --key NAME                 Plugin key")
+	fmt.Println("  --meta JSON                Plugin metadata as JSON")
+	fmt.Println("  --stream true|false        Enable or disable streaming")
+	fmt.Println("  --callback VALUE           Accepted for compatibility; stored as plugins/<plugin-key>")
+	fmt.Println("  --agent ID / --agentId ID  Agent ID")
+	fmt.Println("  --chat ID / --chatId ID    Chat ID")
+	fmt.Println("  --model NAME               Model name")
+	fmt.Println("  --thinking true|false      Enable or disable deep thinking")
+	fmt.Println("  --request TEXT             Request text")
+	fmt.Println("  --schema JSON              Response schema as JSON")
+	fmt.Println("  --response TEXT            Response text")
+	fmt.Println("  --request-id N             Request record ID")
+	fmt.Println("  --artifacts PATHS          Artifact paths")
+	fmt.Println("  --after-id N               Return records after this ID")
+	fmt.Println("  --limit N                  Maximum number of records to return")
+	fmt.Println("  --connect-cache MS         Connection metadata cache duration, in milliseconds")
 	fmt.Println("")
 	fmt.Println("Notes:")
-	fmt.Println("  Use integration connect <subcommand> for new commands, for example integration connect meta-get.")
-	fmt.Println("  integration list-meta remains as a compatibility command and maps to integration connect meta-list.")
-	fmt.Println("  --callback is accepted for compatibility; the stored value is always plugins/<plugin-key>.")
+	fmt.Println("  Use integration connect <subcommand> to run a command, for example: integration connect meta-get.")
+	fmt.Println("  integration list-meta is retained for compatibility and maps to integration connect meta-list.")
+	fmt.Println("  --callback is accepted for compatibility, but the stored value is always plugins/<plugin-key>.")
 	fmt.Println("")
 	fmt.Println("Examples:")
 	fmt.Println("  integration connect meta-create --key feishu --meta '{\"appId\":\"cli-app\",\"appSecret\":\"cli-secret\"}' --callback ignored --agent A --chatId chat-001 --model OpenAI")
@@ -20786,12 +21030,12 @@ func printKnowledgeHelp() {
 	fmt.Println("  integration knowledge last-update [--agentId ID]")
 	fmt.Println("")
 	fmt.Println("Subcommands:")
-	fmt.Println("  update-time       Update knowledge last_update in shared sqlite")
-	fmt.Println("  last-update       Print formatted knowledge last_update from shared sqlite")
+	fmt.Println("  update-time       Update the knowledge last_update value in the shared SQLite database")
+	fmt.Println("  last-update       Print the formatted knowledge last_update value from the shared SQLite database")
 	fmt.Println("")
 	fmt.Println("Options:")
 	fmt.Println("  --timestamp N     Unix timestamp in milliseconds; required by update-time")
-	fmt.Println("  --agentId ID      Agent name; required by update-time and optional for last-update; also accepts --agent-id")
+	fmt.Println("  --agentId ID      Agent ID; required by update-time and optional for last-update; also accepts --agent-id")
 	fmt.Println("")
 	fmt.Println("Notes:")
 	fmt.Println("  Knowledge data remains managed by the shared knowledge module; Integration provides the CLI entry point.")
@@ -20809,18 +21053,18 @@ func printHostHelp() {
 	fmt.Println("  integration host reset [--addr URL]")
 	fmt.Println("")
 	fmt.Println("Subcommands:")
-	fmt.Println("  get               Print the current service address")
-	fmt.Println("  set               Update and persist the service address")
-	fmt.Println("  reset             Restore and persist the default service address")
+	fmt.Println("  get               Print the current service address.")
+	fmt.Println("  set               Update and save the service address.")
+	fmt.Println("  reset             Restore and save the default service address.")
 	fmt.Println("")
 	fmt.Println("Options:")
-	fmt.Println("  --value URL       New upstream host URL, required by set")
-	fmt.Println("  --addr URL        Integration HTTP base address, default http://127.0.0.1:<runtime port>")
-	fmt.Println("  --port INT        Integration HTTP port; only 8080 is supported")
+	fmt.Println("  --value URL       New upstream service URL; required by set")
+	fmt.Println("  --addr URL        Integration HTTP base address. Defaults to http://127.0.0.1:<runtime port>")
+	fmt.Println("  --port INT        Integration HTTP port. Only 8080 is supported")
 	fmt.Println("")
 	fmt.Println("Notes:")
-	fmt.Println("  This command uses the local Integration /api/host endpoint and persists changes to config/config.json.host.")
-	fmt.Println("  reset restores the default service address https://www.deepright.cn.")
+	fmt.Println("  This command uses the local Integration /api/host endpoint and saves changes to config/config.json.host.")
+	fmt.Println("  reset restores the default service address: https://www.deepright.cn.")
 	fmt.Println("")
 	fmt.Println("Examples:")
 	fmt.Println("  integration host get")
@@ -20835,18 +21079,18 @@ func printStandaloneHelp() {
 	fmt.Println("  integration standalone reset [--addr URL]")
 	fmt.Println("")
 	fmt.Println("Subcommands:")
-	fmt.Println("  get               Print the current runtime standalone mode of the running integration service")
-	fmt.Println("  set               Enable or disable localhost-only protection until the service restarts")
-	fmt.Println("  reset             Clear the runtime override and fall back to the startup standalone mode")
+	fmt.Println("  get               Print the running Integration service's standalone mode.")
+	fmt.Println("  set               Enable or disable localhost-only access until the service restarts.")
+	fmt.Println("  reset             Clear the runtime override and restore the startup mode.")
 	fmt.Println("")
 	fmt.Println("Options:")
-	fmt.Println("  --value BOOL      New standalone value, required by set")
-	fmt.Println("  --addr URL        Integration HTTP base address, default http://127.0.0.1:<runtime port>")
-	fmt.Println("  --port INT        Integration HTTP port; only 8080 is supported")
+	fmt.Println("  --value BOOL      New standalone value; required by set")
+	fmt.Println("  --addr URL        Integration HTTP base address. Defaults to http://127.0.0.1:<runtime port>")
+	fmt.Println("  --port INT        Integration HTTP port. Only 8080 is supported")
 	fmt.Println("")
 	fmt.Println("Notes:")
-	fmt.Println("  This command uses the local Integration /api/standalone endpoint by default; remote updates are allowed when cooperation mode is enabled. Changes affect only the running process and are not written to config.json.")
-	fmt.Println("  When standalone=true, all HTTP services on this --port accept requests only from localhost, 127.0.0.1, or ::1, including static pages.")
+	fmt.Println("  This command uses the local Integration /api/standalone endpoint by default. Remote updates are allowed when collaboration mode is enabled. Changes affect only the running process and are not saved to config.json.")
+	fmt.Println("  When standalone=true, all HTTP services on this port accept requests only from localhost, 127.0.0.1, or ::1, including static pages.")
 	fmt.Println("")
 	fmt.Println("Examples:")
 	fmt.Println("  integration standalone get")
@@ -20862,22 +21106,22 @@ func printAgentHelp() {
 	fmt.Println("  integration agent copy --source ID --target ID [--agent-dir DIR]")
 	fmt.Println("")
 	fmt.Println("Subcommands:")
-	fmt.Println("  export            Export one Agent directory to a zip file")
-	fmt.Println("  import            Import one Agent zip or directory into agent-dir")
-	fmt.Println("  copy              Copy managed app/data/skills/SOUL.md/USER.md/Knowledge.md/knowledge.md and knowledge to target Agent")
+	fmt.Println("  export            Export one Agent directory to a ZIP file.")
+	fmt.Println("  import            Import an Agent from a ZIP file or directory into the Agent root.")
+	fmt.Println("  copy              Copy managed app, data, skills, knowledge, and profile files to another Agent.")
 	fmt.Println("")
 	fmt.Println("Options:")
-	fmt.Println("  --agent ID        AgentId to export; also accepts --agentId")
-	fmt.Println("  --output PATH     Export zip output path; defaults to ./<agent>.zip")
-	fmt.Println("  --input PATH      Zip file or directory to import")
-	fmt.Println("  --source ID       Source AgentId to copy from; also accepts --sourceAgentId")
-	fmt.Println("  --target ID       Existing target AgentId to copy into; also accepts --targetAgentId")
-	fmt.Println("  --agent-dir DIR   Agent root; defaults to the main app config/config.json, AGENT_DIR, or platform default")
+	fmt.Println("  --agent ID        Agent ID to export; also accepts --agentId")
+	fmt.Println("  --output PATH     Output path for the ZIP file. Defaults to ./<agent>.zip")
+	fmt.Println("  --input PATH      ZIP file or directory to import")
+	fmt.Println("  --source ID       Source Agent ID; also accepts --sourceAgentId")
+	fmt.Println("  --target ID       Existing target Agent ID; also accepts --targetAgentId")
+	fmt.Println("  --agent-dir DIR   Agent root directory. Defaults to config/config.json, AGENT_DIR, or the platform default")
 	fmt.Println("")
 	fmt.Println("Notes:")
-	fmt.Println("  export preserves the top-level Agent directory in the zip and filters chrome*, data, and tmp from the Agent root.")
-	fmt.Println("  import refuses to proceed if an Agent with the same name already exists, preventing an overwrite.")
-	fmt.Println("  copy syncs app, data, skills, SOUL.md, USER.md, Knowledge.md, knowledge.md, and sibling knowledge/<targetAgentId>; it does not overwrite the target config.json.")
+	fmt.Println("  export preserves the top-level Agent directory in the ZIP and excludes chrome*, data, and tmp from the Agent root.")
+	fmt.Println("  import refuses to continue if an Agent with the same name already exists, preventing an overwrite.")
+	fmt.Println("  copy syncs app, data, skills, SOUL.md, USER.md, Knowledge.md, knowledge.md, and sibling knowledge/<targetAgentId>. It does not overwrite the target config.json.")
 	fmt.Println("")
 	fmt.Println("Examples:")
 	fmt.Println("  integration agent export --agent DEF_AGENT --output ./DEF_AGENT.zip")
@@ -20978,17 +21222,20 @@ func runIntegrationSplashCLI(args []string, stderr io.Writer) int {
 		defaultLogo = defaultCfg.LogoPath
 		defaultDuration = defaultCfg.Duration
 	}
-	logoPath := fs.String("logo", defaultLogo, "path to splash logo image")
-	duration := fs.Duration("duration", defaultDuration, "splash animation duration")
-	async := fs.Bool("async", false, "start splash asynchronously and return immediately")
+	logoPath := fs.String("logo", defaultLogo, "Path to the splash logo image")
+	duration := fs.Duration("duration", defaultDuration, "Splash animation duration")
+	async := fs.Bool("async", false, "Start the splash animation asynchronously and return immediately")
 	fs.Usage = func() {
 		fmt.Fprintln(fs.Output(), "Usage: integration splash [--logo PATH] [--duration 5s] [--async]")
 		fmt.Fprintln(fs.Output(), "")
-		fmt.Fprintln(fs.Output(), "Show the centered macOS launch splash logo animation used by integration.app.")
+		fmt.Fprintln(fs.Output(), "Display the centered macOS launch logo animation used by Integration.")
 		fmt.Fprintln(fs.Output(), "")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
 		return 1
 	}
 	cfg := launchsplash.Config{
@@ -22014,7 +22261,7 @@ func runIntegrationForeground(args []string, stderr io.Writer) int {
 	mux.HandleFunc("/api/swarm_agent", handleSwarmAgents(&cfg))
 	mux.HandleFunc("/api/deviceId", handleDeviceID(&cfg))
 	mux.HandleFunc("/api/system_environment", handleIntegrationSystemEnvironmentSettings())
-	mux.HandleFunc("/api/integration/env", handleIntegrationEnvironmentCLI())
+	mux.HandleFunc("/api/integration/env", handleIntegrationEnvironmentCLI(&cfg))
 	mux.HandleFunc("/api/plugins/meta", handlePluginsMeta(&cfg))
 	mux.HandleFunc("/api/plugins/status", handlePluginsStatus(&cfg))
 	mux.HandleFunc("/api/plugins/config", handlePluginsConfig(&cfg))
@@ -22119,6 +22366,7 @@ func runIntegrationForeground(args []string, stderr io.Writer) int {
 	mux.HandleFunc("/api/model_provider", handleModelProviderCatalog(&cfg))
 	mux.HandleFunc("/api/cooperation", handleCooperationConfig(&cfg))
 	mux.HandleFunc("/api/model/test", handleModelTest(&cfg, proxyClient))
+	mux.HandleFunc("/api/profile_parity", handleIntegrationProfileParitySettings)
 	mux.HandleFunc("/api/runtime_config", handleRuntimeConfig())
 	mux.HandleFunc("/api/consume", handleConsume())
 	mux.HandleFunc("/api/message_insert/add", handleMessageInsertAdd())
@@ -22549,9 +22797,28 @@ func parseRequiredIntValue(raw string) (int, error) {
 }
 
 func runIntegrationCronCLI(args []string) {
-	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" || args[0] == "help" {
+	if len(args) == 0 || isIntegrationHelpToken(args[0]) {
 		printCLIHelp()
-		os.Exit(1)
+		return
+	}
+	if len(args) > 1 && hasHelpFlag(args[1:]) {
+		switch args[0] {
+		case "create":
+			printCronCreateHelp()
+		case "create-cron", "submit-cron":
+			printCronCreateCronHelp()
+		case "find-meta":
+			printCronFindMetaHelp()
+		case "find-detail":
+			printCronFindDetailHelp()
+		case "delete-meta":
+			printCronDeleteMetaHelp()
+		case "delete-detail":
+			printCronDeleteDetailHelp()
+		default:
+			printCLIHelp()
+		}
+		return
 	}
 	if cronDB == nil {
 		initCronDB()
@@ -22810,9 +23077,25 @@ func runIntegrationPluginCLI(args []string) {
 	}
 }
 
+func printIntegrationSkillsWarningHelp() {
+	fmt.Println("Usage:")
+	fmt.Println("  integration skills-warning [--refresh]")
+	fmt.Println("")
+	fmt.Println("Description:")
+	fmt.Println("  List SKILL parsing warnings from the shared SQLite database.")
+	fmt.Println("")
+	fmt.Println("Options:")
+	fmt.Println("  --refresh  Scan Agent SKILL files and synchronize warning records before listing them")
+}
+
 func runIntegrationSkillsWarningCLI(args []string, cfg *Config) {
-	fs := flag.NewFlagSet("skills-warning", flag.ExitOnError)
-	refresh := fs.Bool("refresh", false, "scan and sync warnings before reading")
+	if hasHelpFlag(args) {
+		printIntegrationSkillsWarningHelp()
+		return
+	}
+	fs := flag.NewFlagSet("integration skills-warning", flag.ExitOnError)
+	refresh := fs.Bool("refresh", false, "Scan and synchronize warning records before reading")
+	fs.Usage = printIntegrationSkillsWarningHelp
 	_ = fs.Parse(args)
 
 	if *refresh {
@@ -22832,11 +23115,29 @@ func runIntegrationSkillsWarningCLI(args []string, cfg *Config) {
 	fmt.Println(string(out))
 }
 
+func printIntegrationFileLastUpdateHelp() {
+	fmt.Println("Usage:")
+	fmt.Println("  integration file-last-update --file PATH [--agentId ID]")
+	fmt.Println("")
+	fmt.Println("Description:")
+	fmt.Println("  Print the number of milliseconds elapsed since the target file was last modified.")
+	fmt.Println("")
+	fmt.Println("Options:")
+	fmt.Println("  --file PATH    Target file path (required)")
+	fmt.Println("  --agentId ID   Agent ID used to resolve relative file paths")
+	fmt.Println("  --agent ID     Alias for --agentId")
+}
+
 func runIntegrationFileLastUpdateCLI(args []string, cfg *Config) {
-	fs := flag.NewFlagSet("file-last-update", flag.ExitOnError)
-	agentID := fs.String("agentId", "", "agent id for relative file paths")
-	agent := fs.String("agent", "", "agent id for relative file paths")
-	filePath := fs.String("file", "", "target file path")
+	if hasHelpFlag(args) {
+		printIntegrationFileLastUpdateHelp()
+		return
+	}
+	fs := flag.NewFlagSet("integration file-last-update", flag.ExitOnError)
+	agentID := fs.String("agentId", "", "Agent ID for relative file paths")
+	agent := fs.String("agent", "", "Alias for --agentId")
+	filePath := fs.String("file", "", "Target file path")
+	fs.Usage = printIntegrationFileLastUpdateHelp
 	_ = fs.Parse(args)
 
 	targetAgentID := strings.TrimSpace(*agentID)
@@ -22875,15 +23176,15 @@ func printBackupCleanHelp() {
 	fmt.Println("  integration backup-clean [options]")
 	fmt.Println("")
 	fmt.Println("Description:")
-	fmt.Println("  Scan every Agent workspace for stale User/Soul backup files.")
-	fmt.Println("  Files in the workspace root that look like USER.md / SOUL.md backups and")
-	fmt.Println("  are older than --archive-after are moved into workspace/bak.")
-	fmt.Println("  Files already under workspace/bak and older than --delete-after are deleted.")
+	fmt.Println("  Scan each Agent workspace for backup copies of USER.md and SOUL.md.")
+	fmt.Println("  Move matching files in the workspace root to workspace/bak when they are")
+	fmt.Println("  older than --archive-after. Delete files in workspace/bak when they are")
+	fmt.Println("  older than --delete-after.")
 	fmt.Println("")
 	fmt.Println("Options:")
-	fmt.Println("  --agent-dir DIR          Agent root; defaults to the main app config/config.json, AGENT_DIR, or platform default")
-	fmt.Println("  --archive-after DURATION Move backups into bak after this duration; defaults to 24h")
-	fmt.Println("  --delete-after DURATION Delete files in bak after this duration; defaults to 72h")
+	fmt.Println("  --agent-dir DIR          Agent root directory. Defaults to the value in the main app's config/config.json, then AGENT_DIR, then the platform default")
+	fmt.Println("  --archive-after DURATION Archive backups after this duration. Defaults to 24h")
+	fmt.Println("  --delete-after DURATION  Delete files from bak after this duration. Defaults to 72h")
 	fmt.Println("")
 	fmt.Println("Examples:")
 	fmt.Println("  integration backup-clean")
@@ -22899,9 +23200,9 @@ func runIntegrationBackupCleanCLI(args []string, stdout, stderr io.Writer) int {
 
 	fs := flag.NewFlagSet("integration backup-clean", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	agentDir := fs.String("agent-dir", "", "agent root dir")
-	archiveAfter := fs.Duration("archive-after", defaultBackupArchiveAfter, "move stale workspace backups into bak after this duration")
-	deleteAfter := fs.Duration("delete-after", defaultBackupDeleteAfter, "delete stale bak files after this duration")
+	agentDir := fs.String("agent-dir", "", "Agent root directory")
+	archiveAfter := fs.Duration("archive-after", defaultBackupArchiveAfter, "archive workspace backups after this duration")
+	deleteAfter := fs.Duration("delete-after", defaultBackupDeleteAfter, "delete files from bak after this duration")
 	fs.Usage = func() { printBackupCleanHelp() }
 	if err := fs.Parse(args); err != nil {
 		return 1
@@ -23685,15 +23986,15 @@ func mergeIntegrationTempArchiveEntry(source, target, agentID, directory string,
 
 func runIntegrationNotifyCLI(args []string) {
 	fs := flag.NewFlagSet("notify", flag.ExitOnError)
-	title := fs.String("title", integrationCompletionNotificationTitle, "notification title")
-	message := fs.String("message", "", "notification message")
+	title := fs.String("title", integrationCompletionNotificationTitle, "Notification title")
+	message := fs.String("message", "", "Notification message")
 	fs.Usage = func() {
 		fmt.Fprintln(fs.Output(), "Usage:")
 		fmt.Fprintln(fs.Output(), "  integration notify [--title TEXT] [--message TEXT]")
 		fmt.Fprintln(fs.Output(), "")
 		fmt.Fprintln(fs.Output(), "Options:")
 		fmt.Fprintln(fs.Output(), "  --title TEXT    Notification title. If omitted, Integration uses its configured notification title.")
-		fmt.Fprintln(fs.Output(), "  --message TEXT  Notification message")
+		fmt.Fprintln(fs.Output(), "  --message TEXT  Notification message.")
 	}
 	if len(args) > 0 && strings.TrimSpace(args[0]) == "help" {
 		fs.Usage()
@@ -23718,13 +24019,30 @@ func runIntegrationNotifyCLI(args []string) {
 	fmt.Println(string(out))
 }
 
+func printIntegrationLogRoundHelp() {
+	fmt.Println("Usage:")
+	fmt.Println("  integration log-round --chatId ID [--round N]")
+	fmt.Println("")
+	fmt.Println("Description:")
+	fmt.Println("  Export recent chat and CLI logs to the Agent's tmp directory.")
+	fmt.Println("")
+	fmt.Println("Options:")
+	fmt.Println("  --chatId ID   Chat ID to export; also accepts --chat")
+	fmt.Println("  --round N     Number of recent rounds to export")
+}
+
 func runIntegrationLogRoundCLI(args []string, cfg *Config) {
-	fs := flag.NewFlagSet("log-round", flag.ExitOnError)
-	agentID := fs.String("agentId", "", "agent id")
-	agent := fs.String("agent", "", "agent id")
-	chatID := fs.String("chatId", "", "chat id")
-	chat := fs.String("chat", "", "chat id")
-	round := fs.Int("round", 0, "recent round count")
+	if hasHelpFlag(args) {
+		printIntegrationLogRoundHelp()
+		return
+	}
+	fs := flag.NewFlagSet("integration log-round", flag.ExitOnError)
+	agentID := fs.String("agentId", "", "Agent ID")
+	agent := fs.String("agent", "", "Alias for --agentId")
+	chatID := fs.String("chatId", "", "Chat ID")
+	chat := fs.String("chat", "", "Alias for --chatId")
+	round := fs.Int("round", 0, "Number of recent rounds to export")
+	fs.Usage = printIntegrationLogRoundHelp
 	_ = fs.Parse(args)
 
 	targetAgentID := strings.TrimSpace(*agentID)
@@ -25334,7 +25652,9 @@ func cronExecuteOnce(cfg *Config, proxyClient *http.Client, connectSvc *connects
 		// Scheduled and Connect-triggered tasks bypass handleChatCompletions, so
 		// apply the same current model configuration used by centered chat here.
 		injectConfiguredModelMetadata(metaMap, modelCfg)
+		injectIntegrationProfileParityMetadata(metaMap)
 		injectIntegrationSystemMetadata(metaMap)
+		injectIntegrationDeviceIDMetadata(cfg, metaMap)
 
 		reqData := map[string]interface{}{
 			"model":    t.Model,
@@ -25620,6 +25940,13 @@ func main() {
 	if shouldHandleIntegrationBundleAppLaunch(args) {
 		os.Exit(handleIntegrationBundleAppLaunch(os.Stderr))
 	}
+	if len(args) > 1 && hasHelpFlag(args[1:]) {
+		switch args[0] {
+		case "serve", "start", "stop", "restart":
+			printCLIHelp()
+			return
+		}
+	}
 	if shouldPrepareIntegrationRuntimeLayout(args) {
 		if err := prepareIntegrationRuntimeLayout(); err != nil {
 			fmt.Fprintln(os.Stderr, err.Error())
@@ -25628,7 +25955,7 @@ func main() {
 	}
 	if len(args) > 0 {
 		switch args[0] {
-		case "--help", "-h", "help":
+		case "--help", "-help", "-h", "help":
 			printCLIHelp()
 			return
 		case "start":
@@ -25655,6 +25982,7 @@ func main() {
 			os.Exit(runIntegrationAgentCLI(args[1:], os.Stdout, os.Stderr))
 		case "message-insert":
 			runIntegrationMessageInsertCLI(args[1:])
+			return
 		case "sandbox":
 			runIntegrationSandboxCLI(args[1:])
 			return
@@ -25727,6 +26055,9 @@ func main() {
 func shouldPrepareIntegrationRuntimeLayout(args []string) bool {
 	if len(args) == 0 {
 		return true
+	}
+	if hasHelpFlag(args) {
+		return false
 	}
 	switch strings.TrimSpace(args[0]) {
 	case "--help", "-h", "help", "backup-clean", "file-last-update", "mcp", "env":

@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"knowledge/knowledgecore"
 	"log"
@@ -26,6 +27,44 @@ import (
 	_ "github.com/glebarez/go-sqlite"
 	"skill-scanner/skillscore"
 )
+
+const (
+	persistentDeviceSettingsTable = "integration_persistent_settings"
+	persistentDeviceSettingKey    = "device_id"
+)
+
+// ReadPersistentDeviceID returns the DeviceID saved by the running
+// Integration or Proxy application. A missing database, table, or setting is
+// treated as no override so standalone Agent tools retain their normal
+// fallback behavior.
+func ReadPersistentDeviceID(appDir string) (string, bool, error) {
+	dbPath, err := knowledgecore.DBPath(appDir)
+	if err != nil {
+		return "", false, fmt.Errorf("resolve DeviceID settings database: %w", err)
+	}
+	if _, err := os.Stat(dbPath); errors.Is(err, os.ErrNotExist) {
+		return "", false, nil
+	} else if err != nil {
+		return "", false, fmt.Errorf("stat DeviceID settings database: %w", err)
+	}
+
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		return "", false, fmt.Errorf("open DeviceID settings database: %w", err)
+	}
+	defer db.Close()
+
+	var deviceID string
+	err = db.QueryRow(`SELECT value FROM `+persistentDeviceSettingsTable+` WHERE key = ?`, persistentDeviceSettingKey).Scan(&deviceID)
+	if errors.Is(err, sql.ErrNoRows) || (err != nil && strings.Contains(strings.ToLower(err.Error()), "no such table")) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("read persisted DeviceID: %w", err)
+	}
+	deviceID = strings.TrimSpace(deviceID)
+	return deviceID, deviceID != "", nil
+}
 
 type Skill = skillscore.Skill
 

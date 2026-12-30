@@ -148,7 +148,7 @@ public class DefMemoryService extends BaseFunction implements MemoryService {
                     .workTask(workTask)
                     .build());
             // 范围内则刷新（ComplexityUtils.score内置长文跳过）
-            if (!ComplexityUtils.score(memory).is(ComplexityMode.FAST_REPLY)) {
+            if (FeatureFlag.isProfileParity(workTask) || !ComplexityUtils.score(memory).is(ComplexityMode.FAST_REPLY)) {
                 this.updateCharacter(workTask, this.buildRefreshSummary(workTask, memory));
                 MemoryService memoryService = this.fetchMemoryService(workTask);
                 if (memoryService != null) {
@@ -170,14 +170,14 @@ public class DefMemoryService extends BaseFunction implements MemoryService {
         // Task禁止更新，外部不受控Query会干扰长期记忆
         // 知识库整理部分由KnowledgeService决策
         // Original为原始请求，Query为改写请求（等同Answer），不保存无价值（信息过载或无用）记忆
-        return !FeatureFlag.isProfileCommit(workTask) && !FeatureFlag.isCron(workTask) && !FeatureFlag.isTask(workTask) && !FeatureFlag.isDaemon(workTask) && !FeatureFlag.isKnowledgeCommit(workTask) && !FeatureFlag.isSkillExtract(workTask) && ((!ComplexityUtils.score(workTask.getOriginal() + System.lineSeparator() + workTask.getQuery()).is(ComplexityMode.FAST_REPLY)));
+        return !FeatureFlag.isProfileCommit(workTask) && !FeatureFlag.isCron(workTask) && !FeatureFlag.isTask(workTask) && !FeatureFlag.isDaemon(workTask) && !FeatureFlag.isKnowledgeCommit(workTask) && !FeatureFlag.isSkillExtract(workTask) && (FeatureFlag.isProfileParity(workTask) || !ComplexityUtils.score(workTask.getOriginal() + System.lineSeparator() + workTask.getQuery()).is(ComplexityMode.FAST_REPLY));
     }
 
     protected Boolean allowedUpdateMemory(WorkflowTask workTask) throws Exception {
         // 不为只读模式，不为非定时任务或Task的后台任务、不为归纳Skills、不为Profile整理
         // 知识库整理部分由KnowledgeService决策
-        // Original为原始请求，Query为改写请求（等同Answer），不保存无价值（信息过载或无用）记忆
-        return !FeatureFlag.isReadonly(workTask) && (!FeatureFlag.isDaemon(workTask) || FeatureFlag.isCron(workTask) || FeatureFlag.isTask(workTask)) && !FeatureFlag.isProfileCommit(workTask) && !FeatureFlag.isKnowledgeCommit(workTask) && !FeatureFlag.isSkillExtract(workTask) && ((!ComplexityUtils.score(workTask.getOriginal() + System.lineSeparator() + workTask.getQuery()).is(ComplexityMode.FAST_REPLY)));
+        // Original为原始请求，Query为改写请求（等同Answer），不保存无价值（信息过载或无用）记忆（如果开启ProfileParity则不计算信息熵）
+        return !FeatureFlag.isReadonly(workTask) && (!FeatureFlag.isDaemon(workTask) || FeatureFlag.isCron(workTask) || FeatureFlag.isTask(workTask)) && !FeatureFlag.isProfileCommit(workTask) && !FeatureFlag.isKnowledgeCommit(workTask) && !FeatureFlag.isSkillExtract(workTask) && (FeatureFlag.isProfileParity(workTask) || !ComplexityUtils.score(workTask.getOriginal() + System.lineSeparator() + workTask.getQuery()).is(ComplexityMode.FAST_REPLY));
     }
 
     protected Boolean allowedRead(WorkflowTask workTask) throws Exception {

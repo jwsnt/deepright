@@ -30,7 +30,7 @@ func integrationAPITaskScenarioValue(values []string, index, taskCount int, fall
 	case taskCount:
 		return strings.TrimSpace(values[index]), nil
 	default:
-		return "", fmt.Errorf("%s 必须提供一次，或为每个 --path 提供一次", flagName)
+		return "", fmt.Errorf("%s must be provided once or once for each --path", flagName)
 	}
 }
 
@@ -78,20 +78,20 @@ func printIntegrationAPIRVMHelp(stdout io.Writer) {
 	fmt.Fprintln(stdout, "Usage:")
 	fmt.Fprintln(stdout, "  integration api rvm <check|list|create|cancel|restart|delete|log> [options]")
 	fmt.Fprintln(stdout, "")
-	fmt.Fprintln(stdout, "Description: Extract people from videos. This task shares the model queue with text-to-speech, audio transcription, image subject extraction, and lip-sync tasks; it stays queued while waiting for a slot.")
+	fmt.Fprintln(stdout, "Description: Extract people from video frames. These tasks share the model queue with text-to-speech, audio transcription, image subject extraction, and lip-sync tasks, and remain queued until a slot is available.")
 	fmt.Fprintln(stdout, "")
 	fmt.Fprintln(stdout, "Commands:")
-	fmt.Fprintln(stdout, "  check       Check whether the controlled environment can run RVM")
-	fmt.Fprintln(stdout, "  list        List one Agent's tasks; five tasks per page")
+	fmt.Fprintln(stdout, "  check       Check whether the configured environment can run RVM")
+	fmt.Fprintln(stdout, "  list        List one Agent's tasks (five per page)")
 	fmt.Fprintln(stdout, "  create      Queue one or more videos from an Agent workspace")
 	fmt.Fprintln(stdout, "  cancel      Cancel a queued or running task")
-	fmt.Fprintln(stdout, "  restart     Requeue one failed or cancelled task and clear its previous logs")
-	fmt.Fprintln(stdout, "  delete      Delete a failed or cancelled task record without deleting files")
-	fmt.Fprintln(stdout, "  log         Read task details and the persisted execution log")
+	fmt.Fprintln(stdout, "  restart     Requeue a failed or cancelled task and clear its previous logs")
+	fmt.Fprintln(stdout, "  delete      Delete a failed or cancelled task record without deleting its files")
+	fmt.Fprintln(stdout, "  log         Read task details and the saved execution log")
 	fmt.Fprintln(stdout, "")
 	fmt.Fprintln(stdout, "Create options:")
-	fmt.Fprintln(stdout, "  --path PATH         Video path relative to the workspace; repeatable, up to 64 paths")
-	fmt.Fprintln(stdout, "  --scenario NAME     fast (default, prioritizes speed) or quality (prioritizes quality); provide once or once per --path")
+	fmt.Fprintln(stdout, "  --path PATH         Workspace-relative video path; repeatable, up to 64 paths")
+	fmt.Fprintln(stdout, "  --scenario NAME     fast (default, prioritizes speed) or quality (prioritizes output quality); provide once or once per --path")
 	fmt.Fprintln(stdout, "")
 	fmt.Fprintln(stdout, "Examples:")
 	fmt.Fprintln(stdout, "  integration api rvm check")
@@ -165,7 +165,7 @@ func runIntegrationAPIRVMCreateCLI(args []string, stdout, stderr io.Writer) int 
 }
 
 func runIntegrationAPIRVMCLI(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" || args[0] == "help" {
+	if len(args) == 0 || isIntegrationHelpToken(args[0]) {
 		printIntegrationAPIRVMHelp(stdout)
 		return 0
 	}
@@ -195,20 +195,20 @@ func printIntegrationAPIWav2LipHelp(stdout io.Writer) {
 	fmt.Fprintln(stdout, "Usage:")
 	fmt.Fprintln(stdout, "  integration api wav2lip <check|list|create|cancel|restart|delete|log> [options]")
 	fmt.Fprintln(stdout, "")
-	fmt.Fprintln(stdout, "Description: Lip-sync a person in a video. Submit videos and audio as pairs. This task shares the model queue with the other four task types and stays queued while waiting for a slot.")
+	fmt.Fprintln(stdout, "Description: Synchronize a person's lip movements with audio in a video. Submit each video with its matching audio file. These tasks share the model queue with four other task types and remain queued until a slot is available.")
 	fmt.Fprintln(stdout, "")
 	fmt.Fprintln(stdout, "Commands:")
-	fmt.Fprintln(stdout, "  check       Check the environment, script, and Wav2Lip weights")
-	fmt.Fprintln(stdout, "  list        List one Agent's tasks; five tasks per page")
+	fmt.Fprintln(stdout, "  check       Check whether the environment, script, and Wav2Lip weights are available")
+	fmt.Fprintln(stdout, "  list        List one Agent's tasks (five per page)")
 	fmt.Fprintln(stdout, "  create      Queue one to 64 video/audio pairs")
 	fmt.Fprintln(stdout, "  cancel      Cancel a queued or running task")
-	fmt.Fprintln(stdout, "  restart     Requeue one failed or cancelled task and clear its previous logs")
-	fmt.Fprintln(stdout, "  delete      Delete a failed or cancelled task record without deleting files")
-	fmt.Fprintln(stdout, "  log         Read task details, failure reasons, and the persisted execution log")
+	fmt.Fprintln(stdout, "  restart     Requeue a failed or cancelled task and clear its previous logs")
+	fmt.Fprintln(stdout, "  delete      Delete a failed or cancelled task record without deleting its files")
+	fmt.Fprintln(stdout, "  log         Read task details, failure reasons, and the saved execution log")
 	fmt.Fprintln(stdout, "")
 	fmt.Fprintln(stdout, "Create options:")
-	fmt.Fprintln(stdout, "  --videoPath PATH    Video path relative to the workspace; repeatable")
-	fmt.Fprintln(stdout, "  --audioPath PATH    Audio path relative to the workspace; repeatable, with count and order matching --videoPath")
+	fmt.Fprintln(stdout, "  --videoPath PATH    Workspace-relative video path; repeatable")
+	fmt.Fprintln(stdout, "  --audioPath PATH    Workspace-relative audio path; repeatable. Provide the same number as --videoPath in matching order")
 	fmt.Fprintln(stdout, "  --scenario NAME     quality (default), fast, or motion; provide once or once per video/audio pair")
 	fmt.Fprintln(stdout, "")
 	fmt.Fprintln(stdout, "Examples:")
@@ -285,7 +285,7 @@ func runIntegrationAPIWav2LipCreateCLI(args []string, stdout, stderr io.Writer) 
 }
 
 func runIntegrationAPIWav2LipCLI(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" || args[0] == "help" {
+	if len(args) == 0 || isIntegrationHelpToken(args[0]) {
 		printIntegrationAPIWav2LipHelp(stdout)
 		return 0
 	}
