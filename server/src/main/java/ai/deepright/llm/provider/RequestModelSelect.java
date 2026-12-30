@@ -33,6 +33,14 @@ public class RequestModelSelect {
 
     public static final String KEY_MODEL_URL = "__url";
 
+    public static final String KEY_CAPABILITY_LEVEL = "capability_level";
+
+    public static final String KEY_CAPABILITY_DEEP = "deep";
+
+    public static final String KEY_CAPABILITY_BASE = "base";
+
+    public static final String KEY_CAPABILITY_FAST = "fast";
+
     public static final String KEY_PROXY = "@";
 
     static {
@@ -126,15 +134,10 @@ public class RequestModelSelect {
         if (RequestModelSelect.multiInput(workTask)) {
             return model.getMultiInput(workTask);
         }
-        // 获取当前复杂度
-        ComplexityMode lastMode = ComplexityUtils.result(workTask);
-        if (lastMode.is(ComplexityMode.TASK_PLANNING, ComplexityMode.DEEP_THINKING)) {
-            return model.getThinking(workTask);
-        }
-        if (lastMode.is(ComplexityMode.FAST_REPLY)) {
-            return model.getFast(workTask);
-        }
-        return model.getBase(workTask);
+        // 获取模型规格
+        String capability = MapUtils.getString(workTask.getMetadata(), RequestModelSelect.KEY_CAPABILITY_LEVEL);
+        // 如果有规格则用规格选择模型，否则使用复杂度来选择
+        return !StringUtils.isEmpty(capability) ? RequestModelSelect.selectFromCapability(workTask, model, capability) : RequestModelSelect.selectFromComplexity(workTask, model, ComplexityUtils.result(workTask));
     }
 
     public static Boolean multiOutput(String workflow) throws Exception {
@@ -151,6 +154,26 @@ public class RequestModelSelect {
 
     public static Boolean multiInput(WorkflowTask workTask) throws Exception {
         return RequestModelSelect.INPUT.contains(SplitUtils.join(workTask));
+    }
+
+    protected static String selectFromComplexity(WorkflowTask workTask, RequestModel model, ComplexityMode complexity) throws Exception {
+        if (complexity.is(ComplexityMode.TASK_PLANNING, ComplexityMode.DEEP_THINKING)) {
+            return model.getThinking(workTask);
+        }
+        if (complexity.is(ComplexityMode.FAST_REPLY)) {
+            return model.getFast(workTask);
+        }
+        return model.getBase(workTask);
+    }
+
+    protected static String selectFromCapability(WorkflowTask workTask, RequestModel model, String capability) throws Exception {
+        if (StringUtils.equalsIgnoreCase(capability, RequestModelSelect.KEY_CAPABILITY_DEEP)) {
+            return model.getThinking(workTask);
+        }
+        if (StringUtils.equalsIgnoreCase(capability, RequestModelSelect.KEY_CAPABILITY_FAST)) {
+            return model.getFast(workTask);
+        }
+        return model.getBase(workTask);
     }
 
     @Builder

@@ -57,42 +57,46 @@ var (
 )
 
 type Meta struct {
-	ID              int    `json:"id"`
-	Key             string `json:"key,omitempty"`
-	Name            string `json:"name"`
-	Meta            string `json:"meta"`
-	Stream          bool   `json:"stream"`
-	Callback        string `json:"callback"`
-	AgentID         string `json:"agentId"`
-	ChatID          string `json:"chatId"`
-	Model           string `json:"model"`
-	Thinking        bool   `json:"thinking"`
-	ReasoningEffort string `json:"reasoning_effort"`
-	Verify          bool   `json:"verify"`
-	RouterDisable   bool   `json:"router_disable"`
-	CreatedAt       string `json:"createdAt"`
-	UpdatedAt       string `json:"updatedAt"`
-	DeletedAt       string `json:"deletedAt,omitempty"`
+	ID                int    `json:"id"`
+	Key               string `json:"key,omitempty"`
+	Name              string `json:"name"`
+	Meta              string `json:"meta"`
+	Stream            bool   `json:"stream"`
+	Callback          string `json:"callback"`
+	AgentID           string `json:"agentId"`
+	ChatID            string `json:"chatId"`
+	Model             string `json:"model"`
+	Thinking          bool   `json:"thinking"`
+	ReasoningEffort   string `json:"reasoning_effort"`
+	CapabilityEnabled bool   `json:"capability_enabled"`
+	CapabilityLevel   string `json:"capability_level"`
+	Verify            bool   `json:"verify"`
+	RouterDisable     bool   `json:"router_disable"`
+	CreatedAt         string `json:"createdAt"`
+	UpdatedAt         string `json:"updatedAt"`
+	DeletedAt         string `json:"deletedAt,omitempty"`
 }
 
 func (m *Meta) UnmarshalJSON(data []byte) error {
 	type metaAlias struct {
-		ID              int             `json:"id"`
-		Key             string          `json:"key,omitempty"`
-		Name            string          `json:"name"`
-		Meta            json.RawMessage `json:"meta"`
-		Stream          bool            `json:"stream"`
-		Callback        string          `json:"callback"`
-		AgentID         string          `json:"agentId"`
-		ChatID          string          `json:"chatId"`
-		Model           string          `json:"model"`
-		Thinking        bool            `json:"thinking"`
-		ReasoningEffort string          `json:"reasoning_effort"`
-		Verify          *bool           `json:"verify"`
-		RouterDisable   *bool           `json:"router_disable"`
-		CreatedAt       string          `json:"createdAt"`
-		UpdatedAt       string          `json:"updatedAt"`
-		DeletedAt       string          `json:"deletedAt,omitempty"`
+		ID                int             `json:"id"`
+		Key               string          `json:"key,omitempty"`
+		Name              string          `json:"name"`
+		Meta              json.RawMessage `json:"meta"`
+		Stream            bool            `json:"stream"`
+		Callback          string          `json:"callback"`
+		AgentID           string          `json:"agentId"`
+		ChatID            string          `json:"chatId"`
+		Model             string          `json:"model"`
+		Thinking          bool            `json:"thinking"`
+		ReasoningEffort   string          `json:"reasoning_effort"`
+		CapabilityEnabled bool            `json:"capability_enabled"`
+		CapabilityLevel   string          `json:"capability_level"`
+		Verify            *bool           `json:"verify"`
+		RouterDisable     *bool           `json:"router_disable"`
+		CreatedAt         string          `json:"createdAt"`
+		UpdatedAt         string          `json:"updatedAt"`
+		DeletedAt         string          `json:"deletedAt,omitempty"`
 	}
 
 	var raw metaAlias
@@ -110,6 +114,8 @@ func (m *Meta) UnmarshalJSON(data []byte) error {
 	m.Model = raw.Model
 	m.Thinking = raw.Thinking
 	m.ReasoningEffort = normalizeThinkingEffort(raw.Thinking, raw.ReasoningEffort)
+	m.CapabilityEnabled = raw.CapabilityEnabled
+	m.CapabilityLevel = normalizeCapabilityLevel(raw.CapabilityLevel)
 	if raw.Verify != nil {
 		m.Verify = *raw.Verify
 	}
@@ -141,48 +147,54 @@ func (m *Meta) UnmarshalJSON(data []byte) error {
 }
 
 type MetaConfig struct {
-	Key             string         `json:"key"`
-	Name            string         `json:"name"`
-	Meta            map[string]any `json:"meta"`
-	Stream          bool           `json:"stream"`
-	Callback        string         `json:"callback"`
-	AgentID         string         `json:"agentId"`
-	ChatID          string         `json:"chatId"`
-	Model           string         `json:"model"`
-	Thinking        bool           `json:"thinking"`
-	ReasoningEffort string         `json:"reasoning_effort"`
-	Verify          bool           `json:"verify"`
-	RouterDisable   bool           `json:"router_disable"`
-	CreatedAt       string         `json:"createdAt"`
-	UpdatedAt       string         `json:"updatedAt"`
+	Key               string         `json:"key"`
+	Name              string         `json:"name"`
+	Meta              map[string]any `json:"meta"`
+	Stream            bool           `json:"stream"`
+	Callback          string         `json:"callback"`
+	AgentID           string         `json:"agentId"`
+	ChatID            string         `json:"chatId"`
+	Model             string         `json:"model"`
+	Thinking          bool           `json:"thinking"`
+	ReasoningEffort   string         `json:"reasoning_effort"`
+	CapabilityEnabled bool           `json:"capability_enabled"`
+	CapabilityLevel   string         `json:"capability_level"`
+	Verify            bool           `json:"verify"`
+	RouterDisable     bool           `json:"router_disable"`
+	CreatedAt         string         `json:"createdAt"`
+	UpdatedAt         string         `json:"updatedAt"`
 }
 
 type MetaInput struct {
-	Key             string
-	Name            string
-	Meta            string
-	Stream          bool
-	Callback        string
-	AgentID         string
-	ChatID          string
-	Model           string
-	Thinking        bool
-	ReasoningEffort string
-	Verify          bool
-	RouterDisable   bool
+	Key               string
+	Name              string
+	Meta              string
+	Stream            bool
+	Callback          string
+	AgentID           string
+	ChatID            string
+	Model             string
+	Thinking          bool
+	ReasoningEffort   string
+	CapabilityEnabled bool
+	CapabilityLevel   string
+	Verify            bool
+	RouterDisable     bool
 }
 
 type MetaUpdate struct {
-	Meta            *string
-	Stream          *bool
-	Callback        *string
-	AgentID         *string
-	ChatID          *string
-	Model           *string
-	Thinking        *bool
-	ReasoningEffort *string
-	Verify          *bool
-	RouterDisable   *bool
+	Meta              *string
+	Stream            *bool
+	Callback          *string
+	AgentID           *string
+	ChatID            *string
+	Model             *string
+	Thinking          *bool
+	ReasoningEffort   *string
+	CapabilityEnabled *bool
+	CapabilityLevel   *string
+	Verify            *bool
+	RouterDisable     *bool
 }
 
 type Request struct {
@@ -394,8 +406,8 @@ func (s *Service) CreateMeta(input MetaInput) (*Meta, error) {
 	}
 	now := timestamp()
 	res, err := s.db.Exec(`
-		INSERT INTO connect_meta (name, meta, stream, callback, agent_id, chat_id, model, thinking, reasoning_effort, verify, router_disable, created_at, updated_at, deleted_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		INSERT INTO connect_meta (name, meta, stream, callback, agent_id, chat_id, model, thinking, reasoning_effort, capability_enabled, capability_level, verify, router_disable, created_at, updated_at, deleted_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 	`,
 		strings.TrimSpace(input.Key),
 		strings.TrimSpace(input.Meta),
@@ -406,6 +418,8 @@ func (s *Service) CreateMeta(input MetaInput) (*Meta, error) {
 		strings.TrimSpace(input.Model),
 		boolToInt(input.Thinking),
 		input.ReasoningEffort,
+		boolToInt(input.CapabilityEnabled),
+		input.CapabilityLevel,
 		boolToInt(input.Verify),
 		boolToInt(input.RouterDisable),
 		now,
@@ -429,18 +443,20 @@ func (s *Service) UpdateMeta(key string, patch MetaUpdate) (*Meta, error) {
 		return nil, err
 	}
 	next := MetaInput{
-		Key:             meta.Key,
-		Name:            meta.Name,
-		Meta:            meta.Meta,
-		Stream:          meta.Stream,
-		Callback:        meta.Callback,
-		AgentID:         meta.AgentID,
-		ChatID:          meta.ChatID,
-		Model:           meta.Model,
-		Thinking:        meta.Thinking,
-		ReasoningEffort: meta.ReasoningEffort,
-		Verify:          meta.Verify,
-		RouterDisable:   meta.RouterDisable,
+		Key:               meta.Key,
+		Name:              meta.Name,
+		Meta:              meta.Meta,
+		Stream:            meta.Stream,
+		Callback:          meta.Callback,
+		AgentID:           meta.AgentID,
+		ChatID:            meta.ChatID,
+		Model:             meta.Model,
+		Thinking:          meta.Thinking,
+		ReasoningEffort:   meta.ReasoningEffort,
+		CapabilityEnabled: meta.CapabilityEnabled,
+		CapabilityLevel:   meta.CapabilityLevel,
+		Verify:            meta.Verify,
+		RouterDisable:     meta.RouterDisable,
 	}
 	if patch.Meta != nil {
 		next.Meta = strings.TrimSpace(*patch.Meta)
@@ -466,6 +482,12 @@ func (s *Service) UpdateMeta(key string, patch MetaUpdate) (*Meta, error) {
 	if patch.ReasoningEffort != nil {
 		next.ReasoningEffort = normalizeEffort(*patch.ReasoningEffort)
 	}
+	if patch.CapabilityEnabled != nil {
+		next.CapabilityEnabled = *patch.CapabilityEnabled
+	}
+	if patch.CapabilityLevel != nil {
+		next.CapabilityLevel = normalizeCapabilityLevel(*patch.CapabilityLevel)
+	}
 	if patch.Verify != nil {
 		next.Verify = *patch.Verify
 	}
@@ -481,7 +503,7 @@ func (s *Service) UpdateMeta(key string, patch MetaUpdate) (*Meta, error) {
 	}
 	_, err = s.db.Exec(`
 		UPDATE connect_meta
-		SET meta = ?, stream = ?, callback = ?, agent_id = ?, chat_id = ?, model = ?, thinking = ?, reasoning_effort = ?, verify = ?, router_disable = ?, updated_at = ?
+		SET meta = ?, stream = ?, callback = ?, agent_id = ?, chat_id = ?, model = ?, thinking = ?, reasoning_effort = ?, capability_enabled = ?, capability_level = ?, verify = ?, router_disable = ?, updated_at = ?
 		WHERE id = ? AND deleted_at = ''
 	`,
 		next.Meta,
@@ -492,6 +514,8 @@ func (s *Service) UpdateMeta(key string, patch MetaUpdate) (*Meta, error) {
 		next.Model,
 		boolToInt(next.Thinking),
 		next.ReasoningEffort,
+		boolToInt(next.CapabilityEnabled),
+		next.CapabilityLevel,
 		boolToInt(next.Verify),
 		boolToInt(next.RouterDisable),
 		timestamp(),
@@ -528,9 +552,9 @@ func (s *Service) GetMeta(key string, includeDeleted bool) (*Meta, error) {
 	err := s.cachedJSON(cacheKey, &meta, func() (any, error) {
 		var row *sql.Row
 		if includeDeleted {
-			row = s.db.QueryRow(`SELECT id, name, meta, stream, callback, agent_id, chat_id, model, thinking, reasoning_effort, verify, router_disable, created_at, updated_at, deleted_at FROM connect_meta WHERE name = ? ORDER BY id DESC LIMIT 1`, key)
+			row = s.db.QueryRow(`SELECT id, name, meta, stream, callback, agent_id, chat_id, model, thinking, reasoning_effort, capability_enabled, capability_level, verify, router_disable, created_at, updated_at, deleted_at FROM connect_meta WHERE name = ? ORDER BY id DESC LIMIT 1`, key)
 		} else {
-			row = s.db.QueryRow(`SELECT id, name, meta, stream, callback, agent_id, chat_id, model, thinking, reasoning_effort, verify, router_disable, created_at, updated_at, deleted_at FROM connect_meta WHERE name = ? AND deleted_at = '' ORDER BY id DESC LIMIT 1`, key)
+			row = s.db.QueryRow(`SELECT id, name, meta, stream, callback, agent_id, chat_id, model, thinking, reasoning_effort, capability_enabled, capability_level, verify, router_disable, created_at, updated_at, deleted_at FROM connect_meta WHERE name = ? AND deleted_at = '' ORDER BY id DESC LIMIT 1`, key)
 		}
 		item, err := scanMetaRow(row)
 		if err != nil {
@@ -567,7 +591,7 @@ func (s *Service) ListMeta(includeDeleted bool) ([]Meta, error) {
 	key := fmt.Sprintf("meta:list:%t", includeDeleted)
 	var metas []Meta
 	err := s.cachedJSON(key, &metas, func() (any, error) {
-		query := `SELECT id, name, meta, stream, callback, agent_id, chat_id, model, thinking, reasoning_effort, verify, router_disable, created_at, updated_at, deleted_at FROM connect_meta`
+		query := `SELECT id, name, meta, stream, callback, agent_id, chat_id, model, thinking, reasoning_effort, capability_enabled, capability_level, verify, router_disable, created_at, updated_at, deleted_at FROM connect_meta`
 		if !includeDeleted {
 			query += ` WHERE deleted_at = ''`
 		}
@@ -918,6 +942,8 @@ func (s *Service) initDB() error {
 				model TEXT NOT NULL,
 				thinking INTEGER NOT NULL DEFAULT 0,
 				reasoning_effort TEXT NOT NULL DEFAULT 'medium',
+				capability_enabled INTEGER NOT NULL DEFAULT 0,
+				capability_level TEXT NOT NULL DEFAULT 'base',
 				verify INTEGER NOT NULL DEFAULT 0,
 				router_disable INTEGER NOT NULL DEFAULT 1,
 				created_at TEXT NOT NULL,
@@ -987,6 +1013,7 @@ func (s *Service) validateMetaInput(input MetaInput) error {
 	input.ChatID = strings.TrimSpace(input.ChatID)
 	input.Model = strings.TrimSpace(input.Model)
 	input.ReasoningEffort = normalizeThinkingEffort(input.Thinking, input.ReasoningEffort)
+	input.CapabilityLevel = normalizeCapabilityLevel(input.CapabilityLevel)
 
 	if input.Key == "" {
 		return errors.New("key is required")
@@ -1033,6 +1060,15 @@ func normalizeThinkingEffort(thinking bool, value string) string {
 	return normalizeEffort(value)
 }
 
+func normalizeCapabilityLevel(value string) string {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "fast", "base", "deep":
+		return strings.ToLower(strings.TrimSpace(value))
+	default:
+		return "base"
+	}
+}
+
 func (s *Service) normalizeMetaInput(input MetaInput) (MetaInput, error) {
 	input.Key = strings.TrimSpace(input.Key)
 	input.Name = strings.TrimSpace(input.Name)
@@ -1042,6 +1078,7 @@ func (s *Service) normalizeMetaInput(input MetaInput) (MetaInput, error) {
 	input.ChatID = strings.TrimSpace(input.ChatID)
 	input.Model = strings.TrimSpace(input.Model)
 	input.ReasoningEffort = normalizeThinkingEffort(input.Thinking, input.ReasoningEffort)
+	input.CapabilityLevel = normalizeCapabilityLevel(input.CapabilityLevel)
 
 	if input.Key == "" {
 		return input, nil
@@ -1174,7 +1211,7 @@ func (s *Service) mustActiveMeta(key string) (*Meta, error) {
 }
 
 func (s *Service) getMetaByID(id int) (*Meta, error) {
-	row := s.db.QueryRow(`SELECT id, name, meta, stream, callback, agent_id, chat_id, model, thinking, reasoning_effort, verify, router_disable, created_at, updated_at, deleted_at FROM connect_meta WHERE id = ?`, id)
+	row := s.db.QueryRow(`SELECT id, name, meta, stream, callback, agent_id, chat_id, model, thinking, reasoning_effort, capability_enabled, capability_level, verify, router_disable, created_at, updated_at, deleted_at FROM connect_meta WHERE id = ?`, id)
 	return scanMetaRow(row)
 }
 
@@ -1240,6 +1277,7 @@ func scanMetaRow(row *sql.Row) (*Meta, error) {
 	var item Meta
 	var stream int
 	var thinking int
+	var capabilityEnabled int
 	var verify int
 	var routerDisable int
 	if err := row.Scan(
@@ -1253,6 +1291,8 @@ func scanMetaRow(row *sql.Row) (*Meta, error) {
 		&item.Model,
 		&thinking,
 		&item.ReasoningEffort,
+		&capabilityEnabled,
+		&item.CapabilityLevel,
 		&verify,
 		&routerDisable,
 		&item.CreatedAt,
@@ -1264,6 +1304,8 @@ func scanMetaRow(row *sql.Row) (*Meta, error) {
 	item.Stream = stream != 0
 	item.Thinking = thinking != 0
 	item.ReasoningEffort = normalizeThinkingEffort(item.Thinking, item.ReasoningEffort)
+	item.CapabilityEnabled = capabilityEnabled != 0
+	item.CapabilityLevel = normalizeCapabilityLevel(item.CapabilityLevel)
 	item.Verify = verify != 0
 	item.RouterDisable = routerDisable != 0
 	item.fillRuntimeKey()
@@ -1274,6 +1316,7 @@ func scanMetaRows(rows *sql.Rows) (*Meta, error) {
 	var item Meta
 	var stream int
 	var thinking int
+	var capabilityEnabled int
 	var verify int
 	var routerDisable int
 	if err := rows.Scan(
@@ -1287,6 +1330,8 @@ func scanMetaRows(rows *sql.Rows) (*Meta, error) {
 		&item.Model,
 		&thinking,
 		&item.ReasoningEffort,
+		&capabilityEnabled,
+		&item.CapabilityLevel,
 		&verify,
 		&routerDisable,
 		&item.CreatedAt,
@@ -1298,6 +1343,8 @@ func scanMetaRows(rows *sql.Rows) (*Meta, error) {
 	item.Stream = stream != 0
 	item.Thinking = thinking != 0
 	item.ReasoningEffort = normalizeThinkingEffort(item.Thinking, item.ReasoningEffort)
+	item.CapabilityEnabled = capabilityEnabled != 0
+	item.CapabilityLevel = normalizeCapabilityLevel(item.CapabilityLevel)
 	item.Verify = verify != 0
 	item.RouterDisable = routerDisable != 0
 	item.fillRuntimeKey()
@@ -1420,20 +1467,22 @@ func metaToConfig(item Meta) (MetaConfig, error) {
 		}
 	}
 	return MetaConfig{
-		Key:             key,
-		Name:            displayName,
-		Meta:            metaMap,
-		Stream:          item.Stream,
-		Callback:        callback,
-		AgentID:         item.AgentID,
-		ChatID:          item.ChatID,
-		Model:           item.Model,
-		Thinking:        item.Thinking,
-		ReasoningEffort: item.ReasoningEffort,
-		Verify:          item.Verify,
-		RouterDisable:   item.RouterDisable,
-		CreatedAt:       item.CreatedAt,
-		UpdatedAt:       item.UpdatedAt,
+		Key:               key,
+		Name:              displayName,
+		Meta:              metaMap,
+		Stream:            item.Stream,
+		Callback:          callback,
+		AgentID:           item.AgentID,
+		ChatID:            item.ChatID,
+		Model:             item.Model,
+		Thinking:          item.Thinking,
+		ReasoningEffort:   item.ReasoningEffort,
+		CapabilityEnabled: item.CapabilityEnabled,
+		CapabilityLevel:   normalizeCapabilityLevel(item.CapabilityLevel),
+		Verify:            item.Verify,
+		RouterDisable:     item.RouterDisable,
+		CreatedAt:         item.CreatedAt,
+		UpdatedAt:         item.UpdatedAt,
 	}, nil
 }
 

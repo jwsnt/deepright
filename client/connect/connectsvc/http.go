@@ -86,6 +86,8 @@ func (c *APIClient) CreateMeta(input MetaInput) (*Meta, error) {
 	values.Set("model", input.Model)
 	values.Set("thinking", strconv.FormatBool(input.Thinking))
 	values.Set("reasoning_effort", input.ReasoningEffort)
+	values.Set("capability_enabled", strconv.FormatBool(input.CapabilityEnabled))
+	values.Set("capability_level", input.CapabilityLevel)
 	values.Set("verify", strconv.FormatBool(input.Verify))
 	values.Set("router_disable", strconv.FormatBool(input.RouterDisable))
 	var item Meta
@@ -118,6 +120,12 @@ func (c *APIClient) UpdateMeta(key string, patch MetaUpdate) (*Meta, error) {
 	}
 	if patch.Thinking != nil {
 		values.Set("thinking", strconv.FormatBool(*patch.Thinking))
+	}
+	if patch.CapabilityEnabled != nil {
+		values.Set("capability_enabled", strconv.FormatBool(*patch.CapabilityEnabled))
+	}
+	if patch.CapabilityLevel != nil {
+		values.Set("capability_level", *patch.CapabilityLevel)
 	}
 	if patch.Verify != nil {
 		values.Set("verify", strconv.FormatBool(*patch.Verify))
@@ -792,33 +800,37 @@ func ParsePluginConfigRequest(r *http.Request) (MetaInput, error) {
 		}
 	}
 	return MetaInput{
-		Key:             first("key"),
-		Meta:            first("meta"),
-		Stream:          boolValue("stream", false),
-		AgentID:         first("agentId", "agent"),
-		ChatID:          first("chatId", "chat"),
-		Model:           first("model"),
-		Thinking:        boolValue("thinking", false),
-		ReasoningEffort: strings.TrimSpace(r.FormValue("reasoning_effort")),
-		Verify:          boolValue("verify", false),
-		RouterDisable:   ResolveRouterDisableFormValue(r.Form, true),
+		Key:               first("key"),
+		Meta:              first("meta"),
+		Stream:            boolValue("stream", false),
+		AgentID:           first("agentId", "agent"),
+		ChatID:            first("chatId", "chat"),
+		Model:             first("model"),
+		Thinking:          boolValue("thinking", false),
+		ReasoningEffort:   strings.TrimSpace(r.FormValue("reasoning_effort")),
+		CapabilityEnabled: boolValue("capability_enabled", false),
+		CapabilityLevel:   normalizeCapabilityLevel(r.FormValue("capability_level")),
+		Verify:            boolValue("verify", false),
+		RouterDisable:     ResolveRouterDisableFormValue(r.Form, true),
 	}, nil
 }
 
 func parsePluginConfigJSONRequest(r *http.Request) (MetaInput, error) {
 	var payload struct {
-		Key             string          `json:"key"`
-		Meta            json.RawMessage `json:"meta"`
-		Stream          bool            `json:"stream"`
-		AgentID         string          `json:"agentId"`
-		Agent           string          `json:"agent"`
-		ChatID          string          `json:"chatId"`
-		Chat            string          `json:"chat"`
-		Model           string          `json:"model"`
-		Thinking        bool            `json:"thinking"`
-		ReasoningEffort string          `json:"reasoning_effort"`
-		Verify          bool            `json:"verify"`
-		RouterDisable   *bool           `json:"router_disable"`
+		Key               string          `json:"key"`
+		Meta              json.RawMessage `json:"meta"`
+		Stream            bool            `json:"stream"`
+		AgentID           string          `json:"agentId"`
+		Agent             string          `json:"agent"`
+		ChatID            string          `json:"chatId"`
+		Chat              string          `json:"chat"`
+		Model             string          `json:"model"`
+		Thinking          bool            `json:"thinking"`
+		ReasoningEffort   string          `json:"reasoning_effort"`
+		CapabilityEnabled bool            `json:"capability_enabled"`
+		CapabilityLevel   string          `json:"capability_level"`
+		Verify            bool            `json:"verify"`
+		RouterDisable     *bool           `json:"router_disable"`
 	}
 	decoder := json.NewDecoder(r.Body)
 	if err := decoder.Decode(&payload); err != nil {
@@ -858,16 +870,18 @@ func parsePluginConfigJSONRequest(r *http.Request) (MetaInput, error) {
 		chatID = strings.TrimSpace(payload.Chat)
 	}
 	return MetaInput{
-		Key:             strings.TrimSpace(payload.Key),
-		Meta:            meta,
-		Stream:          payload.Stream,
-		AgentID:         agentID,
-		ChatID:          chatID,
-		Model:           strings.TrimSpace(payload.Model),
-		Thinking:        payload.Thinking,
-		ReasoningEffort: payload.ReasoningEffort,
-		Verify:          payload.Verify,
-		RouterDisable:   routerDisable,
+		Key:               strings.TrimSpace(payload.Key),
+		Meta:              meta,
+		Stream:            payload.Stream,
+		AgentID:           agentID,
+		ChatID:            chatID,
+		Model:             strings.TrimSpace(payload.Model),
+		Thinking:          payload.Thinking,
+		ReasoningEffort:   payload.ReasoningEffort,
+		CapabilityEnabled: payload.CapabilityEnabled,
+		CapabilityLevel:   normalizeCapabilityLevel(payload.CapabilityLevel),
+		Verify:            payload.Verify,
+		RouterDisable:     routerDisable,
 	}, nil
 }
 

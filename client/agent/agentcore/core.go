@@ -215,6 +215,43 @@ func init() {
 var structCache outputCache
 var outputTraceSequence atomic.Uint64
 
+var externalPluginMetadataSnapshot = struct {
+	sync.RWMutex
+	enabled bool
+	keys    []string
+}{}
+
+// UsePluginMetadataSnapshot tells Agent metadata builds to use snapshots
+// supplied by the host service instead of spawning plugin discovery commands.
+func UsePluginMetadataSnapshot() {
+	externalPluginMetadataSnapshot.Lock()
+	externalPluginMetadataSnapshot.enabled = true
+	externalPluginMetadataSnapshot.Unlock()
+}
+
+// SetPluginMetadataSnapshot publishes the latest host-discovered plugin keys
+// for future Agent metadata snapshots.
+func SetPluginMetadataSnapshot(keys []string) {
+	externalPluginMetadataSnapshot.Lock()
+	externalPluginMetadataSnapshot.keys = append([]string(nil), keys...)
+	externalPluginMetadataSnapshot.Unlock()
+}
+
+func pluginMetadataForOutput(appPath string) []string {
+	if keys, enabled := externalPluginMetadataSnapshotForOutput(); enabled {
+		return keys
+	}
+	return detectPlugins(appPath)
+}
+
+func externalPluginMetadataSnapshotForOutput() ([]string, bool) {
+	externalPluginMetadataSnapshot.RLock()
+	enabled := externalPluginMetadataSnapshot.enabled
+	keys := append([]string(nil), externalPluginMetadataSnapshot.keys...)
+	externalPluginMetadataSnapshot.RUnlock()
+	return keys, enabled
+}
+
 func metadataTraceStart(traceID, stage, detail string) time.Time {
 	return time.Now()
 }
@@ -234,6 +271,242 @@ type outputCache struct {
 	device  string
 	output  *Output
 	expires time.Time
+}
+
+type agentSkillCacheEntry struct {
+	skills     []Skill
+	refreshed  time.Time
+	loaded     bool
+	refreshing bool
+	done       chan struct{}
+}
+
+var agentSkillMetadataCache = struct {
+	mu       sync.Mutex
+	root     string
+	interval time.Duration
+	ttl      time.Duration
+	entries  map[string]*agentSkillCacheEntry
+	cancel   context.CancelFunc
+}{
+	interval: 120 * time.Second,
+	ttl:      300 * time.Second,
+	entries:  make(map[string]*agentSkillCacheEntry),
+}
+
+// StartSkillMetadataRefresh starts an independent cache refresher for Agent
+// skills. Agent metadata requests then read snapshots rather than walking each
+// skills directory on every request.
+func StartSkillMetadataRefresh(root string, interval, cacheTTL time.Duration) {
+	root = strings.TrimSpace(root)
+	if root == "" {
+		return
+	}
+	if absRoot, err := filepath.Abs(root); err == nil {
+		root = filepath.Clean(absRoot)
+	}
+	if interval <= 0 {
+		interval = 120 * time.Second
+	}
+	if cacheTTL <= 0 {
+		cacheTTL = 300 * time.Second
+	}
+
+	agentSkillMetadataCache.mu.Lock()
+	if agentSkillMetadataCache.root == root && agentSkillMetadataCache.interval == interval && agentSkillMetadataCache.ttl == cacheTTL && agentSkillMetadataCache.cancel != nil {
+		agentSkillMetadataCache.mu.Unlock()
+		return
+	}
+	if agentSkillMetadataCache.cancel != nil {
+		agentSkillMetadataCache.cancel()
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	agentSkillMetadataCache.root = root
+	agentSkillMetadataCache.interval = interval
+	agentSkillMetadataCache.ttl = cacheTTL
+	agentSkillMetadataCache.entries = make(map[string]*agentSkillCacheEntry)
+	agentSkillMetadataCache.cancel = cancel
+	agentSkillMetadataCache.mu.Unlock()
+
+	go func() {
+		refreshSkillMetadataRoot(root)
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				refreshSkillMetadataRoot(root)
+			}
+		}
+	}()
+}
+
+// RefreshSkillMetadataForAgent synchronously refreshes one Agent after the
+// skills directory has been edited or deleted.
+func RefreshSkillMetadataForAgent(workspace string) error {
+	workspace = strings.TrimSpace(workspace)
+	if workspace == "" {
+		return fmt.Errorf("Agent workspace is required")
+	}
+	return refreshAgentSkillDirectory(filepath.Join(workspace, "skills"))
+}
+
+func refreshSkillMetadataRoot(root string) {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			log.Printf("[skills] refresh Agent root failed root=%s: %v", root, err)
+		}
+		return
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		if err := refreshAgentSkillDirectory(filepath.Join(root, entry.Name(), "skills")); err != nil {
+			log.Printf("[skills] refresh Agent skills failed agent=%s: %v", entry.Name(), err)
+		}
+	}
+}
+
+func cachedAgentSkills(skillsDir string) ([]Skill, error) {
+	path := strings.TrimSpace(skillsDir)
+	if path == "" {
+		return []Skill{}, nil
+	}
+	if absPath, err := filepath.Abs(path); err == nil {
+		path = filepath.Clean(absPath)
+	}
+	now := time.Now()
+	agentSkillMetadataCache.mu.Lock()
+	entry := agentSkillMetadataCache.entries[path]
+	if entry != nil && entry.loaded {
+		skills := cloneSkills(entry.skills)
+		if now.Sub(entry.refreshed) >= agentSkillMetadataCache.interval || now.Sub(entry.refreshed) >= agentSkillMetadataCache.ttl {
+			if !entry.refreshing {
+				entry.refreshing = true
+				entry.done = make(chan struct{})
+				go func() {
+					if err := scanAgentSkillDirectory(path); err != nil {
+						log.Printf("[skills] async refresh failed dir=%s: %v", path, err)
+					}
+				}()
+			}
+		}
+		agentSkillMetadataCache.mu.Unlock()
+		return skills, nil
+	}
+	if entry == nil {
+		entry = &agentSkillCacheEntry{}
+		agentSkillMetadataCache.entries[path] = entry
+	}
+	if entry.refreshing {
+		done := entry.done
+		agentSkillMetadataCache.mu.Unlock()
+		if done != nil {
+			<-done
+		}
+		return cachedAgentSkills(path)
+	}
+	entry.refreshing = true
+	entry.done = make(chan struct{})
+	agentSkillMetadataCache.mu.Unlock()
+	if err := scanAgentSkillDirectory(path); err != nil {
+		return nil, err
+	}
+	agentSkillMetadataCache.mu.Lock()
+	entry = agentSkillMetadataCache.entries[path]
+	skills := cloneSkills(entry.skills)
+	agentSkillMetadataCache.mu.Unlock()
+	return skills, nil
+}
+
+func refreshAgentSkillDirectory(skillsDir string) error {
+	path := strings.TrimSpace(skillsDir)
+	if path == "" {
+		return nil
+	}
+	if absPath, err := filepath.Abs(path); err == nil {
+		path = filepath.Clean(absPath)
+	}
+	agentSkillMetadataCache.mu.Lock()
+	entry := agentSkillMetadataCache.entries[path]
+	if entry == nil {
+		entry = &agentSkillCacheEntry{}
+		agentSkillMetadataCache.entries[path] = entry
+	}
+	if entry.refreshing {
+		done := entry.done
+		agentSkillMetadataCache.mu.Unlock()
+		if done != nil {
+			<-done
+		}
+		return refreshAgentSkillDirectory(path)
+	}
+	entry.refreshing = true
+	entry.done = make(chan struct{})
+	agentSkillMetadataCache.mu.Unlock()
+	return scanAgentSkillDirectory(path)
+}
+
+func scanAgentSkillDirectory(path string) error {
+	var skills []Skill
+	if info, err := os.Stat(path); err == nil && info.IsDir() {
+		var scanErr error
+		skills, scanErr = skillscore.ScanAgentSkills(path)
+		if scanErr != nil {
+			agentSkillMetadataCache.mu.Lock()
+			if entry := agentSkillMetadataCache.entries[path]; entry != nil {
+				entry.refreshing = false
+				if entry.done != nil {
+					close(entry.done)
+					entry.done = nil
+				}
+			}
+			agentSkillMetadataCache.mu.Unlock()
+			return scanErr
+		}
+	} else if err != nil && !os.IsNotExist(err) {
+		agentSkillMetadataCache.mu.Lock()
+		if entry := agentSkillMetadataCache.entries[path]; entry != nil {
+			entry.refreshing = false
+			if entry.done != nil {
+				close(entry.done)
+				entry.done = nil
+			}
+		}
+		agentSkillMetadataCache.mu.Unlock()
+		return err
+	}
+	if skills == nil {
+		skills = []Skill{}
+	}
+	SortSkills(skills)
+	agentSkillMetadataCache.mu.Lock()
+	entry := agentSkillMetadataCache.entries[path]
+	if entry == nil {
+		entry = &agentSkillCacheEntry{}
+		agentSkillMetadataCache.entries[path] = entry
+	}
+	entry.skills = cloneSkills(skills)
+	entry.refreshed = time.Now()
+	entry.loaded = true
+	entry.refreshing = false
+	if entry.done != nil {
+		close(entry.done)
+		entry.done = nil
+	}
+	agentSkillMetadataCache.mu.Unlock()
+	return nil
+}
+
+func cloneSkills(skills []Skill) []Skill {
+	if skills == nil {
+		return []Skill{}
+	}
+	return append([]Skill(nil), skills...)
 }
 
 func normalizeAppDir(appDir string) string {
@@ -474,18 +747,10 @@ func scanAgents(root string) ([]Agent, error) {
 			user = readFileContent(filepath.Join(agentDir, "user.md"))
 		}
 
-		var skills []Skill
-		skillsDir := filepath.Join(agentDir, "skills")
-		if info, err := os.Stat(skillsDir); err == nil && info.IsDir() {
-			skills, err = skillscore.ScanAgentSkills(skillsDir)
-			if err != nil {
-				return nil, fmt.Errorf("scanning skills for agent %s: %w", entry.Name(), err)
-			}
+		skills, err := cachedAgentSkills(filepath.Join(agentDir, "skills"))
+		if err != nil {
+			return nil, fmt.Errorf("scanning skills for agent %s: %w", entry.Name(), err)
 		}
-		if skills == nil {
-			skills = []Skill{}
-		}
-		SortSkills(skills)
 
 		cfg := readAgentConfig(agentDir)
 
@@ -1263,7 +1528,7 @@ func buildOutput(root string, appDir string, deviceID string, traceID string) (*
 	terminal := detectTerminal()
 	metadataTraceDone(traceID, "detect_terminal", stageStartedAt, nil, "")
 	stageStartedAt = metadataTraceStart(traceID, "detect_plugins", "")
-	plugins := detectPlugins(appPath)
+	plugins := pluginMetadataForOutput(appPath)
 	metadataTraceDone(traceID, "detect_plugins", stageStartedAt, nil, fmt.Sprintf("plugin_count=%d", len(plugins)))
 	stageStartedAt = metadataTraceStart(traceID, "lookup_knowledge", "")
 	knowledge := lookupKnowledge(resolveAppDir(root, appDir))
@@ -1298,19 +1563,10 @@ func refreshAgentSkills(output *Output) error {
 	}
 	for i := range output.Agents {
 		skillsDir := filepath.Join(output.Agents[i].Workspace, "skills")
-		info, err := os.Stat(skillsDir)
-		if err != nil || !info.IsDir() {
-			output.Agents[i].Skills = []Skill{}
-			continue
-		}
-		skills, err := skillscore.ScanAgentSkills(skillsDir)
+		skills, err := cachedAgentSkills(skillsDir)
 		if err != nil {
 			return fmt.Errorf("scanning skills for agent %s: %w", output.Agents[i].AgentID, err)
 		}
-		if skills == nil {
-			skills = []Skill{}
-		}
-		SortSkills(skills)
 		output.Agents[i].Skills = skills
 	}
 	return nil
@@ -1431,6 +1687,9 @@ func GetOutputForAppWithTraceID(root string, appDir string, deviceID string, ttl
 	structCache.mu.Unlock()
 	metadataTraceDone(traceID, "cache_lock", stageStartedAt, nil, fmt.Sprintf("cache_hit=%t", cacheHit))
 	if cacheHit {
+		if plugins, enabled := externalPluginMetadataSnapshotForOutput(); enabled {
+			cached.Plugins = plugins
+		}
 		stageStartedAt = metadataTraceStart(traceID, "check_agent_directory_layout", "")
 		layoutChanged, err := agentDirectoryLayoutChanged(root, cached)
 		if err != nil {

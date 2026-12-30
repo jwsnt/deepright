@@ -567,6 +567,8 @@ func (c localConfigCompatClient) ensureDefaultChatID(ctx context.Context, meta *
 		"--model", strings.TrimSpace(meta.Model),
 		"--thinking", strconv.FormatBool(meta.Thinking),
 		"--reasoning_effort", meta.ReasoningEffort,
+		"--capability_enabled", strconv.FormatBool(meta.CapabilityEnabled),
+		"--capability_level", meta.CapabilityLevel,
 		"--router_disable", strconv.FormatBool(meta.RouterDisable),
 	}
 

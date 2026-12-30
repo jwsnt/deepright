@@ -2038,11 +2038,7 @@ func integrationAtMenuPathIsAgentConfig(workspace, candidate string) bool {
 func integrationAtMenuPathIsSkillDefinition(workspace, candidate string) bool {
 	skillsRoot := filepath.Join(workspace, "skills")
 	rel, err := filepath.Rel(skillsRoot, candidate)
-	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return false
-	}
-	name := filepath.Base(candidate)
-	return strings.EqualFold(name, "SKILL.md") || strings.EqualFold(name, "SKILL")
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // integrationAtMenuDeletedPathAffectsSnapshot determines before deletion
@@ -2807,17 +2803,6 @@ func integrationDefaultAgentDir() string {
 	return "agent"
 }
 
-func detectPluginRuntimes() []agentcore.PluginRuntime {
-	plugins := make([]agentcore.PluginRuntime, 0)
-	if svc, err := newIntegrationConnectService(integrationDefaultAgentDir()); err == nil {
-		defer svc.Close()
-		if items, err := listLocalPluginMeta(svc); err == nil {
-			plugins = integrationPluginRuntimesFromLocalMeta(items)
-		}
-	}
-	return mergeIntegrationAssociatedPluginRuntimes(plugins)
-}
-
 func integrationPluginRuntimesFromLocalMeta(items []connectsvc.PluginMetaInfo) []agentcore.PluginRuntime {
 	pluginDir, dirErr := localPluginDirResolver()
 	seen := make(map[string]struct{}, len(items))
@@ -2992,9 +2977,97 @@ func copyReleaseAssetWithPermissions(srcPath, dstPath string, mode os.FileMode) 
 }
 
 func detectPluginKeys() []string {
-	return mergeDefaultRemotePluginKey(
-		agentcore.DetectRunningPluginKeys("plugins", detectPluginRuntimes()),
-	)
+	integrationPluginKeyCache.RLock()
+	keys := append([]string(nil), integrationPluginKeyCache.keys...)
+	ready := integrationPluginKeyCache.ready
+	integrationPluginKeyCache.RUnlock()
+	if !ready {
+		return mergeDefaultRemotePluginKey(nil)
+	}
+	return keys
+}
+
+var integrationPluginMetadataCacheState = struct {
+	sync.RWMutex
+	cache    *connectsvc.PluginMetaCache
+	interval time.Duration
+	ttl      time.Duration
+}{cache: connectsvc.NewPluginMetaCache(120*time.Second, 300*time.Second), interval: 120 * time.Second, ttl: 300 * time.Second}
+
+var integrationPluginKeyCache = struct {
+	sync.RWMutex
+	keys  []string
+	ready bool
+}{keys: []string{"remote"}, ready: true}
+
+func integrationPluginMetaCache(cfg *Config) *connectsvc.PluginMetaCache {
+	interval, ttl := 120*time.Second, 300*time.Second
+	if cfg != nil {
+		if cfg.PluginRefresh > 0 {
+			interval = cfg.PluginRefresh
+		}
+		if cfg.PluginCacheTTL > 0 {
+			ttl = cfg.PluginCacheTTL
+		}
+	}
+	integrationPluginMetadataCacheState.Lock()
+	if integrationPluginMetadataCacheState.cache == nil || integrationPluginMetadataCacheState.interval != interval || integrationPluginMetadataCacheState.ttl != ttl {
+		integrationPluginMetadataCacheState.cache = connectsvc.NewPluginMetaCache(interval, ttl)
+		integrationPluginMetadataCacheState.interval = interval
+		integrationPluginMetadataCacheState.ttl = ttl
+	}
+	cache := integrationPluginMetadataCacheState.cache
+	integrationPluginMetadataCacheState.Unlock()
+	return cache
+}
+
+func refreshIntegrationPluginMetadata(cfg *Config) ([]connectsvc.PluginMetaInfo, error) {
+	agentDir := integrationDefaultAgentDir()
+	if cfg != nil && strings.TrimSpace(cfg.AgentDir) != "" {
+		agentDir = cfg.AgentDir
+	}
+	svc, err := newIntegrationConnectService(agentDir)
+	if err != nil {
+		return nil, err
+	}
+	defer svc.Close()
+	items, err := listLocalPluginMeta(svc)
+	if err != nil {
+		return nil, err
+	}
+	runtimes := mergeIntegrationAssociatedPluginRuntimes(integrationPluginRuntimesFromLocalMeta(items))
+	keys := mergeDefaultRemotePluginKey(agentcore.DetectRunningPluginKeys("plugins", runtimes))
+	integrationPluginKeyCache.Lock()
+	integrationPluginKeyCache.keys = append([]string(nil), keys...)
+	integrationPluginKeyCache.ready = true
+	integrationPluginKeyCache.Unlock()
+	agentcore.SetPluginMetadataSnapshot(keys)
+	return items, nil
+}
+
+func getIntegrationPluginMetadata(cfg *Config) ([]connectsvc.PluginMetaInfo, error) {
+	return integrationPluginMetaCache(cfg).Get(func() ([]connectsvc.PluginMetaInfo, error) {
+		return refreshIntegrationPluginMetadata(cfg)
+	})
+}
+
+func refreshIntegrationPluginMetadataNow(cfg *Config) error {
+	_, err := integrationPluginMetaCache(cfg).Refresh(func() ([]connectsvc.PluginMetaInfo, error) {
+		return refreshIntegrationPluginMetadata(cfg)
+	})
+	return err
+}
+
+func startIntegrationMetadataRefresh(ctx context.Context, cfg *Config) {
+	if cfg == nil {
+		return
+	}
+	agentcore.UsePluginMetadataSnapshot()
+	agentcore.SetPluginMetadataSnapshot(detectPluginKeys())
+	agentcore.StartSkillMetadataRefresh(cfg.AgentDir, cfg.SkillsRefresh, cfg.SkillsCacheTTL)
+	integrationPluginMetaCache(cfg).StartRefreshLoop(ctx, func() ([]connectsvc.PluginMetaInfo, error) {
+		return refreshIntegrationPluginMetadata(cfg)
+	})
 }
 
 // mergeDefaultRemotePluginKey adds the built-in remote capability to the
@@ -3103,6 +3176,85 @@ type queuedCliGetTask struct {
 type queuedCliGetPublish struct {
 	result   *ResultPayload
 	metadata *AgentOutput
+	diskPath string
+}
+
+type persistedCliGetPublish struct {
+	Result   *ResultPayload `json:"result"`
+	Metadata *AgentOutput   `json:"metadata"`
+}
+
+var cliGetPubReplayWake = make(chan struct{}, 1)
+var cliGetPubReplayQueued = struct {
+	sync.Mutex
+	paths map[string]struct{}
+}{paths: make(map[string]struct{})}
+
+var cliGetPubPathCache = struct {
+	sync.Once
+	path string
+	err  error
+}{}
+
+var cliGetPubReplayDeferred = struct {
+	sync.Mutex
+	until map[string]time.Time
+}{until: make(map[string]time.Time)}
+
+func signalCliGetPubReplay() {
+	select {
+	case cliGetPubReplayWake <- struct{}{}:
+	default:
+	}
+}
+
+func reserveCliGetPubReplayPath(path string) bool {
+	cliGetPubReplayQueued.Lock()
+	defer cliGetPubReplayQueued.Unlock()
+	if _, exists := cliGetPubReplayQueued.paths[path]; exists {
+		return false
+	}
+	cliGetPubReplayQueued.paths[path] = struct{}{}
+	return true
+}
+
+func releaseCliGetPubReplayPath(path string) {
+	if path == "" {
+		return
+	}
+	cliGetPubReplayQueued.Lock()
+	delete(cliGetPubReplayQueued.paths, path)
+	cliGetPubReplayQueued.Unlock()
+}
+
+func deferCliGetPubReplayPath(path string, delay time.Duration) {
+	if path == "" || delay <= 0 {
+		return
+	}
+	cliGetPubReplayDeferred.Lock()
+	cliGetPubReplayDeferred.until[path] = time.Now().Add(delay)
+	cliGetPubReplayDeferred.Unlock()
+}
+
+func cliGetPubReplayPathDeferred(path string) bool {
+	cliGetPubReplayDeferred.Lock()
+	defer cliGetPubReplayDeferred.Unlock()
+	until, exists := cliGetPubReplayDeferred.until[path]
+	if !exists {
+		return false
+	}
+	if time.Now().Before(until) {
+		return true
+	}
+	delete(cliGetPubReplayDeferred.until, path)
+	return false
+}
+
+func cliGetPubRetryDelay(interval time.Duration) time.Duration {
+	if interval < 5*time.Second {
+		return 5 * time.Second
+	}
+	return interval
 }
 
 const (
@@ -3676,6 +3828,154 @@ func publishResultWithRetry(ctx context.Context, client *http.Client, hostFn fun
 	}
 }
 
+func cliGetPubCachePath() (string, error) {
+	cliGetPubPathCache.Do(func() {
+		appDir := strings.TrimSpace(integrationCurrentAppDir())
+		if appDir == "" {
+			cliGetPubPathCache.err = fmt.Errorf("resolve application directory for cli/get publish cache")
+			return
+		}
+		cliGetPubPathCache.path = filepath.Join(appDir, "pub")
+	})
+	return cliGetPubPathCache.path, cliGetPubPathCache.err
+}
+
+func cliGetPubDirectory() (string, error) {
+	pubDir, err := cliGetPubCachePath()
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(pubDir, 0o755); err != nil {
+		return "", err
+	}
+	return pubDir, nil
+}
+
+func persistCliGetPublish(item queuedCliGetPublish) (string, error) {
+	if item.result == nil {
+		return "", fmt.Errorf("cli/get publish result is empty")
+	}
+	pubDir, err := cliGetPubDirectory()
+	if err != nil {
+		return "", err
+	}
+	data, err := json.Marshal(persistedCliGetPublish{Result: item.result, Metadata: item.metadata})
+	if err != nil {
+		return "", fmt.Errorf("marshal cli/get publish result: %w", err)
+	}
+	temp, err := os.CreateTemp(pubDir, ".cli-pub-*.tmp")
+	if err != nil {
+		return "", err
+	}
+	tempPath := temp.Name()
+	removeTemp := true
+	defer func() {
+		_ = temp.Close()
+		if removeTemp {
+			_ = os.Remove(tempPath)
+		}
+	}()
+	if err := temp.Chmod(0o600); err != nil {
+		return "", err
+	}
+	if _, err := temp.Write(data); err != nil {
+		return "", err
+	}
+	if err := temp.Sync(); err != nil {
+		return "", err
+	}
+	if err := temp.Close(); err != nil {
+		return "", err
+	}
+	key := fmt.Sprintf("%d-%x.json", time.Now().UnixNano(), sha256.Sum256([]byte(strings.TrimSpace(item.result.Tid))))
+	path := filepath.Join(pubDir, key)
+	if err := os.Rename(tempPath, path); err != nil {
+		return "", err
+	}
+	removeTemp = false
+	return path, nil
+}
+
+func loadPersistedCliGetPublish(path string) (queuedCliGetPublish, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return queuedCliGetPublish{}, err
+	}
+	var stored persistedCliGetPublish
+	if err := json.Unmarshal(data, &stored); err != nil {
+		return queuedCliGetPublish{}, fmt.Errorf("parse cached cli/get result: %w", err)
+	}
+	if stored.Result == nil {
+		return queuedCliGetPublish{}, fmt.Errorf("cached cli/get result is empty")
+	}
+	return queuedCliGetPublish{result: stored.Result, metadata: stored.Metadata, diskPath: path}, nil
+}
+
+func replayCachedCliGetPublishes(ctx context.Context, publishQueue chan<- queuedCliGetPublish) {
+	pubDir, err := cliGetPubCachePath()
+	if err != nil {
+		log.Printf("WARN cli-get: cannot open pub cache for replay: %v", err)
+		return
+	}
+	entries, err := os.ReadDir(pubDir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return
+		}
+		log.Printf("WARN cli-get: read pub cache for replay failed: %v", err)
+		return
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(strings.ToLower(entry.Name()), ".json") {
+			continue
+		}
+		path := filepath.Join(pubDir, entry.Name())
+		if cliGetPubReplayPathDeferred(path) {
+			continue
+		}
+		if !reserveCliGetPubReplayPath(path) {
+			continue
+		}
+		item, err := loadPersistedCliGetPublish(path)
+		if err != nil {
+			log.Printf("WARN cli-get: cached publish result unreadable path=%s: %v", path, err)
+			// Keep malformed snapshots out of the retry loop. Operators can
+			// inspect/remove the file without a repeating warning every scan.
+			continue
+		}
+		select {
+		case <-ctx.Done():
+			releaseCliGetPubReplayPath(path)
+			return
+		case publishQueue <- item:
+			recordCliGetRuntimeEvent(cliGetRuntimeSnapshot{PendingPublishes: 1})
+			log.Printf("cli-get: replay cached publish tid=%s path=%s", strings.TrimSpace(item.result.Tid), path)
+		default:
+			releaseCliGetPubReplayPath(path)
+			return
+		}
+	}
+}
+
+func startCliGetPubReplayLoop(ctx context.Context, publishQueue chan<- queuedCliGetPublish) {
+	go func() {
+		replayCachedCliGetPublishes(ctx, publishQueue)
+		ticker := time.NewTicker(5 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-cliGetPubReplayWake:
+				replayCachedCliGetPublishes(ctx, publishQueue)
+			case <-ticker.C:
+				replayCachedCliGetPublishes(ctx, publishQueue)
+			}
+		}
+	}()
+}
+
 func runCliGetExecuteWorker(ctx context.Context, taskQueue <-chan queuedCliGetTask, publishQueue chan<- queuedCliGetPublish, terminal string, cfg *Config) {
 	for {
 		select {
@@ -3722,13 +4022,22 @@ func runCliGetExecuteWorker(ctx context.Context, taskQueue <-chan queuedCliGetTa
 					result.Cmd, result.Status, completedAt, cmdLogID)
 			}
 
+			queued := queuedCliGetPublish{result: result, metadata: item.metadata}
 			select {
 			case <-ctx.Done():
 				return
-			case publishQueue <- queuedCliGetPublish{result: result, metadata: item.metadata}:
+			case publishQueue <- queued:
 				recordCliGetRuntimeEvent(cliGetRuntimeSnapshot{PendingPublishes: 1})
 				if integrationHTTPDebugEnabled(cfg) {
 					log.Printf("cli-get: publish queued tid=%s pending=%d", strings.TrimSpace(task.Tid), len(publishQueue))
+				}
+			default:
+				path, err := persistCliGetPublish(queued)
+				if err != nil {
+					log.Printf("WARN cli-get: publish queue full; result skipped tid=%s persist failed: %v", strings.TrimSpace(task.Tid), err)
+				} else {
+					log.Printf("WARN cli-get: publish queue full; result cached tid=%s path=%s", strings.TrimSpace(task.Tid), path)
+					signalCliGetPubReplay()
 				}
 			}
 		}
@@ -3741,53 +4050,85 @@ func runCliGetPublishWorker(ctx context.Context, client *http.Client, publishQue
 		case <-ctx.Done():
 			return
 		case item := <-publishQueue:
+			signalCliGetPubReplay()
 			if item.result == nil {
+				releaseCliGetPubReplayPath(item.diskPath)
 				continue
 			}
 			if err := publishResultWithRetry(ctx, client, cfg.currentHost, item.result, item.metadata, retryInterval, retryTimes, cfg); err != nil && ctx.Err() == nil {
-				log.Printf("cli-get: publish error tid=%s: %v", strings.TrimSpace(item.result.Tid), err)
+				if item.diskPath != "" {
+					log.Printf("WARN cli-get: cached publish still pending tid=%s path=%s err=%v", strings.TrimSpace(item.result.Tid), item.diskPath, err)
+					deferCliGetPubReplayPath(item.diskPath, cliGetPubRetryDelay(retryInterval))
+					releaseCliGetPubReplayPath(item.diskPath)
+					signalCliGetPubReplay()
+					continue
+				}
+				path, persistErr := persistCliGetPublish(item)
+				if persistErr != nil {
+					log.Printf("WARN cli-get: publish retries exhausted; result skipped tid=%s persist failed: %v", strings.TrimSpace(item.result.Tid), persistErr)
+					continue
+				}
+				log.Printf("WARN cli-get: publish retries exhausted; result cached tid=%s path=%s err=%v", strings.TrimSpace(item.result.Tid), path, err)
+				deferCliGetPubReplayPath(path, cliGetPubRetryDelay(retryInterval))
+				signalCliGetPubReplay()
+				continue
+			}
+			if item.diskPath != "" {
+				if err := os.Remove(item.diskPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+					log.Printf("WARN cli-get: published cached result but could not delete path=%s: %v", item.diskPath, err)
+				} else {
+					log.Printf("cli-get: published cached result deleted path=%s", item.diskPath)
+					cliGetPubReplayDeferred.Lock()
+					delete(cliGetPubReplayDeferred.until, item.diskPath)
+					cliGetPubReplayDeferred.Unlock()
+					releaseCliGetPubReplayPath(item.diskPath)
+				}
 			}
 		}
 	}
 }
 
 // startCliGet runs the cli-get heartbeat loop as a background goroutine.
-func startCliGet(ctx context.Context, cfg *Config) {
+func startCliGet(ctx context.Context, cfg *Config) (bool, <-chan struct{}) {
 	terminal := detectTerminal()
 	if terminal == "" {
 		log.Println("cli-get: cannot detect SHELL, disabled")
-		return
+		return false, nil
 	}
 
-	client := createCliGetHTTPClient(cfg)
 	if cfg.Thread <= 0 {
 		log.Printf("cli-get: invalid thread=%d", cfg.Thread)
-		return
+		return false, nil
+	}
+	if cfg.Thread > (int(^uint(0)>>1)-1)/2 {
+		log.Printf("cli-get: thread count is too large: %d", cfg.Thread)
+		return false, nil
 	}
 	if cfg.Queue <= 0 {
 		log.Printf("cli-get: invalid queue=%d", cfg.Queue)
-		return
+		return false, nil
 	}
 	if cfg.RetryIntervalMs < 0 {
 		log.Printf("cli-get: invalid retry_interval=%d", cfg.RetryIntervalMs)
-		return
+		return false, nil
 	}
 	if cfg.RetryTimes < 0 {
 		log.Printf("cli-get: invalid retry_times=%d", cfg.RetryTimes)
-		return
+		return false, nil
 	}
 	if cfg.SleepMs < 0 {
 		log.Printf("cli-get: invalid sleep=%d", cfg.SleepMs)
-		return
+		return false, nil
 	}
 	if cfg.AwaitMs < 0 {
 		log.Printf("cli-get: invalid get.await=%d", cfg.AwaitMs)
-		return
+		return false, nil
 	}
 	if cfg.Check <= 0 {
 		log.Printf("cli-get: invalid get.check=%d", cfg.Check)
-		return
+		return false, nil
 	}
+	client := createCliGetHTTPClient(cfg)
 
 	agentTTL := time.Duration(cfg.AgentCacheMs) * time.Millisecond
 	sleepDur := time.Duration(cfg.SleepMs) * time.Millisecond
@@ -3800,16 +4141,26 @@ func startCliGet(ctx context.Context, cfg *Config) {
 	setCliGetRuntimeQueues(taskQueue, publishQueue)
 	setCliGetRunningWorkers(0)
 
+	var workerGroup sync.WaitGroup
+	workerGroup.Add(cfg.Thread*2 + 1)
 	for i := 0; i < cfg.Thread; i++ {
-		go runCliGetExecuteWorker(ctx, taskQueue, publishQueue, terminal, cfg)
-		go runCliGetPublishWorker(ctx, client, publishQueue, retryInterval, cfg.RetryTimes, cfg)
+		go func() {
+			defer workerGroup.Done()
+			runCliGetExecuteWorker(ctx, taskQueue, publishQueue, terminal, cfg)
+		}()
+		go func() {
+			defer workerGroup.Done()
+			runCliGetPublishWorker(ctx, client, publishQueue, retryInterval, cfg.RetryTimes, cfg)
+		}()
 	}
+	startCliGetPubReplayLoop(ctx, publishQueue)
 
-	log.Printf("cli-get: started (host=%s, threads=%d, queue=%d, sleep=%dms, await=%dms, check=%d, retry_interval=%dms, retry_times=%d)",
-		cfg.currentHost(), cfg.Thread, cfg.Queue, cfg.SleepMs, cfg.AwaitMs, cfg.Check, cfg.RetryIntervalMs, cfg.RetryTimes)
+	log.Printf("cli-get: started (host=%s, threads=%d, queue=%d, low_power=%t, sleep=%dms, await=%dms, check=%d, retry_interval=%dms, retry_times=%d)",
+		cfg.currentHost(), cfg.Thread, cfg.Queue, cfg.LowPower, cfg.SleepMs, cfg.AwaitMs, cfg.Check, cfg.RetryIntervalMs, cfg.RetryTimes)
 	commandCheck := newCliGetCommandCheck()
 
 	go func() {
+		defer workerGroup.Done()
 		defer closeHTTPClientIdleConnections(client)
 		defer resetCliGetRuntimeStatus()
 		for {
@@ -3817,13 +4168,6 @@ func startCliGet(ctx context.Context, cfg *Config) {
 			case <-ctx.Done():
 				return
 			default:
-			}
-			if len(taskQueue) >= cap(taskQueue) {
-				log.Printf("cli-get: task queue full pending=%d capacity=%d, skip /cli/get", len(taskQueue), cap(taskQueue))
-				if !sleepContext(ctx, sleepDur) {
-					return
-				}
-				continue
 			}
 			currentChatID := resolveCurrentPageSessionChatID()
 			var (
@@ -3881,6 +4225,8 @@ func startCliGet(ctx context.Context, cfg *Config) {
 					if integrationHTTPDebugEnabled(cfg) {
 						log.Printf("cli-get: task queued tid=%s pending=%d capacity=%d", strings.TrimSpace(t.Tid), len(taskQueue), cap(taskQueue))
 					}
+				default:
+					log.Printf("WARN cli-get: task queue full; task skipped for upstream retry tid=%s pending=%d capacity=%d", strings.TrimSpace(t.Tid), len(taskQueue), cap(taskQueue))
 				}
 			}
 			if sseActive || immediatelyRetryByCheck {
@@ -3894,6 +4240,12 @@ func startCliGet(ctx context.Context, cfg *Config) {
 			}
 		}
 	}()
+	done := make(chan struct{})
+	go func() {
+		workerGroup.Wait()
+		close(done)
+	}()
+	return true, done
 }
 
 func createCliGetHTTPClient(cfg *Config) *http.Client {
@@ -5300,16 +5652,18 @@ func configuredIntegrationSkills() []agentcore.Skill {
 		return nil
 	}
 	var raw struct {
-		Skills []struct {
-			Name  string `json:"name"`
-			Alias string `json:"alias"`
+		Skills struct {
+			Internal []struct {
+				Name  string `json:"name"`
+				Alias string `json:"alias"`
+			} `json:"internal"`
 		} `json:"skills"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil
 	}
-	skills := make([]agentcore.Skill, 0, len(raw.Skills))
-	for _, item := range raw.Skills {
+	skills := make([]agentcore.Skill, 0, len(raw.Skills.Internal))
+	for _, item := range raw.Skills.Internal {
 		name := normalizeConfiguredIntegrationSkillName(item.Name)
 		if name == "" {
 			continue
@@ -6668,6 +7022,9 @@ func handleEdit(cfg *Config) http.HandlerFunc {
 		if integrationAtMenuPathIsAgentConfig(workspace, resolved) {
 			refreshIntegrationAtMenuCacheAfterWorkspaceMutation(cfg, "agent config edit")
 		} else if integrationAtMenuPathIsSkillDefinition(workspace, resolved) {
+			if err := agentcore.RefreshSkillMetadataForAgent(workspace); err != nil {
+				log.Printf("WARN refresh Agent skills after edit failed agent=%s: %v", agentID, err)
+			}
 			refreshIntegrationAtMenuCacheAfterWorkspaceMutation(cfg, "agent skill definition edit")
 		}
 		writeEditResp(w, EditResponse{AgentID: agentID, Path: relPath, SavedAs: resolved, Status: 0})
@@ -6740,6 +7097,11 @@ func handleDel(cfg *Config) http.HandlerFunc {
 			return
 		}
 		if atMenuChanged {
+			if integrationAtMenuPathIsSkillDefinition(workspace, resolved) {
+				if err := agentcore.RefreshSkillMetadataForAgent(workspace); err != nil {
+					log.Printf("WARN refresh Agent skills after delete failed agent=%s: %v", agentID, err)
+				}
+			}
 			refreshIntegrationAtMenuCacheAfterWorkspaceMutation(cfg, "agent skill or config delete")
 		}
 		writeDelResp(w, DelResponse{AgentID: agentID, Path: relPath, Status: 0})
@@ -13215,81 +13577,89 @@ type cronDetailFilter struct {
 }
 
 type cronMetaResult struct {
-	ID              int    `json:"id"`
-	Cycle           int    `json:"cycle"`
-	RawTime         string `json:"rawTime"`
-	AgentID         string `json:"agentId"`
-	Type            string `json:"type"`
-	Model           string `json:"model"`
-	Thinking        bool   `json:"thinking"`
-	ReasoningEffort string `json:"reasoning_effort"`
-	Verify          bool   `json:"verify"`
-	RouterDisable   bool   `json:"router_disable"`
-	Cron            string `json:"cron"`
-	Content         string `json:"content"`
-	ResponseSchema  string `json:"responseSchema"`
-	ChatID          string `json:"chatId,omitempty"`
-	DetailStatuses  string `json:"detailStatuses,omitempty"`
+	ID                int    `json:"id"`
+	Cycle             int    `json:"cycle"`
+	RawTime           string `json:"rawTime"`
+	AgentID           string `json:"agentId"`
+	Type              string `json:"type"`
+	Model             string `json:"model"`
+	Thinking          bool   `json:"thinking"`
+	ReasoningEffort   string `json:"reasoning_effort"`
+	CapabilityEnabled bool   `json:"capability_enabled"`
+	CapabilityLevel   string `json:"capability_level"`
+	Verify            bool   `json:"verify"`
+	RouterDisable     bool   `json:"router_disable"`
+	Cron              string `json:"cron"`
+	Content           string `json:"content"`
+	ResponseSchema    string `json:"responseSchema"`
+	ChatID            string `json:"chatId,omitempty"`
+	DetailStatuses    string `json:"detailStatuses,omitempty"`
 }
 
 type cronDetailResult struct {
-	ID              int    `json:"id"`
-	MetaID          int    `json:"metaId"`
-	ExecTime        int64  `json:"execTime"`
-	AgentID         string `json:"agentId"`
-	ChatID          string `json:"chatId,omitempty"`
-	MetaRef         string `json:"metaRef,omitempty"`
-	Type            string `json:"type"`
-	Model           string `json:"model"`
-	Thinking        bool   `json:"thinking"`
-	ReasoningEffort string `json:"reasoning_effort"`
-	Verify          bool   `json:"verify"`
-	RouterDisable   bool   `json:"router_disable"`
-	Content         string `json:"content"`
-	ResponseSchema  string `json:"responseSchema"`
-	ResultContent   string `json:"resultContent,omitempty"`
-	RepliedAt       string `json:"repliedAt,omitempty"`
-	Started         int    `json:"started"`
-	Cycle           int    `json:"cycle"`
-	RawTime         string `json:"rawTime"`
-	Cron            string `json:"cron"`
+	ID                int    `json:"id"`
+	MetaID            int    `json:"metaId"`
+	ExecTime          int64  `json:"execTime"`
+	AgentID           string `json:"agentId"`
+	ChatID            string `json:"chatId,omitempty"`
+	MetaRef           string `json:"metaRef,omitempty"`
+	Type              string `json:"type"`
+	Model             string `json:"model"`
+	Thinking          bool   `json:"thinking"`
+	ReasoningEffort   string `json:"reasoning_effort"`
+	CapabilityEnabled bool   `json:"capability_enabled"`
+	CapabilityLevel   string `json:"capability_level"`
+	Verify            bool   `json:"verify"`
+	RouterDisable     bool   `json:"router_disable"`
+	Content           string `json:"content"`
+	ResponseSchema    string `json:"responseSchema"`
+	ResultContent     string `json:"resultContent,omitempty"`
+	RepliedAt         string `json:"repliedAt,omitempty"`
+	Started           int    `json:"started"`
+	Cycle             int    `json:"cycle"`
+	RawTime           string `json:"rawTime"`
+	Cron              string `json:"cron"`
 }
 
 type cronMetaLogEntry struct {
-	MetaID          int
-	AgentID         string
-	ChatID          string
-	TaskType        string
-	Action          string
-	Cycle           int
-	RawTime         string
-	Model           string
-	Thinking        bool
-	ReasoningEffort string
-	Verify          bool
-	RouterDisable   bool
-	Cron            string
-	Content         string
-	ResponseSchema  string
-	CreatedAt       string
+	MetaID            int
+	AgentID           string
+	ChatID            string
+	TaskType          string
+	Action            string
+	Cycle             int
+	RawTime           string
+	Model             string
+	Thinking          bool
+	ReasoningEffort   string
+	CapabilityEnabled bool
+	CapabilityLevel   string
+	Verify            bool
+	RouterDisable     bool
+	Cron              string
+	Content           string
+	ResponseSchema    string
+	CreatedAt         string
 }
 
 type cronDetailLogEntry struct {
-	DetailID       int
-	MetaID         int
-	AgentID        string
-	ChatID         string
-	TaskType       string
-	Action         string
-	ExecTime       int64
-	Model          string
-	Thinking       bool
-	Verify         bool
-	RouterDisable  bool
-	Content        string
-	ResponseSchema string
-	Started        int
-	OccurredAt     string
+	DetailID          int
+	MetaID            int
+	AgentID           string
+	ChatID            string
+	TaskType          string
+	Action            string
+	ExecTime          int64
+	Model             string
+	Thinking          bool
+	CapabilityEnabled bool
+	CapabilityLevel   string
+	Verify            bool
+	RouterDisable     bool
+	Content           string
+	ResponseSchema    string
+	Started           int
+	OccurredAt        string
 }
 
 type cronQueryOptions struct {
@@ -13702,7 +14072,7 @@ func loadCronMetaLogMap(queryer interface {
 	if len(metaIDs) == 0 {
 		return result, nil
 	}
-	rows, err := queryer.Query(fmt.Sprintf(`SELECT id, cycle, raw_time, agent_id, model, thinking, reasoning_effort, %s, %s, cron, content, chat_id, task_type FROM task_meta WHERE id IN (%s)`, "verify", "router_disable", placeholders(len(metaIDs))), intsToInterfaces(metaIDs)...)
+	rows, err := queryer.Query(fmt.Sprintf(`SELECT id, cycle, raw_time, agent_id, model, thinking, reasoning_effort, capability_enabled, capability_level, %s, %s, cron, content, chat_id, task_type FROM task_meta WHERE id IN (%s)`, "verify", "router_disable", placeholders(len(metaIDs))), intsToInterfaces(metaIDs)...)
 	if err != nil {
 		return nil, err
 	}
@@ -13710,7 +14080,7 @@ func loadCronMetaLogMap(queryer interface {
 	for rows.Next() {
 		var item cronMetaResult
 		var th, verify, routerDisable int
-		if err := rows.Scan(&item.ID, &item.Cycle, &item.RawTime, &item.AgentID, &item.Model, &th, &item.ReasoningEffort, &verify, &routerDisable, &item.Cron, &item.Content, &item.ChatID, &item.Type); err != nil {
+		if err := rows.Scan(&item.ID, &item.Cycle, &item.RawTime, &item.AgentID, &item.Model, &th, &item.ReasoningEffort, &item.CapabilityEnabled, &item.CapabilityLevel, &verify, &routerDisable, &item.Cron, &item.Content, &item.ChatID, &item.Type); err != nil {
 			return nil, err
 		}
 		item.Type = sharedutil.NormalizeTaskType(item.Type)
@@ -13730,7 +14100,7 @@ func loadCronDetailsByMetaIDs(queryer interface {
 	if len(metaIDs) == 0 {
 		return []cronDetailResult{}, nil
 	}
-	query := fmt.Sprintf(`SELECT d.id, d.meta_id, d.exec_time, d.agent_id, d.chat_id, %s, d.task_type, d.model, d.thinking, d.reasoning_effort, %s, %s, d.content, d.started, m.cycle, m.raw_time, m.cron
+	query := fmt.Sprintf(`SELECT d.id, d.meta_id, d.exec_time, d.agent_id, d.chat_id, %s, d.task_type, d.model, d.thinking, d.reasoning_effort, d.capability_enabled, d.capability_level, %s, %s, d.content, d.started, m.cycle, m.raw_time, m.cron
 		FROM task_detail d
 		LEFT JOIN task_meta m ON m.id = d.meta_id
 		WHERE d.meta_id IN (%s)`, "d.meta_ref", "d.verify", "d.router_disable", placeholders(len(metaIDs)))
@@ -13747,7 +14117,7 @@ func loadCronDetailsByMetaIDs(queryer interface {
 	for rows.Next() {
 		var item cronDetailResult
 		var th, verify, routerDisable int
-		if err := rows.Scan(&item.ID, &item.MetaID, &item.ExecTime, &item.AgentID, &item.ChatID, &item.MetaRef, &item.Type, &item.Model, &th, &item.ReasoningEffort, &verify, &routerDisable, &item.Content, &item.Started, &item.Cycle, &item.RawTime, &item.Cron); err != nil {
+		if err := rows.Scan(&item.ID, &item.MetaID, &item.ExecTime, &item.AgentID, &item.ChatID, &item.MetaRef, &item.Type, &item.Model, &th, &item.ReasoningEffort, &item.CapabilityEnabled, &item.CapabilityLevel, &verify, &routerDisable, &item.Content, &item.Started, &item.Cycle, &item.RawTime, &item.Cron); err != nil {
 			return nil, err
 		}
 		item.Type = sharedutil.NormalizeTaskType(item.Type)
@@ -13768,7 +14138,7 @@ func loadCronDetailLogMap(db *sql.DB, detailIDs []int) (map[int]cronDetailResult
 	if len(detailIDs) == 0 {
 		return result, nil
 	}
-	rows, err := db.Query(fmt.Sprintf(`SELECT d.id, d.meta_id, d.exec_time, d.agent_id, d.chat_id, %s, d.task_type, d.model, d.thinking, d.reasoning_effort, %s, %s, d.content, d.started, m.cycle, m.raw_time, m.cron
+	rows, err := db.Query(fmt.Sprintf(`SELECT d.id, d.meta_id, d.exec_time, d.agent_id, d.chat_id, %s, d.task_type, d.model, d.thinking, d.reasoning_effort, d.capability_enabled, d.capability_level, %s, %s, d.content, d.started, m.cycle, m.raw_time, m.cron
 		FROM task_detail d
 		LEFT JOIN task_meta m ON m.id = d.meta_id
 		WHERE d.id IN (%s)`, "d.meta_ref", "d.verify", "d.router_disable", placeholders(len(detailIDs))), intsToInterfaces(detailIDs)...)
@@ -14193,7 +14563,7 @@ func escapeCronLikeContains(value string) string {
 }
 
 func queryCronMetas(db *sql.DB, filter cronMetaFilter) ([]cronMetaResult, error) {
-	query := `SELECT id, cycle, raw_time, agent_id, model, thinking, reasoning_effort, verify, router_disable, cron, content, response_schema, chat_id, task_type,
+	query := `SELECT id, cycle, raw_time, agent_id, model, thinking, reasoning_effort, capability_enabled, capability_level, verify, router_disable, cron, content, response_schema, chat_id, task_type,
 		COALESCE((SELECT GROUP_CONCAT(DISTINCT status_detail.started) FROM task_detail status_detail WHERE status_detail.meta_id = task_meta.id), '')
 		FROM task_meta WHERE 1=1`
 	args := make([]interface{}, 0, 10)
@@ -14255,7 +14625,7 @@ func queryCronMetas(db *sql.DB, filter cronMetaFilter) ([]cronMetaResult, error)
 			verify        int
 			routerDisable int
 		)
-		if err := rows.Scan(&item.ID, &item.Cycle, &item.RawTime, &item.AgentID, &item.Model, &th, &item.ReasoningEffort, &verify, &routerDisable, &item.Cron, &item.Content, &item.ResponseSchema, &item.ChatID, &item.Type, &item.DetailStatuses); err != nil {
+		if err := rows.Scan(&item.ID, &item.Cycle, &item.RawTime, &item.AgentID, &item.Model, &th, &item.ReasoningEffort, &item.CapabilityEnabled, &item.CapabilityLevel, &verify, &routerDisable, &item.Cron, &item.Content, &item.ResponseSchema, &item.ChatID, &item.Type, &item.DetailStatuses); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}
@@ -14293,7 +14663,7 @@ func queryCronMetas(db *sql.DB, filter cronMetaFilter) ([]cronMetaResult, error)
 }
 
 func queryCronDetails(db *sql.DB, filter cronDetailFilter) ([]cronDetailResult, error) {
-	query := `SELECT d.id, d.meta_id, d.exec_time, d.agent_id, d.chat_id, d.meta_ref, d.task_type, d.model, d.thinking, d.reasoning_effort, d.verify, d.router_disable, d.content, d.response_schema, d.result_content, d.replied_at, d.started,
+	query := `SELECT d.id, d.meta_id, d.exec_time, d.agent_id, d.chat_id, d.meta_ref, d.task_type, d.model, d.thinking, d.reasoning_effort, d.capability_enabled, d.capability_level, d.verify, d.router_disable, d.content, d.response_schema, d.result_content, d.replied_at, d.started,
 			COALESCE(m.cycle, 0), COALESCE(m.raw_time, ''), COALESCE(m.cron, '')
 		FROM task_detail d
 		LEFT JOIN task_meta m ON m.id = d.meta_id
@@ -14358,7 +14728,7 @@ func queryCronDetails(db *sql.DB, filter cronDetailFilter) ([]cronDetailResult, 
 			verify        int
 			routerDisable int
 		)
-		if err := rows.Scan(&item.ID, &item.MetaID, &item.ExecTime, &item.AgentID, &item.ChatID, &item.MetaRef, &item.Type, &item.Model, &th, &item.ReasoningEffort, &verify, &routerDisable, &item.Content, &item.ResponseSchema, &item.ResultContent, &item.RepliedAt, &item.Started, &item.Cycle, &item.RawTime, &item.Cron); err != nil {
+		if err := rows.Scan(&item.ID, &item.MetaID, &item.ExecTime, &item.AgentID, &item.ChatID, &item.MetaRef, &item.Type, &item.Model, &th, &item.ReasoningEffort, &item.CapabilityEnabled, &item.CapabilityLevel, &verify, &routerDisable, &item.Content, &item.ResponseSchema, &item.ResultContent, &item.RepliedAt, &item.Started, &item.Cycle, &item.RawTime, &item.Cron); err != nil {
 			return nil, err
 		}
 		item.Type = sharedutil.NormalizeTaskType(item.Type)
@@ -14433,13 +14803,13 @@ func ensureCronSchema(db *sql.DB) {
 		CREATE TABLE IF NOT EXISTS task_meta (
 			id INTEGER PRIMARY KEY AUTOINCREMENT, cycle INTEGER NOT NULL, raw_time TEXT NOT NULL DEFAULT '', agent_id TEXT NOT NULL,
 			chat_id TEXT NOT NULL DEFAULT '', task_type TEXT NOT NULL DEFAULT 'cron', model TEXT NOT NULL,
-			thinking INTEGER NOT NULL DEFAULT 0, reasoning_effort TEXT NOT NULL DEFAULT 'medium', verify INTEGER NOT NULL DEFAULT 0,
+			thinking INTEGER NOT NULL DEFAULT 0, reasoning_effort TEXT NOT NULL DEFAULT 'medium', capability_enabled INTEGER NOT NULL DEFAULT 0, capability_level TEXT NOT NULL DEFAULT 'base', verify INTEGER NOT NULL DEFAULT 0,
 			router_disable INTEGER NOT NULL DEFAULT 1, cron TEXT NOT NULL, content TEXT NOT NULL, response_schema TEXT NOT NULL DEFAULT ''
 		);
 		CREATE TABLE IF NOT EXISTS task_detail (
 			id INTEGER PRIMARY KEY AUTOINCREMENT, meta_id INTEGER NOT NULL, exec_time INTEGER NOT NULL, agent_id TEXT NOT NULL,
 			chat_id TEXT NOT NULL DEFAULT '', meta_ref TEXT NOT NULL DEFAULT '', task_type TEXT NOT NULL DEFAULT 'cron', model TEXT NOT NULL,
-			thinking INTEGER NOT NULL DEFAULT 0, reasoning_effort TEXT NOT NULL DEFAULT 'medium', verify INTEGER NOT NULL DEFAULT 0,
+			thinking INTEGER NOT NULL DEFAULT 0, reasoning_effort TEXT NOT NULL DEFAULT 'medium', capability_enabled INTEGER NOT NULL DEFAULT 0, capability_level TEXT NOT NULL DEFAULT 'base', verify INTEGER NOT NULL DEFAULT 0,
 			router_disable INTEGER NOT NULL DEFAULT 1, content TEXT NOT NULL, response_schema TEXT NOT NULL DEFAULT '',
 			result_content TEXT NOT NULL DEFAULT '', replied_at TEXT NOT NULL DEFAULT '', reply_state TEXT NOT NULL DEFAULT '',
 			reply_uuid TEXT NOT NULL DEFAULT '', reply_started_at INTEGER NOT NULL DEFAULT 0, started INTEGER NOT NULL DEFAULT 0,
@@ -14449,13 +14819,13 @@ func ensureCronSchema(db *sql.DB) {
 			id INTEGER PRIMARY KEY AUTOINCREMENT, meta_id INTEGER NOT NULL, agent_id TEXT NOT NULL,
 			chat_id TEXT NOT NULL DEFAULT '', task_type TEXT NOT NULL DEFAULT 'cron', action TEXT NOT NULL, cycle INTEGER NOT NULL,
 			raw_time TEXT NOT NULL DEFAULT '', model TEXT NOT NULL, thinking INTEGER NOT NULL DEFAULT 0,
-			reasoning_effort TEXT NOT NULL DEFAULT 'medium', verify INTEGER NOT NULL DEFAULT 0, router_disable INTEGER NOT NULL DEFAULT 1,
+			reasoning_effort TEXT NOT NULL DEFAULT 'medium', capability_enabled INTEGER NOT NULL DEFAULT 0, capability_level TEXT NOT NULL DEFAULT 'base', verify INTEGER NOT NULL DEFAULT 0, router_disable INTEGER NOT NULL DEFAULT 1,
 			cron TEXT NOT NULL DEFAULT '', content TEXT NOT NULL, response_schema TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
 		);
 		CREATE TABLE IF NOT EXISTS cron_detail_log (
 			id INTEGER PRIMARY KEY AUTOINCREMENT, detail_id INTEGER NOT NULL, meta_id INTEGER NOT NULL, agent_id TEXT NOT NULL,
 			chat_id TEXT NOT NULL DEFAULT '', task_type TEXT NOT NULL DEFAULT 'cron', action TEXT NOT NULL, exec_time INTEGER NOT NULL,
-			model TEXT NOT NULL, thinking INTEGER NOT NULL DEFAULT 0, reasoning_effort TEXT NOT NULL DEFAULT 'medium',
+			model TEXT NOT NULL, thinking INTEGER NOT NULL DEFAULT 0, reasoning_effort TEXT NOT NULL DEFAULT 'medium', capability_enabled INTEGER NOT NULL DEFAULT 0, capability_level TEXT NOT NULL DEFAULT 'base',
 			verify INTEGER NOT NULL DEFAULT 0, router_disable INTEGER NOT NULL DEFAULT 1, content TEXT NOT NULL,
 			response_schema TEXT NOT NULL DEFAULT '', started INTEGER NOT NULL DEFAULT 0, occurred_at TEXT NOT NULL
 		);
@@ -14618,7 +14988,7 @@ func appendCronMetaLog(db *sql.DB, entry cronMetaLogEntry) {
 	if db == nil {
 		return
 	}
-	_, err := db.Exec(`INSERT INTO cron_meta_log (meta_id, agent_id, chat_id, task_type, action, cycle, raw_time, model, thinking, verify, router_disable, cron, content, response_schema, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, entry.MetaID, entry.AgentID, entry.ChatID, entry.TaskType, entry.Action, entry.Cycle, entry.RawTime, entry.Model, boolToInt(entry.Thinking), boolToInt(entry.Verify), boolToInt(entry.RouterDisable), entry.Cron, entry.Content, entry.ResponseSchema, entry.CreatedAt)
+	_, err := db.Exec(`INSERT INTO cron_meta_log (meta_id, agent_id, chat_id, task_type, action, cycle, raw_time, model, thinking, capability_enabled, capability_level, verify, router_disable, cron, content, response_schema, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, entry.MetaID, entry.AgentID, entry.ChatID, entry.TaskType, entry.Action, entry.Cycle, entry.RawTime, entry.Model, boolToInt(entry.Thinking), boolToInt(entry.CapabilityEnabled), normalizeCapabilityLevel(entry.CapabilityLevel), boolToInt(entry.Verify), boolToInt(entry.RouterDisable), entry.Cron, entry.Content, entry.ResponseSchema, entry.CreatedAt)
 	if err != nil {
 		log.Printf("[cron] append meta log failed: %v", err)
 	}
@@ -14628,7 +14998,7 @@ func appendCronDetailLog(db *sql.DB, entry cronDetailLogEntry) {
 	if db == nil {
 		return
 	}
-	_, err := db.Exec(`INSERT INTO cron_detail_log (detail_id, meta_id, agent_id, chat_id, task_type, action, exec_time, model, thinking, verify, router_disable, content, response_schema, started, occurred_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, entry.DetailID, entry.MetaID, entry.AgentID, entry.ChatID, entry.TaskType, entry.Action, entry.ExecTime, entry.Model, boolToInt(entry.Thinking), boolToInt(entry.Verify), boolToInt(entry.RouterDisable), entry.Content, entry.ResponseSchema, entry.Started, entry.OccurredAt)
+	_, err := db.Exec(`INSERT INTO cron_detail_log (detail_id, meta_id, agent_id, chat_id, task_type, action, exec_time, model, thinking, capability_enabled, capability_level, verify, router_disable, content, response_schema, started, occurred_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, entry.DetailID, entry.MetaID, entry.AgentID, entry.ChatID, entry.TaskType, entry.Action, entry.ExecTime, entry.Model, boolToInt(entry.Thinking), boolToInt(entry.CapabilityEnabled), normalizeCapabilityLevel(entry.CapabilityLevel), boolToInt(entry.Verify), boolToInt(entry.RouterDisable), entry.Content, entry.ResponseSchema, entry.Started, entry.OccurredAt)
 	if err != nil {
 		log.Printf("[cron] append detail log failed: %v", err)
 	}
@@ -14638,10 +15008,10 @@ func appendCronDetailLogTx(tx *sql.Tx, entry cronDetailLogEntry) error {
 	if tx == nil {
 		return fmt.Errorf("transaction is required")
 	}
-	_, err := tx.Exec(`INSERT INTO cron_detail_log (detail_id, meta_id, agent_id, chat_id, task_type, action, exec_time, model, thinking, verify, router_disable, content, response_schema, started, occurred_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+	_, err := tx.Exec(`INSERT INTO cron_detail_log (detail_id, meta_id, agent_id, chat_id, task_type, action, exec_time, model, thinking, capability_enabled, capability_level, verify, router_disable, content, response_schema, started, occurred_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		entry.DetailID, entry.MetaID, entry.AgentID, entry.ChatID, entry.TaskType, entry.Action, entry.ExecTime,
-		entry.Model, boolToInt(entry.Thinking), boolToInt(entry.Verify), boolToInt(entry.RouterDisable), entry.Content,
+		entry.Model, boolToInt(entry.Thinking), boolToInt(entry.CapabilityEnabled), normalizeCapabilityLevel(entry.CapabilityLevel), boolToInt(entry.Verify), boolToInt(entry.RouterDisable), entry.Content,
 		entry.ResponseSchema, entry.Started, entry.OccurredAt)
 	return err
 }
@@ -14650,10 +15020,10 @@ func logCronDetailStatusByID(db *sql.DB, detailID int, action string) {
 	if db == nil {
 		return
 	}
-	row := db.QueryRow(`SELECT id, meta_id, exec_time, agent_id, chat_id, meta_ref, task_type, model, thinking, reasoning_effort, verify, router_disable, content, response_schema, started FROM task_detail WHERE id = ?`, detailID)
+	row := db.QueryRow(`SELECT id, meta_id, exec_time, agent_id, chat_id, meta_ref, task_type, model, thinking, reasoning_effort, capability_enabled, capability_level, verify, router_disable, content, response_schema, started FROM task_detail WHERE id = ?`, detailID)
 	var d cronDetailResult
 	var th, verify, routerDisable int
-	if err := row.Scan(&d.ID, &d.MetaID, &d.ExecTime, &d.AgentID, &d.ChatID, &d.MetaRef, &d.Type, &d.Model, &th, &d.ReasoningEffort, &verify, &routerDisable, &d.Content, &d.ResponseSchema, &d.Started); err != nil {
+	if err := row.Scan(&d.ID, &d.MetaID, &d.ExecTime, &d.AgentID, &d.ChatID, &d.MetaRef, &d.Type, &d.Model, &th, &d.ReasoningEffort, &d.CapabilityEnabled, &d.CapabilityLevel, &verify, &routerDisable, &d.Content, &d.ResponseSchema, &d.Started); err != nil {
 		return
 	}
 	d.Type = sharedutil.NormalizeTaskType(d.Type)
@@ -14661,7 +15031,7 @@ func logCronDetailStatusByID(db *sql.DB, detailID int, action string) {
 	d.ReasoningEffort = normalizeReasoningEffort(d.ReasoningEffort)
 	d.Verify = verify != 0
 	d.RouterDisable = routerDisable != 0
-	appendCronDetailLog(db, cronDetailLogEntry{DetailID: d.ID, MetaID: d.MetaID, AgentID: d.AgentID, ChatID: d.ChatID, TaskType: d.Type, Action: action, ExecTime: d.ExecTime, Model: d.Model, Thinking: d.Thinking, Verify: d.Verify, RouterDisable: d.RouterDisable, Content: d.Content, ResponseSchema: d.ResponseSchema, Started: d.Started, OccurredAt: cronLogTimestamp()})
+	appendCronDetailLog(db, cronDetailLogEntry{DetailID: d.ID, MetaID: d.MetaID, AgentID: d.AgentID, ChatID: d.ChatID, TaskType: d.Type, Action: action, ExecTime: d.ExecTime, Model: d.Model, Thinking: d.Thinking, CapabilityEnabled: d.CapabilityEnabled, CapabilityLevel: d.CapabilityLevel, Verify: d.Verify, RouterDisable: d.RouterDisable, Content: d.Content, ResponseSchema: d.ResponseSchema, Started: d.Started, OccurredAt: cronLogTimestamp()})
 }
 
 func boolToInt(b bool) int {
@@ -14808,28 +15178,32 @@ func handleCronDetailList() http.HandlerFunc {
 }
 
 type cronDetailUpdateRequest struct {
-	DetailID        int    `json:"detailId"`
-	AgentID         string `json:"agentId"`
-	ExecTime        string `json:"execTime"`
-	Content         string `json:"content"`
-	Model           string `json:"model"`
-	Thinking        bool   `json:"thinking"`
-	ReasoningEffort string `json:"reasoning_effort"`
-	Verify          bool   `json:"verify"`
-	RouterDisable   bool   `json:"router_disable"`
+	DetailID          int    `json:"detailId"`
+	AgentID           string `json:"agentId"`
+	ExecTime          string `json:"execTime"`
+	Content           string `json:"content"`
+	Model             string `json:"model"`
+	Thinking          bool   `json:"thinking"`
+	ReasoningEffort   string `json:"reasoning_effort"`
+	CapabilityEnabled bool   `json:"capability_enabled"`
+	CapabilityLevel   string `json:"capability_level"`
+	Verify            bool   `json:"verify"`
+	RouterDisable     bool   `json:"router_disable"`
 }
 
 func (r *cronDetailUpdateRequest) UnmarshalJSON(data []byte) error {
 	type rawCronDetailUpdateRequest struct {
-		DetailID        int    `json:"detailId"`
-		AgentID         string `json:"agentId"`
-		ExecTime        string `json:"execTime"`
-		Content         string `json:"content"`
-		Model           string `json:"model"`
-		Thinking        bool   `json:"thinking"`
-		ReasoningEffort string `json:"reasoning_effort"`
-		Verify          bool   `json:"verify"`
-		RouterDisable   *bool  `json:"router_disable"`
+		DetailID          int    `json:"detailId"`
+		AgentID           string `json:"agentId"`
+		ExecTime          string `json:"execTime"`
+		Content           string `json:"content"`
+		Model             string `json:"model"`
+		Thinking          bool   `json:"thinking"`
+		ReasoningEffort   string `json:"reasoning_effort"`
+		CapabilityEnabled bool   `json:"capability_enabled"`
+		CapabilityLevel   string `json:"capability_level"`
+		Verify            bool   `json:"verify"`
+		RouterDisable     *bool  `json:"router_disable"`
 	}
 	var raw rawCronDetailUpdateRequest
 	if err := json.Unmarshal(data, &raw); err != nil {
@@ -14842,6 +15216,8 @@ func (r *cronDetailUpdateRequest) UnmarshalJSON(data []byte) error {
 	r.Model = raw.Model
 	r.Thinking = raw.Thinking
 	r.ReasoningEffort = normalizeReasoningEffort(raw.ReasoningEffort)
+	r.CapabilityEnabled = raw.CapabilityEnabled
+	r.CapabilityLevel = normalizeCapabilityLevel(raw.CapabilityLevel)
 	r.Verify = raw.Verify
 	r.RouterDisable = true
 	if raw.RouterDisable != nil {
@@ -15010,10 +15386,10 @@ func createCronDetailRun(agentID string, req cronDetailRunRequest, now time.Time
 	var detailID int64
 	for offset := int64(0); offset < maxExecTimeCollisionRetries; offset++ {
 		source.ExecTime = baseExecTime + offset
-		res, insertErr := tx.Exec(`INSERT INTO task_detail (meta_id, exec_time, agent_id, chat_id, task_type, model, thinking, reasoning_effort, verify, router_disable, content, response_schema, started)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0)`,
+		res, insertErr := tx.Exec(`INSERT INTO task_detail (meta_id, exec_time, agent_id, chat_id, task_type, model, thinking, reasoning_effort, capability_enabled, capability_level, verify, router_disable, content, response_schema, started)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)`,
 			source.MetaID, source.ExecTime, source.AgentID, source.ChatID, source.Type, source.Model,
-			boolToInt(source.Thinking), normalizeReasoningEffort(source.ReasoningEffort), boolToInt(source.Verify), boolToInt(source.RouterDisable), source.Content, source.ResponseSchema)
+			boolToInt(source.Thinking), normalizeReasoningEffort(source.ReasoningEffort), boolToInt(source.CapabilityEnabled), normalizeCapabilityLevel(source.CapabilityLevel), boolToInt(source.Verify), boolToInt(source.RouterDisable), source.Content, source.ResponseSchema)
 		if insertErr == nil {
 			detailID, insertErr = res.LastInsertId()
 			if insertErr != nil {
@@ -15033,21 +15409,23 @@ func createCronDetailRun(agentID string, req cronDetailRunRequest, now time.Time
 	source.ResultContent = ""
 	source.RepliedAt = ""
 	if err := appendCronDetailLogTx(tx, cronDetailLogEntry{
-		DetailID:       source.ID,
-		MetaID:         source.MetaID,
-		AgentID:        source.AgentID,
-		ChatID:         source.ChatID,
-		TaskType:       source.Type,
-		Action:         "run",
-		ExecTime:       source.ExecTime,
-		Model:          source.Model,
-		Thinking:       source.Thinking,
-		Verify:         source.Verify,
-		RouterDisable:  source.RouterDisable,
-		Content:        source.Content,
-		ResponseSchema: source.ResponseSchema,
-		Started:        0,
-		OccurredAt:     cronLogTimestamp(),
+		DetailID:          source.ID,
+		MetaID:            source.MetaID,
+		AgentID:           source.AgentID,
+		ChatID:            source.ChatID,
+		TaskType:          source.Type,
+		Action:            "run",
+		ExecTime:          source.ExecTime,
+		Model:             source.Model,
+		Thinking:          source.Thinking,
+		CapabilityEnabled: source.CapabilityEnabled,
+		CapabilityLevel:   source.CapabilityLevel,
+		Verify:            source.Verify,
+		RouterDisable:     source.RouterDisable,
+		Content:           source.Content,
+		ResponseSchema:    source.ResponseSchema,
+		Started:           0,
+		OccurredAt:        cronLogTimestamp(),
 	}); err != nil {
 		return empty, fmt.Errorf("write task detail audit log: %w", err)
 	}
@@ -15060,13 +15438,13 @@ func createCronDetailRun(agentID string, req cronDetailRunRequest, now time.Time
 func loadCronDetailRunSource(tx *sql.Tx, detailID int, agentID string) (cronDetailResult, error) {
 	var source cronDetailResult
 	var thinking, verify, routerDisable int
-	err := tx.QueryRow(`SELECT d.id, d.meta_id, d.exec_time, d.agent_id, d.chat_id, d.task_type, d.model, d.thinking, d.verify, d.router_disable, d.content, d.response_schema, d.started,
+	err := tx.QueryRow(`SELECT d.id, d.meta_id, d.exec_time, d.agent_id, d.chat_id, d.task_type, d.model, d.thinking, d.reasoning_effort, d.capability_enabled, d.capability_level, d.verify, d.router_disable, d.content, d.response_schema, d.started,
 		COALESCE(m.cycle, 0), COALESCE(m.raw_time, ''), COALESCE(m.cron, '')
 		FROM task_detail d
 		LEFT JOIN task_meta m ON m.id = d.meta_id
 		WHERE d.id = ? AND d.agent_id = ?`, detailID, agentID).Scan(
 		&source.ID, &source.MetaID, &source.ExecTime, &source.AgentID, &source.ChatID, &source.Type, &source.Model,
-		&thinking, &verify, &routerDisable, &source.Content, &source.ResponseSchema, &source.Started,
+		&thinking, &source.ReasoningEffort, &source.CapabilityEnabled, &source.CapabilityLevel, &verify, &routerDisable, &source.Content, &source.ResponseSchema, &source.Started,
 		&source.Cycle, &source.RawTime, &source.Cron,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -15076,6 +15454,8 @@ func loadCronDetailRunSource(tx *sql.Tx, detailID int, agentID string) (cronDeta
 		return cronDetailResult{}, err
 	}
 	source.Thinking = thinking != 0
+	source.ReasoningEffort = normalizeReasoningEffort(source.ReasoningEffort)
+	source.CapabilityLevel = normalizeCapabilityLevel(source.CapabilityLevel)
 	source.Verify = verify != 0
 	source.RouterDisable = routerDisable != 0
 	return source, nil
@@ -15084,10 +15464,10 @@ func loadCronDetailRunSource(tx *sql.Tx, detailID int, agentID string) (cronDeta
 func loadCronMetaRunSource(tx *sql.Tx, metaID int, agentID string) (cronDetailResult, error) {
 	var source cronDetailResult
 	var thinking, verify, routerDisable int
-	err := tx.QueryRow(`SELECT id, cycle, raw_time, agent_id, chat_id, task_type, model, thinking, verify, router_disable, cron, content, response_schema
+	err := tx.QueryRow(`SELECT id, cycle, raw_time, agent_id, chat_id, task_type, model, thinking, reasoning_effort, capability_enabled, capability_level, verify, router_disable, cron, content, response_schema
 		FROM task_meta WHERE id = ? AND agent_id = ?`, metaID, agentID).Scan(
 		&source.MetaID, &source.Cycle, &source.RawTime, &source.AgentID, &source.ChatID, &source.Type, &source.Model,
-		&thinking, &verify, &routerDisable, &source.Cron, &source.Content, &source.ResponseSchema,
+		&thinking, &source.ReasoningEffort, &source.CapabilityEnabled, &source.CapabilityLevel, &verify, &routerDisable, &source.Cron, &source.Content, &source.ResponseSchema,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return cronDetailResult{}, fmt.Errorf("task metadata not found")
@@ -15096,6 +15476,8 @@ func loadCronMetaRunSource(tx *sql.Tx, metaID int, agentID string) (cronDetailRe
 		return cronDetailResult{}, err
 	}
 	source.Thinking = thinking != 0
+	source.ReasoningEffort = normalizeReasoningEffort(source.ReasoningEffort)
+	source.CapabilityLevel = normalizeCapabilityLevel(source.CapabilityLevel)
 	source.Verify = verify != 0
 	source.RouterDisable = routerDisable != 0
 	return source, nil
@@ -15117,30 +15499,34 @@ func isCronDetailExecTimeConflict(err error) bool {
 }
 
 type cronMetaUpdateRequest struct {
-	MetaID          int    `json:"metaId"`
-	AgentID         string `json:"agentId"`
-	RawTime         string `json:"rawTime"`
-	Cycle           int    `json:"cycle"`
-	Content         string `json:"content"`
-	Model           string `json:"model"`
-	Thinking        bool   `json:"thinking"`
-	ReasoningEffort string `json:"reasoning_effort"`
-	Verify          bool   `json:"verify"`
-	RouterDisable   bool   `json:"router_disable"`
+	MetaID            int    `json:"metaId"`
+	AgentID           string `json:"agentId"`
+	RawTime           string `json:"rawTime"`
+	Cycle             int    `json:"cycle"`
+	Content           string `json:"content"`
+	Model             string `json:"model"`
+	Thinking          bool   `json:"thinking"`
+	ReasoningEffort   string `json:"reasoning_effort"`
+	CapabilityEnabled bool   `json:"capability_enabled"`
+	CapabilityLevel   string `json:"capability_level"`
+	Verify            bool   `json:"verify"`
+	RouterDisable     bool   `json:"router_disable"`
 }
 
 func (r *cronMetaUpdateRequest) UnmarshalJSON(data []byte) error {
 	type rawCronMetaUpdateRequest struct {
-		MetaID          int    `json:"metaId"`
-		AgentID         string `json:"agentId"`
-		RawTime         string `json:"rawTime"`
-		Cycle           int    `json:"cycle"`
-		Content         string `json:"content"`
-		Model           string `json:"model"`
-		Thinking        bool   `json:"thinking"`
-		ReasoningEffort string `json:"reasoning_effort"`
-		Verify          bool   `json:"verify"`
-		RouterDisable   *bool  `json:"router_disable"`
+		MetaID            int    `json:"metaId"`
+		AgentID           string `json:"agentId"`
+		RawTime           string `json:"rawTime"`
+		Cycle             int    `json:"cycle"`
+		Content           string `json:"content"`
+		Model             string `json:"model"`
+		Thinking          bool   `json:"thinking"`
+		ReasoningEffort   string `json:"reasoning_effort"`
+		CapabilityEnabled bool   `json:"capability_enabled"`
+		CapabilityLevel   string `json:"capability_level"`
+		Verify            bool   `json:"verify"`
+		RouterDisable     *bool  `json:"router_disable"`
 	}
 	var raw rawCronMetaUpdateRequest
 	if err := json.Unmarshal(data, &raw); err != nil {
@@ -15154,6 +15540,8 @@ func (r *cronMetaUpdateRequest) UnmarshalJSON(data []byte) error {
 	r.Model = raw.Model
 	r.Thinking = raw.Thinking
 	r.ReasoningEffort = normalizeReasoningEffort(raw.ReasoningEffort)
+	r.CapabilityEnabled = raw.CapabilityEnabled
+	r.CapabilityLevel = normalizeCapabilityLevel(raw.CapabilityLevel)
 	r.Verify = raw.Verify
 	r.RouterDisable = true
 	if raw.RouterDisable != nil {
@@ -15209,9 +15597,9 @@ func handleCronMetaUpdate(cfg *Config) http.HandlerFunc {
 func loadCronMetaForUpdate(tx *sql.Tx, metaID int, agentID string) (cronMetaResult, error) {
 	var result cronMetaResult
 	var thinking, verify, routerDisable int
-	err := tx.QueryRow(`SELECT id, cycle, raw_time, agent_id, model, thinking, verify, router_disable, cron, content, response_schema, chat_id, task_type
+	err := tx.QueryRow(`SELECT id, cycle, raw_time, agent_id, model, thinking, reasoning_effort, capability_enabled, capability_level, verify, router_disable, cron, content, response_schema, chat_id, task_type
 		FROM task_meta WHERE id = ? AND agent_id = ?`, metaID, agentID).Scan(
-		&result.ID, &result.Cycle, &result.RawTime, &result.AgentID, &result.Model, &thinking, &verify, &routerDisable,
+		&result.ID, &result.Cycle, &result.RawTime, &result.AgentID, &result.Model, &thinking, &result.ReasoningEffort, &result.CapabilityEnabled, &result.CapabilityLevel, &verify, &routerDisable,
 		&result.Cron, &result.Content, &result.ResponseSchema, &result.ChatID, &result.Type,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -15221,6 +15609,8 @@ func loadCronMetaForUpdate(tx *sql.Tx, metaID int, agentID string) (cronMetaResu
 		return cronMetaResult{}, err
 	}
 	result.Thinking = thinking != 0
+	result.ReasoningEffort = normalizeReasoningEffort(result.ReasoningEffort)
+	result.CapabilityLevel = normalizeCapabilityLevel(result.CapabilityLevel)
 	result.Verify = verify != 0
 	result.RouterDisable = routerDisable != 0
 	result.Type = sharedutil.NormalizeTaskType(result.Type)
@@ -15261,7 +15651,7 @@ func cronDetailTimesForMeta(cycle int, rawTime string) ([]time.Time, error) {
 }
 
 func loadPendingCronDetailLogs(tx *sql.Tx, metaID int) ([]cronDetailLogEntry, error) {
-	rows, err := tx.Query(`SELECT id, meta_id, exec_time, agent_id, chat_id, task_type, model, thinking, verify, router_disable, content, response_schema, started
+	rows, err := tx.Query(`SELECT id, meta_id, exec_time, agent_id, chat_id, task_type, model, thinking, capability_enabled, capability_level, verify, router_disable, content, response_schema, started
 		FROM task_detail WHERE meta_id = ? AND started = 0 ORDER BY id`, metaID)
 	if err != nil {
 		return nil, err
@@ -15270,11 +15660,13 @@ func loadPendingCronDetailLogs(tx *sql.Tx, metaID int) ([]cronDetailLogEntry, er
 	entries := make([]cronDetailLogEntry, 0)
 	for rows.Next() {
 		var entry cronDetailLogEntry
-		var thinking, verify, routerDisable int
-		if err := rows.Scan(&entry.DetailID, &entry.MetaID, &entry.ExecTime, &entry.AgentID, &entry.ChatID, &entry.TaskType, &entry.Model, &thinking, &verify, &routerDisable, &entry.Content, &entry.ResponseSchema, &entry.Started); err != nil {
+		var thinking, capabilityEnabled, verify, routerDisable int
+		if err := rows.Scan(&entry.DetailID, &entry.MetaID, &entry.ExecTime, &entry.AgentID, &entry.ChatID, &entry.TaskType, &entry.Model, &thinking, &capabilityEnabled, &entry.CapabilityLevel, &verify, &routerDisable, &entry.Content, &entry.ResponseSchema, &entry.Started); err != nil {
 			return nil, err
 		}
 		entry.Thinking = thinking != 0
+		entry.CapabilityEnabled = capabilityEnabled != 0
+		entry.CapabilityLevel = normalizeCapabilityLevel(entry.CapabilityLevel)
 		entry.Verify = verify != 0
 		entry.RouterDisable = routerDisable != 0
 		entry.TaskType = sharedutil.NormalizeTaskType(entry.TaskType)
@@ -15292,9 +15684,9 @@ func rebuildPendingCronDetails(tx *sql.Tx, meta cronMetaResult) ([]cronDetailLog
 	}
 	entries := make([]cronDetailLogEntry, 0, len(times))
 	for _, execAt := range times {
-		res, err := tx.Exec(`INSERT OR IGNORE INTO task_detail (meta_id, exec_time, agent_id, chat_id, task_type, model, thinking, reasoning_effort, verify, router_disable, content, response_schema, started)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0)`,
-			meta.ID, execAt.Unix(), meta.AgentID, meta.ChatID, meta.Type, meta.Model, boolToInt(meta.Thinking), normalizeReasoningEffort(meta.ReasoningEffort), boolToInt(meta.Verify), boolToInt(meta.RouterDisable), meta.Content, meta.ResponseSchema)
+		res, err := tx.Exec(`INSERT OR IGNORE INTO task_detail (meta_id, exec_time, agent_id, chat_id, task_type, model, thinking, reasoning_effort, capability_enabled, capability_level, verify, router_disable, content, response_schema, started)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)`,
+			meta.ID, execAt.Unix(), meta.AgentID, meta.ChatID, meta.Type, meta.Model, boolToInt(meta.Thinking), normalizeReasoningEffort(meta.ReasoningEffort), boolToInt(meta.CapabilityEnabled), normalizeCapabilityLevel(meta.CapabilityLevel), boolToInt(meta.Verify), boolToInt(meta.RouterDisable), meta.Content, meta.ResponseSchema)
 		if err != nil {
 			return nil, err
 		}
@@ -15306,21 +15698,23 @@ func rebuildPendingCronDetails(tx *sql.Tx, meta cronMetaResult) ([]cronDetailLog
 			return nil, err
 		}
 		entries = append(entries, cronDetailLogEntry{
-			DetailID:       int(detailID),
-			MetaID:         meta.ID,
-			AgentID:        meta.AgentID,
-			ChatID:         meta.ChatID,
-			TaskType:       meta.Type,
-			Action:         "insert",
-			ExecTime:       execAt.Unix(),
-			Model:          meta.Model,
-			Thinking:       meta.Thinking,
-			Verify:         meta.Verify,
-			RouterDisable:  meta.RouterDisable,
-			Content:        meta.Content,
-			ResponseSchema: meta.ResponseSchema,
-			Started:        0,
-			OccurredAt:     cronLogTimestamp(),
+			DetailID:          int(detailID),
+			MetaID:            meta.ID,
+			AgentID:           meta.AgentID,
+			ChatID:            meta.ChatID,
+			TaskType:          meta.Type,
+			Action:            "insert",
+			ExecTime:          execAt.Unix(),
+			Model:             meta.Model,
+			Thinking:          meta.Thinking,
+			CapabilityEnabled: meta.CapabilityEnabled,
+			CapabilityLevel:   meta.CapabilityLevel,
+			Verify:            meta.Verify,
+			RouterDisable:     meta.RouterDisable,
+			Content:           meta.Content,
+			ResponseSchema:    meta.ResponseSchema,
+			Started:           0,
+			OccurredAt:        cronLogTimestamp(),
 		})
 	}
 	return entries, nil
@@ -15339,6 +15733,8 @@ func updateCronMeta(agentID string, req cronMetaUpdateRequest) (cronMetaResult, 
 	req.Content = strings.TrimSpace(req.Content)
 	req.Model = strings.TrimSpace(req.Model)
 	req.RawTime = strings.TrimSpace(req.RawTime)
+	req.ReasoningEffort = normalizeReasoningEffort(req.ReasoningEffort)
+	req.CapabilityLevel = normalizeCapabilityLevel(req.CapabilityLevel)
 	if req.Content == "" {
 		return empty, fmt.Errorf("content is required")
 	}
@@ -15391,9 +15787,9 @@ func updateCronMeta(agentID string, req cronMetaUpdateRequest) (cronMetaResult, 
 	if err != nil {
 		return empty, fmt.Errorf("load pending details: %w", err)
 	}
-	if _, err := tx.Exec(`UPDATE task_meta SET agent_id = ?, cycle = ?, raw_time = ?, model = ?, thinking = ?, reasoning_effort = ?, verify = ?, router_disable = ?, cron = ?, content = ?
+	if _, err := tx.Exec(`UPDATE task_meta SET agent_id = ?, cycle = ?, raw_time = ?, model = ?, thinking = ?, reasoning_effort = ?, capability_enabled = ?, capability_level = ?, verify = ?, router_disable = ?, cron = ?, content = ?
 		WHERE id = ? AND agent_id = ?`,
-		req.AgentID, req.Cycle, rawTime, req.Model, boolToInt(req.Thinking), normalizeReasoningEffort(req.ReasoningEffort), boolToInt(req.Verify), boolToInt(req.RouterDisable), cronExpr, req.Content, current.ID, agentID); err != nil {
+		req.AgentID, req.Cycle, rawTime, req.Model, boolToInt(req.Thinking), normalizeReasoningEffort(req.ReasoningEffort), boolToInt(req.CapabilityEnabled), normalizeCapabilityLevel(req.CapabilityLevel), boolToInt(req.Verify), boolToInt(req.RouterDisable), cronExpr, req.Content, current.ID, agentID); err != nil {
 		return empty, fmt.Errorf("update metadata: %w", err)
 	}
 	if _, err := tx.Exec(`DELETE FROM task_detail WHERE meta_id = ? AND started = 0`, current.ID); err != nil {
@@ -15406,6 +15802,8 @@ func updateCronMeta(agentID string, req cronMetaUpdateRequest) (cronMetaResult, 
 	updated.Model = req.Model
 	updated.Thinking = req.Thinking
 	updated.ReasoningEffort = normalizeReasoningEffort(req.ReasoningEffort)
+	updated.CapabilityEnabled = req.CapabilityEnabled
+	updated.CapabilityLevel = normalizeCapabilityLevel(req.CapabilityLevel)
 	updated.Verify = req.Verify
 	updated.RouterDisable = req.RouterDisable
 	updated.Cron = cronExpr
@@ -15418,21 +15816,23 @@ func updateCronMeta(agentID string, req cronMetaUpdateRequest) (cronMetaResult, 
 		return empty, err
 	}
 	appendCronMetaLog(cronDB, cronMetaLogEntry{
-		MetaID:         updated.ID,
-		AgentID:        updated.AgentID,
-		ChatID:         updated.ChatID,
-		TaskType:       updated.Type,
-		Action:         "update",
-		Cycle:          updated.Cycle,
-		RawTime:        updated.RawTime,
-		Model:          updated.Model,
-		Thinking:       updated.Thinking,
-		Verify:         updated.Verify,
-		RouterDisable:  updated.RouterDisable,
-		Cron:           updated.Cron,
-		Content:        updated.Content,
-		ResponseSchema: updated.ResponseSchema,
-		CreatedAt:      cronLogTimestamp(),
+		MetaID:            updated.ID,
+		AgentID:           updated.AgentID,
+		ChatID:            updated.ChatID,
+		TaskType:          updated.Type,
+		Action:            "update",
+		Cycle:             updated.Cycle,
+		RawTime:           updated.RawTime,
+		Model:             updated.Model,
+		Thinking:          updated.Thinking,
+		CapabilityEnabled: updated.CapabilityEnabled,
+		CapabilityLevel:   updated.CapabilityLevel,
+		Verify:            updated.Verify,
+		RouterDisable:     updated.RouterDisable,
+		Cron:              updated.Cron,
+		Content:           updated.Content,
+		ResponseSchema:    updated.ResponseSchema,
+		CreatedAt:         cronLogTimestamp(),
 	})
 	for _, entry := range deletedEntries {
 		appendCronDetailLog(cronDB, entry)
@@ -15450,6 +15850,8 @@ func updateCronDetail(agentID string, req cronDetailUpdateRequest) (cronDetailRe
 	}
 	agentID = strings.TrimSpace(agentID)
 	req.AgentID = strings.TrimSpace(req.AgentID)
+	req.ReasoningEffort = normalizeReasoningEffort(req.ReasoningEffort)
+	req.CapabilityLevel = normalizeCapabilityLevel(req.CapabilityLevel)
 	if req.AgentID == "" {
 		req.AgentID = agentID
 	}
@@ -15480,9 +15882,9 @@ func updateCronDetail(agentID string, req cronDetailUpdateRequest) (cronDetailRe
 	}
 	ensureCronSchema(cronDB)
 	res, err := cronDB.Exec(`UPDATE task_detail
-		SET agent_id = ?, exec_time = ?, content = ?, model = ?, thinking = ?, reasoning_effort = ?, verify = ?, router_disable = ?
+		SET agent_id = ?, exec_time = ?, content = ?, model = ?, thinking = ?, reasoning_effort = ?, capability_enabled = ?, capability_level = ?, verify = ?, router_disable = ?
 		WHERE id = ? AND agent_id = ? AND started = 0`,
-		req.AgentID, execAt.Unix(), req.Content, req.Model, boolToInt(req.Thinking), normalizeReasoningEffort(req.ReasoningEffort), boolToInt(req.Verify), boolToInt(req.RouterDisable), req.DetailID, agentID)
+		req.AgentID, execAt.Unix(), req.Content, req.Model, boolToInt(req.Thinking), normalizeReasoningEffort(req.ReasoningEffort), boolToInt(req.CapabilityEnabled), normalizeCapabilityLevel(req.CapabilityLevel), boolToInt(req.Verify), boolToInt(req.RouterDisable), req.DetailID, agentID)
 	if err != nil {
 		return empty, fmt.Errorf("update error: %w", err)
 	}
@@ -15507,21 +15909,23 @@ func updateCronDetail(agentID string, req cronDetailUpdateRequest) (cronDetailRe
 	}
 	detail := details[0]
 	appendCronDetailLog(cronDB, cronDetailLogEntry{
-		DetailID:       detail.ID,
-		MetaID:         detail.MetaID,
-		AgentID:        detail.AgentID,
-		ChatID:         detail.ChatID,
-		TaskType:       detail.Type,
-		Action:         "update",
-		ExecTime:       detail.ExecTime,
-		Model:          detail.Model,
-		Thinking:       detail.Thinking,
-		Verify:         detail.Verify,
-		RouterDisable:  detail.RouterDisable,
-		Content:        detail.Content,
-		ResponseSchema: detail.ResponseSchema,
-		Started:        detail.Started,
-		OccurredAt:     cronLogTimestamp(),
+		DetailID:          detail.ID,
+		MetaID:            detail.MetaID,
+		AgentID:           detail.AgentID,
+		ChatID:            detail.ChatID,
+		TaskType:          detail.Type,
+		Action:            "update",
+		ExecTime:          detail.ExecTime,
+		Model:             detail.Model,
+		Thinking:          detail.Thinking,
+		CapabilityEnabled: detail.CapabilityEnabled,
+		CapabilityLevel:   detail.CapabilityLevel,
+		Verify:            detail.Verify,
+		RouterDisable:     detail.RouterDisable,
+		Content:           detail.Content,
+		ResponseSchema:    detail.ResponseSchema,
+		Started:           detail.Started,
+		OccurredAt:        cronLogTimestamp(),
 	})
 	return detail, nil
 }
@@ -17022,34 +17426,38 @@ func validateCronCreateSchedule(cycle int, rawTime, cronExpr string) (time.Time,
 }
 
 type cronCreateRequest struct {
-	Content         string `json:"content"`
-	Model           string `json:"model"`
-	Thinking        bool   `json:"thinking"`
-	ReasoningEffort string `json:"reasoning_effort"`
-	Verify          bool   `json:"verify"`
-	RouterDisable   bool   `json:"router_disable"`
-	RawTime         string `json:"rawTime"`
-	Cycle           int    `json:"cycle"`
-	Cron            string `json:"cron"`
-	ChatID          string `json:"chatId"`
-	Type            string `json:"type"`
-	ResponseSchema  string `json:"responseSchema"`
+	Content           string `json:"content"`
+	Model             string `json:"model"`
+	Thinking          bool   `json:"thinking"`
+	ReasoningEffort   string `json:"reasoning_effort"`
+	CapabilityEnabled bool   `json:"capability_enabled"`
+	CapabilityLevel   string `json:"capability_level"`
+	Verify            bool   `json:"verify"`
+	RouterDisable     bool   `json:"router_disable"`
+	RawTime           string `json:"rawTime"`
+	Cycle             int    `json:"cycle"`
+	Cron              string `json:"cron"`
+	ChatID            string `json:"chatId"`
+	Type              string `json:"type"`
+	ResponseSchema    string `json:"responseSchema"`
 }
 
 func (r *cronCreateRequest) UnmarshalJSON(data []byte) error {
 	type rawCronCreateRequest struct {
-		Content         string `json:"content"`
-		Model           string `json:"model"`
-		Thinking        bool   `json:"thinking"`
-		ReasoningEffort string `json:"reasoning_effort"`
-		Verify          bool   `json:"verify"`
-		RouterDisable   *bool  `json:"router_disable"`
-		RawTime         string `json:"rawTime"`
-		Cycle           int    `json:"cycle"`
-		Cron            string `json:"cron"`
-		ChatID          string `json:"chatId"`
-		Type            string `json:"type"`
-		ResponseSchema  string `json:"responseSchema"`
+		Content           string `json:"content"`
+		Model             string `json:"model"`
+		Thinking          bool   `json:"thinking"`
+		ReasoningEffort   string `json:"reasoning_effort"`
+		CapabilityEnabled bool   `json:"capability_enabled"`
+		CapabilityLevel   string `json:"capability_level"`
+		Verify            bool   `json:"verify"`
+		RouterDisable     *bool  `json:"router_disable"`
+		RawTime           string `json:"rawTime"`
+		Cycle             int    `json:"cycle"`
+		Cron              string `json:"cron"`
+		ChatID            string `json:"chatId"`
+		Type              string `json:"type"`
+		ResponseSchema    string `json:"responseSchema"`
 	}
 
 	var raw rawCronCreateRequest
@@ -17061,6 +17469,8 @@ func (r *cronCreateRequest) UnmarshalJSON(data []byte) error {
 	r.Model = raw.Model
 	r.Thinking = raw.Thinking
 	r.ReasoningEffort = normalizeReasoningEffort(raw.ReasoningEffort)
+	r.CapabilityEnabled = raw.CapabilityEnabled
+	r.CapabilityLevel = normalizeCapabilityLevel(raw.CapabilityLevel)
 	r.Verify = raw.Verify
 	r.RawTime = raw.RawTime
 	r.Cycle = raw.Cycle
@@ -17084,6 +17494,15 @@ func normalizeReasoningEffort(value string) string {
 	}
 }
 
+func normalizeCapabilityLevel(value string) string {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "fast", "base", "deep":
+		return strings.ToLower(strings.TrimSpace(value))
+	default:
+		return "base"
+	}
+}
+
 func createCronTask(agentID string, req cronCreateRequest) (map[string]interface{}, error) {
 	agentID = strings.TrimSpace(agentID)
 	if agentID == "" {
@@ -17096,6 +17515,8 @@ func createCronTask(agentID string, req cronCreateRequest) (map[string]interface
 	req.ChatID = strings.TrimSpace(req.ChatID)
 	req.Type = sharedutil.NormalizeTaskType(req.Type)
 	req.ResponseSchema = strings.TrimSpace(req.ResponseSchema)
+	req.ReasoningEffort = normalizeReasoningEffort(req.ReasoningEffort)
+	req.CapabilityLevel = normalizeCapabilityLevel(req.CapabilityLevel)
 	if req.Model == "" {
 		return nil, fmt.Errorf("model is required")
 	}
@@ -17135,38 +17556,40 @@ func createCronTask(agentID string, req cronCreateRequest) (map[string]interface
 	}
 
 	ensureCronSchema(db)
-	res, err := db.Exec(`INSERT INTO task_meta (cycle, raw_time, agent_id, model, thinking, reasoning_effort, verify, router_disable, cron, content, response_schema, chat_id, task_type) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		req.Cycle, rawTime, agentID, req.Model, thinkInt, req.ReasoningEffort, verifyInt, routerDisableInt, cronExpr, req.Content, req.ResponseSchema, req.ChatID, req.Type)
+	res, err := db.Exec(`INSERT INTO task_meta (cycle, raw_time, agent_id, model, thinking, reasoning_effort, capability_enabled, capability_level, verify, router_disable, cron, content, response_schema, chat_id, task_type) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		req.Cycle, rawTime, agentID, req.Model, thinkInt, req.ReasoningEffort, boolToInt(req.CapabilityEnabled), req.CapabilityLevel, verifyInt, routerDisableInt, cronExpr, req.Content, req.ResponseSchema, req.ChatID, req.Type)
 	if err != nil {
 		return nil, fmt.Errorf("insert error: %w", err)
 	}
 	metaID, _ := res.LastInsertId()
 	appendCronMetaLog(db, cronMetaLogEntry{
-		MetaID:         int(metaID),
-		AgentID:        agentID,
-		ChatID:         req.ChatID,
-		TaskType:       req.Type,
-		Action:         "insert",
-		Cycle:          req.Cycle,
-		RawTime:        rawTime,
-		Model:          req.Model,
-		Thinking:       req.Thinking,
-		Verify:         req.Verify,
-		RouterDisable:  req.RouterDisable,
-		Cron:           cronExpr,
-		Content:        req.Content,
-		ResponseSchema: req.ResponseSchema,
-		CreatedAt:      cronLogTimestamp(),
+		MetaID:            int(metaID),
+		AgentID:           agentID,
+		ChatID:            req.ChatID,
+		TaskType:          req.Type,
+		Action:            "insert",
+		Cycle:             req.Cycle,
+		RawTime:           rawTime,
+		Model:             req.Model,
+		Thinking:          req.Thinking,
+		CapabilityEnabled: req.CapabilityEnabled,
+		CapabilityLevel:   req.CapabilityLevel,
+		Verify:            req.Verify,
+		RouterDisable:     req.RouterDisable,
+		Cron:              cronExpr,
+		Content:           req.Content,
+		ResponseSchema:    req.ResponseSchema,
+		CreatedAt:         cronLogTimestamp(),
 	})
 
 	if req.Cycle >= 0 && req.Cycle <= 2 && rawTime != "" {
 		t, _ := time.ParseInLocation("2006-01-02 15:04", rawTime, time.Local)
-		detailRes, _ := db.Exec(`INSERT OR IGNORE INTO task_detail (meta_id, exec_time, agent_id, chat_id, task_type, model, thinking, reasoning_effort, verify, router_disable, content, response_schema, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0)`,
-			metaID, t.Unix(), agentID, req.ChatID, req.Type, req.Model, thinkInt, req.ReasoningEffort, verifyInt, routerDisableInt, req.Content, req.ResponseSchema)
+		detailRes, _ := db.Exec(`INSERT OR IGNORE INTO task_detail (meta_id, exec_time, agent_id, chat_id, task_type, model, thinking, reasoning_effort, capability_enabled, capability_level, verify, router_disable, content, response_schema, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)`,
+			metaID, t.Unix(), agentID, req.ChatID, req.Type, req.Model, thinkInt, req.ReasoningEffort, boolToInt(req.CapabilityEnabled), req.CapabilityLevel, verifyInt, routerDisableInt, req.Content, req.ResponseSchema)
 		if detailRes != nil {
 			if n, _ := detailRes.RowsAffected(); n > 0 {
 				if detailID, err := detailRes.LastInsertId(); err == nil {
-					appendCronDetailLog(db, cronDetailLogEntry{DetailID: int(detailID), MetaID: int(metaID), AgentID: agentID, ChatID: req.ChatID, TaskType: req.Type, Action: "insert", ExecTime: t.Unix(), Model: req.Model, Thinking: req.Thinking, Verify: req.Verify, RouterDisable: req.RouterDisable, Content: req.Content, ResponseSchema: req.ResponseSchema, Started: 0, OccurredAt: cronLogTimestamp()})
+					appendCronDetailLog(db, cronDetailLogEntry{DetailID: int(detailID), MetaID: int(metaID), AgentID: agentID, ChatID: req.ChatID, TaskType: req.Type, Action: "insert", ExecTime: t.Unix(), Model: req.Model, Thinking: req.Thinking, CapabilityEnabled: req.CapabilityEnabled, CapabilityLevel: req.CapabilityLevel, Verify: req.Verify, RouterDisable: req.RouterDisable, Content: req.Content, ResponseSchema: req.ResponseSchema, Started: 0, OccurredAt: cronLogTimestamp()})
 				}
 			}
 		}
@@ -17175,12 +17598,12 @@ func createCronTask(agentID string, req cronCreateRequest) (map[string]interface
 			day := t.AddDate(0, 0, 1)
 			for !day.After(end) {
 				if req.Cycle == 2 || (day.Weekday() >= time.Monday && day.Weekday() <= time.Friday) {
-					detailRes, _ := db.Exec(`INSERT OR IGNORE INTO task_detail (meta_id, exec_time, agent_id, chat_id, task_type, model, thinking, reasoning_effort, verify, router_disable, content, response_schema, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0)`,
-						metaID, day.Unix(), agentID, req.ChatID, req.Type, req.Model, thinkInt, req.ReasoningEffort, verifyInt, routerDisableInt, req.Content, req.ResponseSchema)
+					detailRes, _ := db.Exec(`INSERT OR IGNORE INTO task_detail (meta_id, exec_time, agent_id, chat_id, task_type, model, thinking, reasoning_effort, capability_enabled, capability_level, verify, router_disable, content, response_schema, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)`,
+						metaID, day.Unix(), agentID, req.ChatID, req.Type, req.Model, thinkInt, req.ReasoningEffort, boolToInt(req.CapabilityEnabled), req.CapabilityLevel, verifyInt, routerDisableInt, req.Content, req.ResponseSchema)
 					if detailRes != nil {
 						if n, _ := detailRes.RowsAffected(); n > 0 {
 							if detailID, err := detailRes.LastInsertId(); err == nil {
-								appendCronDetailLog(db, cronDetailLogEntry{DetailID: int(detailID), MetaID: int(metaID), AgentID: agentID, ChatID: req.ChatID, TaskType: req.Type, Action: "insert", ExecTime: day.Unix(), Model: req.Model, Thinking: req.Thinking, Verify: req.Verify, RouterDisable: req.RouterDisable, Content: req.Content, ResponseSchema: req.ResponseSchema, Started: 0, OccurredAt: cronLogTimestamp()})
+								appendCronDetailLog(db, cronDetailLogEntry{DetailID: int(detailID), MetaID: int(metaID), AgentID: agentID, ChatID: req.ChatID, TaskType: req.Type, Action: "insert", ExecTime: day.Unix(), Model: req.Model, Thinking: req.Thinking, CapabilityEnabled: req.CapabilityEnabled, CapabilityLevel: req.CapabilityLevel, Verify: req.Verify, RouterDisable: req.RouterDisable, Content: req.Content, ResponseSchema: req.ResponseSchema, Started: 0, OccurredAt: cronLogTimestamp()})
 							}
 						}
 					}
@@ -17196,12 +17619,12 @@ func createCronTask(agentID string, req cronCreateRequest) (map[string]interface
 		end := start.Add(5 * 24 * time.Hour)
 		tick := start
 		for !tick.After(end) {
-			detailRes, _ := db.Exec(`INSERT OR IGNORE INTO task_detail (meta_id, exec_time, agent_id, chat_id, task_type, model, thinking, reasoning_effort, verify, router_disable, content, response_schema, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0)`,
-				metaID, tick.Unix(), agentID, req.ChatID, req.Type, req.Model, thinkInt, req.ReasoningEffort, verifyInt, routerDisableInt, req.Content, req.ResponseSchema)
+			detailRes, _ := db.Exec(`INSERT OR IGNORE INTO task_detail (meta_id, exec_time, agent_id, chat_id, task_type, model, thinking, reasoning_effort, capability_enabled, capability_level, verify, router_disable, content, response_schema, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)`,
+				metaID, tick.Unix(), agentID, req.ChatID, req.Type, req.Model, thinkInt, req.ReasoningEffort, boolToInt(req.CapabilityEnabled), req.CapabilityLevel, verifyInt, routerDisableInt, req.Content, req.ResponseSchema)
 			if detailRes != nil {
 				if n, _ := detailRes.RowsAffected(); n > 0 {
 					if detailID, err := detailRes.LastInsertId(); err == nil {
-						appendCronDetailLog(db, cronDetailLogEntry{DetailID: int(detailID), MetaID: int(metaID), AgentID: agentID, ChatID: req.ChatID, TaskType: req.Type, Action: "insert", ExecTime: tick.Unix(), Model: req.Model, Thinking: req.Thinking, Verify: req.Verify, RouterDisable: req.RouterDisable, Content: req.Content, ResponseSchema: req.ResponseSchema, Started: 0, OccurredAt: cronLogTimestamp()})
+						appendCronDetailLog(db, cronDetailLogEntry{DetailID: int(detailID), MetaID: int(metaID), AgentID: agentID, ChatID: req.ChatID, TaskType: req.Type, Action: "insert", ExecTime: tick.Unix(), Model: req.Model, Thinking: req.Thinking, CapabilityEnabled: req.CapabilityEnabled, CapabilityLevel: req.CapabilityLevel, Verify: req.Verify, RouterDisable: req.RouterDisable, Content: req.Content, ResponseSchema: req.ResponseSchema, Started: 0, OccurredAt: cronLogTimestamp()})
 					}
 				}
 			}
@@ -18097,9 +18520,36 @@ func syncForwardedReasoningEffort(reqData map[string]interface{}, metaMap map[st
 	}
 }
 
+func syncForwardedCapabilityLevel(reqData map[string]interface{}, metaMap map[string]interface{}) {
+	if reqData != nil {
+		delete(reqData, "capability_level")
+		delete(reqData, "capability_enabled")
+	}
+	if metaMap == nil {
+		return
+	}
+	delete(metaMap, "capability_enabled")
+	if thinking, ok := metaMap["thinking"].(bool); ok && !thinking {
+		delete(metaMap, "capability_level")
+		return
+	}
+	value, ok := metaMap["capability_level"].(string)
+	if !ok {
+		delete(metaMap, "capability_level")
+		return
+	}
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "fast", "base", "deep":
+		metaMap["capability_level"] = strings.ToLower(strings.TrimSpace(value))
+	default:
+		delete(metaMap, "capability_level")
+	}
+}
+
 func syncForwardedChatRequestFlags(reqData map[string]interface{}, metaMap map[string]interface{}) {
 	syncForwardedBoolField(reqData, metaMap, "thinking")
 	syncForwardedReasoningEffort(reqData, metaMap)
+	syncForwardedCapabilityLevel(reqData, metaMap)
 	syncForwardedBoolField(reqData, metaMap, "verify")
 	syncForwardedSiteField(reqData, metaMap)
 	syncForwardedBoolField(reqData, metaMap, "router_disable")
@@ -18184,6 +18634,8 @@ func handleChatCompletions(cfg *Config, proxyClient *http.Client) http.HandlerFu
 
 		// Merge request metadata onto the shared Agent metadata and forward the
 		// merged body as-is without any query-based metadata expansion.
+		delete(metaMap, "capability_level")
+		delete(metaMap, "capability_enabled")
 		sharedutil.MergeMetadataFields(metaMap, reqData["metadata"])
 		injectAgentAutoUpdateDisableMetadata(metaMap, metadata)
 		injectApplicationDataDirMetadata(metaMap, cfg.AgentDir)
@@ -19033,6 +19485,12 @@ type Config struct {
 	Check             int
 	Thread            int
 	Queue             int
+	ThreadLowPower    float64
+	LowPower          bool
+	PluginRefresh     time.Duration
+	PluginCacheTTL    time.Duration
+	SkillsRefresh     time.Duration
+	SkillsCacheTTL    time.Duration
 	RetryIntervalMs   int
 	RetryTimes        int
 	HTTPTimeout       int
@@ -19490,6 +19948,11 @@ func defaultIntegrationStartupOptions() integrationStartupOptions {
 			Check:                     10,
 			Thread:                    20,
 			Queue:                     1000,
+			ThreadLowPower:            0.2,
+			PluginRefresh:             120 * time.Second,
+			PluginCacheTTL:            300 * time.Second,
+			SkillsRefresh:             120 * time.Second,
+			SkillsCacheTTL:            300 * time.Second,
 			RetryIntervalMs:           10000,
 			RetryTimes:                1,
 			HTTPTimeout:               45000,
@@ -19870,6 +20333,22 @@ func integrationStartupConfigValue(values map[string]interface{}, key string) (s
 	if values == nil {
 		return "", false
 	}
+	if strings.TrimSpace(key) == "thread" || strings.TrimSpace(key) == "queue" {
+		thread, ok := values["thread"].(map[string]interface{})
+		if !ok {
+			return "", false
+		}
+		field := "worker"
+		if strings.TrimSpace(key) == "queue" {
+			field = "queue"
+		}
+		raw, found := thread[field]
+		if !found || raw == nil {
+			return "", false
+		}
+		value := strings.TrimSpace(fmt.Sprint(raw))
+		return value, value != ""
+	}
 	raw, ok := values[strings.TrimSpace(key)]
 	if !ok || raw == nil {
 		return "", false
@@ -19908,6 +20387,76 @@ func assignIntegrationStartupConfigBool(raw interface{}, name string, target *bo
 	}
 	*target = value
 	return nil
+}
+
+func assignIntegrationLowPowerFactor(raw interface{}) (float64, error) {
+	value, err := strconv.ParseFloat(strings.TrimSpace(fmt.Sprint(raw)), 64)
+	if err != nil || math.IsNaN(value) || math.IsInf(value, 0) || value < 0 || value > 1 {
+		return 0, fmt.Errorf("thread.low_power must be between 0 and 1")
+	}
+	return value, nil
+}
+
+func assignIntegrationConfigSeconds(raw interface{}, name string, target *time.Duration) error {
+	value, err := strconv.ParseInt(strings.TrimSpace(fmt.Sprint(raw)), 10, 64)
+	if err != nil {
+		return fmt.Errorf("%s must be a positive integer in seconds", name)
+	}
+	maxInt64 := int64(^uint64(0) >> 1)
+	if value <= 0 || value > maxInt64/int64(time.Second) {
+		return fmt.Errorf("%s must be a positive integer in seconds", name)
+	}
+	*target = time.Duration(value) * time.Second
+	return nil
+}
+
+func assignIntegrationPositiveConfigInt(raw interface{}, name string, target *int) error {
+	value, err := strconv.ParseInt(strings.TrimSpace(fmt.Sprint(raw)), 10, 64)
+	maxInt := int64(^uint(0) >> 1)
+	if err != nil || value < 1 || value > maxInt {
+		return fmt.Errorf("%s must be a positive integer", name)
+	}
+	*target = int(value)
+	return nil
+}
+
+func applyIntegrationThreadMode(cfg *Config) error {
+	if cfg == nil {
+		return fmt.Errorf("integration config is required")
+	}
+	if cfg.LowPower && runtime.GOOS != "linux" {
+		return fmt.Errorf("--low_power is supported only on Linux")
+	}
+	if cfg.Thread < 1 {
+		return fmt.Errorf("--thread must be at least 1")
+	}
+	if cfg.Queue < 1 {
+		return fmt.Errorf("--queue must be at least 1")
+	}
+	if cfg.ThreadLowPower < 0 || cfg.ThreadLowPower > 1 || math.IsNaN(cfg.ThreadLowPower) || math.IsInf(cfg.ThreadLowPower, 0) {
+		return fmt.Errorf("thread.low_power must be between 0 and 1")
+	}
+	if cfg.LowPower {
+		var err error
+		cfg.Thread, err = scaleIntegrationThreadCapacity(cfg.Thread, cfg.ThreadLowPower, "worker")
+		if err != nil {
+			return err
+		}
+		cfg.Queue, err = scaleIntegrationThreadCapacity(cfg.Queue, cfg.ThreadLowPower, "queue")
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func scaleIntegrationThreadCapacity(base int, factor float64, name string) (int, error) {
+	scaled := math.Ceil(float64(base) * factor)
+	maxInt := float64(int(^uint(0) >> 1))
+	if math.IsNaN(scaled) || math.IsInf(scaled, 0) || scaled >= maxInt {
+		return 0, fmt.Errorf("low-power %s capacity is too large", name)
+	}
+	return max(1, int(scaled)), nil
 }
 
 func applyIntegrationHeartbeatConfig(raw interface{}, cfg *Config) error {
@@ -20045,8 +20594,56 @@ func applyIntegrationStartupConfig(opts *integrationStartupOptions, values map[s
 				return err
 			}
 		case "thread":
-			if err := assignIntegrationStartupConfigInt(raw, key, &opts.Config.Thread); err != nil {
-				return err
+			thread, ok := raw.(map[string]interface{})
+			if !ok || thread == nil {
+				return fmt.Errorf("thread must be an object")
+			}
+			if value, exists := thread["worker"]; exists {
+				if err := assignIntegrationPositiveConfigInt(value, "thread.worker", &opts.Config.Thread); err != nil {
+					return err
+				}
+			}
+			if value, exists := thread["queue"]; exists {
+				if err := assignIntegrationPositiveConfigInt(value, "thread.queue", &opts.Config.Queue); err != nil {
+					return err
+				}
+			}
+			if value, exists := thread["low_power"]; exists {
+				factor, err := assignIntegrationLowPowerFactor(value)
+				if err != nil {
+					return err
+				}
+				opts.Config.ThreadLowPower = factor
+			}
+		case "plugin":
+			plugin, ok := raw.(map[string]interface{})
+			if !ok || plugin == nil {
+				return fmt.Errorf("plugin must be an object")
+			}
+			if value, exists := plugin["interval"]; exists {
+				if err := assignIntegrationConfigSeconds(value, "plugin.interval", &opts.Config.PluginRefresh); err != nil {
+					return err
+				}
+			}
+			if value, exists := plugin["cache"]; exists {
+				if err := assignIntegrationConfigSeconds(value, "plugin.cache", &opts.Config.PluginCacheTTL); err != nil {
+					return err
+				}
+			}
+		case "skills":
+			skills, ok := raw.(map[string]interface{})
+			if !ok || skills == nil {
+				return fmt.Errorf("skills must be an object")
+			}
+			if value, exists := skills["interval"]; exists {
+				if err := assignIntegrationConfigSeconds(value, "skills.interval", &opts.Config.SkillsRefresh); err != nil {
+					return err
+				}
+			}
+			if value, exists := skills["cache"]; exists {
+				if err := assignIntegrationConfigSeconds(value, "skills.cache", &opts.Config.SkillsCacheTTL); err != nil {
+					return err
+				}
 			}
 		case "queue":
 			if err := assignIntegrationStartupConfigInt(raw, key, &opts.Config.Queue); err != nil {
@@ -20215,6 +20812,7 @@ func bindIntegrationServeFlags(fs *flag.FlagSet, cfg *Config, pidFileFlag, logFi
 	fs.IntVar(&cfg.SleepMs, "sleep", defaults.Config.SleepMs, "cli-get heartbeat error delay, in milliseconds")
 	fs.IntVar(&cfg.Thread, "thread", defaults.Config.Thread, "cli-get worker pool size")
 	fs.IntVar(&cfg.Queue, "queue", defaults.Config.Queue, "cli-get local task queue size")
+	fs.BoolVar(&cfg.LowPower, "low_power", defaults.Config.LowPower, "enable Linux-only low-power cli/get sizing")
 	fs.IntVar(&cfg.RetryIntervalMs, "retry_interval", defaults.Config.RetryIntervalMs, "cli-get publish retry interval, in milliseconds")
 	fs.IntVar(&cfg.RetryTimes, "retry_times", defaults.Config.RetryTimes, "cli-get publish retry count after the first failure")
 	fs.IntVar(&cfg.HTTPTimeout, "http_timeout", defaults.Config.HTTPTimeout, "cli-get HTTP request timeout, in milliseconds")
@@ -20222,6 +20820,7 @@ func bindIntegrationServeFlags(fs *flag.FlagSet, cfg *Config, pidFileFlag, logFi
 	fs.IntVar(&cfg.HTTPSocketTimeout, "http_socket_timeout", defaults.Config.HTTPSocketTimeout, "cli-get HTTP read timeout, in milliseconds")
 	fs.IntVar(&cfg.IdleTimeout, "idle_timeout", defaults.Config.IdleTimeout, "cli-get idle timeout, in seconds")
 	fs.IntVar(&cfg.PluginExecTimeout, "plugin_exec_timeout", defaults.Config.PluginExecTimeout, "Plugin execution timeout, in milliseconds")
+	fs.Bool("cli_only", false, "Run only cli/get polling without starting the HTTP service")
 	if pidFileFlag != nil {
 		fs.StringVar(pidFileFlag, "pid-file", defaults.PIDFile, "Integration PID file path")
 	}
@@ -20231,6 +20830,93 @@ func bindIntegrationServeFlags(fs *flag.FlagSet, cfg *Config, pidFileFlag, logFi
 	if startupStatusFile != nil {
 		fs.StringVar(startupStatusFile, "startup-status-file", "", "Integration startup status file path")
 	}
+}
+
+func runIntegrationCLIOnly(cfg *Config, explicitDevice, pidFileFlag, startupStatusFile string, reportStartupFailure func(string, ...interface{}) int) int {
+	if cfg == nil {
+		return reportStartupFailure("error: integration config is required")
+	}
+	if err := initializeIntegrationDeviceState(cfg, explicitDevice); err != nil {
+		return reportStartupFailure("error: initialize device: %v", err)
+	}
+	warmIntegrationSystemEnvironment()
+
+	resolvedDefaultDir, err := resolveServeDefaultDir(cfg.DefaultDir)
+	if err != nil {
+		return reportStartupFailure("error: %v", err)
+	}
+	cfg.DefaultDir = resolvedDefaultDir
+	resolvedAgentDir, err := resolveServeAgentDir(cfg.AgentDir, cfg.DefaultDir)
+	if err != nil {
+		return reportStartupFailure("error: %v", err)
+	}
+	cfg.AgentDir = resolvedAgentDir
+	agentcore.StartSkillMetadataRefresh(cfg.AgentDir, cfg.SkillsRefresh, cfg.SkillsCacheTTL)
+	agentcore.UsePluginMetadataSnapshot()
+	agentcore.SetPluginMetadataSnapshot(detectPluginKeys())
+	if cfg.DeviceState != nil {
+		cfg.DeviceState.captureConfigVersion()
+	}
+	cfg.RuntimeHost = runtimehost.New(cfg.Host)
+
+	startupDir := integrationAppDir()
+	if strings.TrimSpace(startupDir) == "" {
+		return reportStartupFailure("error: resolve startup dir failed")
+	}
+	if _, err := knowledgecore.OpenSharedDB(startupDir); err != nil {
+		return reportStartupFailure("error: init knowledge runtime: %v", err)
+	}
+	knowledgeRoot, err := integrationKnowledgeRoot(cfg.AgentDir)
+	if err != nil {
+		return reportStartupFailure("error: resolve knowledge dir: %v", err)
+	}
+	if err := os.MkdirAll(knowledgeRoot, 0o755); err != nil {
+		return reportStartupFailure("error: init knowledge dir: %v", err)
+	}
+
+	pidFile := integrationPIDFilePath(map[string]string{"pid-file": pidFileFlag})
+	if err := ensureParentDir(pidFile); err != nil {
+		return reportStartupFailure("error: %v", err)
+	}
+	if err := writePIDFile(pidFile); err != nil {
+		return reportStartupFailure("error: %v", err)
+	}
+	defer os.Remove(pidFile)
+	cliOnlyMarker := integrationCLIOnlyMarkerPath(pidFile)
+	if err := os.WriteFile(cliOnlyMarker, []byte(strconv.Itoa(os.Getpid())), 0o644); err != nil {
+		return reportStartupFailure("error: write cli-only marker: %v", err)
+	}
+	defer os.Remove(cliOnlyMarker)
+
+	initCronDB()
+	ctx, stop := signalContext()
+	startIntegrationMetadataRefresh(ctx, cfg)
+	var cliGetDone <-chan struct{}
+	defer func() {
+		stop()
+		cancelAllActiveCmds()
+		if cliGetDone != nil {
+			<-cliGetDone
+		}
+		if cronDB != nil {
+			_ = cronDB.Close()
+			cronDB = nil
+		}
+	}()
+	started, done := startCliGet(ctx, cfg)
+	cliGetDone = done
+	if !started {
+		return reportStartupFailure("cli/get polling could not be started")
+	}
+
+	log.Printf("integration cli-only started (host=%s)", cfg.currentHost())
+	log.Printf("agent-dir: %s", cfg.AgentDir)
+	log.Printf("pid-file: %s", pidFile)
+	if err := writeIntegrationStartupStatus(startupStatusFile, integrationStartupStatus{Status: "ready"}); err != nil {
+		return reportStartupFailure("error: write startup status: %v", err)
+	}
+	<-ctx.Done()
+	return 0
 }
 
 func integrationFlagValue(fs *flag.FlagSet, name string) (string, bool) {
@@ -20800,6 +21486,8 @@ func printCLIHelp() {
 	fmt.Println("  integration env [--agent NAME] --name email")
 	fmt.Println("  integration env [--agent NAME] --name feishu")
 	fmt.Println("  integration help")
+	fmt.Println("  Serve option: --cli_only starts cli/get polling without the main HTTP service")
+	fmt.Println("  stop without --pid-file searches configured and platform-default PID locations")
 	fmt.Println("")
 	fmt.Println("Commands:")
 	fmt.Println("  serve              Run Integration in the foreground")
@@ -21694,20 +22382,7 @@ func handlePluginsMeta(cfg *Config) http.HandlerFunc {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		svc, err := connectsvc.NewService(connectsvc.Options{
-			DBPath:   resolveIntegrationDBPath(),
-			AgentDir: firstNonEmpty(cfg.AgentDir),
-			CacheTTL: time.Duration(cfg.ConnectCacheMs) * time.Millisecond,
-		})
-		if err != nil {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusInternalServerError)
-			json.NewEncoder(w).Encode(map[string]any{"status": 1, "content": err.Error()})
-			return
-		}
-		defer svc.Close()
-
-		items, err := listLocalPluginMeta(svc)
+		items, err := getIntegrationPluginMetadata(cfg)
 		if err != nil {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusInternalServerError)
@@ -21757,6 +22432,9 @@ func handlePluginsConfig(cfg *Config) http.HandlerFunc {
 			log.Printf("plugins config error: %v", err)
 			connectsvc.WritePluginActionError(w, http.StatusBadRequest, err)
 			return
+		}
+		if err := refreshIntegrationPluginMetadataNow(cfg); err != nil {
+			log.Printf("WARN plugins config saved but metadata refresh failed: %v", err)
 		}
 
 		w.Header().Set("Content-Type", "application/json")
@@ -21904,6 +22582,9 @@ func handlePluginAction(cfg *Config, action string) http.HandlerFunc {
 			log.Printf("plugins %s error: %v", action, err)
 			connectsvc.WritePluginActionError(w, connectsvc.PluginActionStatusCode(err), err)
 			return
+		}
+		if err := refreshIntegrationPluginMetadataNow(cfg); err != nil {
+			log.Printf("WARN plugins %s succeeded but metadata refresh failed plugin=%s: %v", action, name, err)
 		}
 		refreshIntegrationAtMenuCacheAfterPluginAction(cfg, action, name)
 
@@ -22122,8 +22803,16 @@ func runIntegrationForeground(args []string, stderr io.Writer) int {
 	if err := fs.Parse(args); err != nil {
 		return 1
 	}
+	if err := applyIntegrationThreadMode(&cfg); err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		if strings.TrimSpace(startupStatusFile) != "" {
+			_ = writeIntegrationStartupStatus(startupStatusFile, integrationStartupStatus{Status: "failed", Message: err.Error()})
+		}
+		return 1
+	}
 	cfg.StartupConfigPath = configPath
 	explicitDevice, _ := integrationFlagValue(fs, "device")
+	cliOnly := fs.Lookup("cli_only") != nil && queryBool(fs.Lookup("cli_only").Value.String())
 
 	logFilePath := integrationLogFilePath(map[string]string{"log-file": logFileFlag})
 	serveLogWriter, err := newIntegrationDailyLogWriter(logFilePath, integrationLogRetentionDays)
@@ -22148,6 +22837,9 @@ func runIntegrationForeground(args []string, stderr io.Writer) int {
 	log.SetOutput(logOutput)
 	defer log.SetOutput(originalLogWriter)
 	defer func() {
+		if cliOnly {
+			return
+		}
 		if err := cleanupIntegrationBrowserReuseState(); err != nil {
 			log.Printf("integration: clear browser reuse state failed: %v", err)
 		}
@@ -22164,6 +22856,9 @@ func runIntegrationForeground(args []string, stderr io.Writer) int {
 		}
 		fmt.Fprintln(stderr, message)
 		return 1
+	}
+	if cliOnly {
+		return runIntegrationCLIOnly(&cfg, explicitDevice, pidFileFlag, startupStatusFile, reportStartupFailure)
 	}
 	caffeinateInterval, _, err := readIntegrationCaffeinateInterval()
 	if err != nil {
@@ -22196,6 +22891,9 @@ func runIntegrationForeground(args []string, stderr io.Writer) int {
 		return reportStartupFailure("error: %v", err)
 	}
 	cfg.AgentDir = resolvedAgentDir
+	agentcore.StartSkillMetadataRefresh(cfg.AgentDir, cfg.SkillsRefresh, cfg.SkillsCacheTTL)
+	agentcore.UsePluginMetadataSnapshot()
+	agentcore.SetPluginMetadataSnapshot(detectPluginKeys())
 	if err := initializeIntegrationAtMenuCache(&cfg, atMenuConfig); err != nil {
 		return reportStartupFailure("error: initialize @ cache: %v", err)
 	}
@@ -22437,6 +23135,7 @@ func runIntegrationForeground(args []string, stderr io.Writer) int {
 
 	ctx, stop := signalContext()
 	defer stop()
+	startIntegrationMetadataRefresh(ctx, &cfg)
 	go mcpProxyManager.Run(ctx)
 	startIntegrationUserEnvironmentRefresh(ctx, func() {
 		if err := mcpProxyManager.refresh(ctx); err != nil {
@@ -22543,9 +23242,12 @@ func runIntegrationForeground(args []string, stderr io.Writer) int {
 func startIntegrationProcess(flags map[string]string, stdout, stderr io.Writer) int {
 	_ = stdout
 	flags = mergeIntegrationRuntimeFlags(flags)
-	if err := validateIntegrationTopLevelPortFlag(flags); err != nil {
-		fmt.Fprintln(stderr, err.Error())
-		return 1
+	cliOnly := queryBool(flags["cli_only"])
+	if !cliOnly {
+		if err := validateIntegrationTopLevelPortFlag(flags); err != nil {
+			fmt.Fprintln(stderr, err.Error())
+			return 1
+		}
 	}
 	if configPath, err := validateCurrentIntegrationStartupConfigFile(); err != nil {
 		if strings.TrimSpace(configPath) != "" {
@@ -22578,8 +23280,16 @@ func startIntegrationProcess(flags map[string]string, stdout, stderr io.Writer) 
 		integrationLifecycleLog(logWriter, "start cleanup removed pid files: %s", strings.Join(removed, ", "))
 	}
 
-	port := resolveIntegrationLaunchPort(flags)
+	port := 0
+	if !cliOnly {
+		port = resolveIntegrationLaunchPort(flags)
+	}
 	if pid, ok := readRunningPID(pidFile); ok {
+		if cliOnly {
+			integrationLifecycleLog(logWriter, "start failed: already running pid=%d pid-file=%s", pid, pidFile)
+			fmt.Fprintf(stderr, "integration already running: pid=%d\n", pid)
+			return 1
+		}
 		if opened, openErr := openExistingIntegrationBrowserIfReady(port, logWriter, stderr, "start reused running service pid=%d pid-file=%s addr=%s", pid, pidFile, fmt.Sprintf("127.0.0.1:%d", port)); opened {
 			if openErr != nil {
 				return 1
@@ -22590,11 +23300,14 @@ func startIntegrationProcess(flags map[string]string, stdout, stderr io.Writer) 
 		fmt.Fprintf(stderr, "integration already running: pid=%d\n", pid)
 		return 1
 	}
-	if opened, openErr := openExistingIntegrationBrowserIfReady(port, logWriter, stderr, "start reused running service without pid-file=%s addr=%s", pidFile, fmt.Sprintf("127.0.0.1:%d", port)); opened {
-		if openErr != nil {
-			return 1
+	_ = os.Remove(integrationCLIOnlyMarkerPath(pidFile))
+	if !cliOnly {
+		if opened, openErr := openExistingIntegrationBrowserIfReady(port, logWriter, stderr, "start reused running service without pid-file=%s addr=%s", pidFile, fmt.Sprintf("127.0.0.1:%d", port)); opened {
+			if openErr != nil {
+				return 1
+			}
+			return 0
 		}
-		return 0
 	}
 	if err := ensureParentDir(pidFile); err != nil {
 		integrationLifecycleLog(logWriter, "start failed: ensure pid-file dir error: %v", err)
@@ -22638,11 +23351,23 @@ func startIntegrationProcess(flags map[string]string, stdout, stderr io.Writer) 
 			fmt.Fprintln(stderr, message)
 			return 1
 		}
-		if pid, ok := readRunningPID(pidFile); ok && integrationReadyCheck(strconv.Itoa(port)) {
+		ready := false
+		if cliOnly {
+			if status, err := readIntegrationStartupStatus(startupStatusFile); err == nil {
+				ready = strings.EqualFold(status.Status, "ready")
+			}
+		} else {
+			ready = integrationReadyCheck(strconv.Itoa(port))
+		}
+		if pid, ok := readRunningPID(pidFile); ok && ready {
 			_ = os.Remove(startupStatusFile)
-			integrationLifecycleLog(logWriter, "service started pid=%d pid-file=%s log-file=%s addr=%s", pid, pidFile, logFile, fmt.Sprintf("127.0.0.1:%d", port))
-			if _, openErr := openExistingIntegrationBrowserIfReady(port, logWriter, stderr, ""); openErr != nil {
-				return 1
+			if cliOnly {
+				integrationLifecycleLog(logWriter, "cli-only process started pid=%d pid-file=%s log-file=%s", pid, pidFile, logFile)
+			} else {
+				integrationLifecycleLog(logWriter, "service started pid=%d pid-file=%s log-file=%s addr=%s", pid, pidFile, logFile, fmt.Sprintf("127.0.0.1:%d", port))
+				if _, openErr := openExistingIntegrationBrowserIfReady(port, logWriter, stderr, ""); openErr != nil {
+					return 1
+				}
 			}
 			return 0
 		}
@@ -22679,12 +23404,18 @@ func startIntegrationProcess(flags map[string]string, stdout, stderr io.Writer) 
 
 func stopIntegrationProcess(flags map[string]string, stdout, stderr io.Writer) int {
 	_ = stdout
+	explicitPIDFile := strings.TrimSpace(flags["pid-file"])
 	flags = mergeIntegrationRuntimeFlags(flags)
-	if err := validateIntegrationTopLevelPortFlag(flags); err != nil {
-		fmt.Fprintln(stderr, err.Error())
-		return 1
+	if !queryBool(flags["cli_only"]) {
+		if err := validateIntegrationTopLevelPortFlag(flags); err != nil {
+			fmt.Fprintln(stderr, err.Error())
+			return 1
+		}
 	}
-	pidFile := integrationPIDFilePath(flags)
+	pidFile, pid, ok := findRunningIntegrationPIDFile(explicitPIDFile)
+	cliOnlyMarker := integrationCLIOnlyMarkerPath(pidFile)
+	_, cliOnlyMarkerErr := os.Stat(cliOnlyMarker)
+	cliOnlyProcess := cliOnlyMarkerErr == nil
 	logWriter, logFile, err := openIntegrationLifecycleLog(flags)
 	if err != nil {
 		fmt.Fprintln(stderr, err.Error())
@@ -22692,8 +23423,8 @@ func stopIntegrationProcess(flags map[string]string, stdout, stderr io.Writer) i
 	}
 	defer logWriter.Close()
 	integrationLifecycleLog(logWriter, "stop requested pid-file=%s log-file=%s", pidFile, logFile)
-	pid, ok := readRunningPID(pidFile)
 	if !ok {
+		_ = os.Remove(cliOnlyMarker)
 		if err := os.Remove(pidFile); err == nil || errors.Is(err, os.ErrNotExist) {
 			integrationLifecycleLog(logWriter, "service already stopped pid-file=%s", pidFile)
 			return 0
@@ -22702,15 +23433,19 @@ func stopIntegrationProcess(flags map[string]string, stdout, stderr io.Writer) i
 		fmt.Fprintf(stderr, "integration not running: %s\n", pidFile)
 		return 1
 	}
-	associatedPlugins, associatedErr := readIntegrationAssociatedPlugins()
-	if associatedErr != nil {
-		warning := fmt.Sprintf("stop associated plugins config read failed: %v", associatedErr)
-		integrationLifecycleLog(logWriter, "stop warning: %s", warning)
-		fmt.Fprintln(stderr, warning)
-	}
-	for _, warning := range stopIntegrationApplicationPlugins(associatedPlugins, logWriter) {
-		integrationLifecycleLog(logWriter, "stop warning: %s", warning)
-		fmt.Fprintln(stderr, warning)
+	if cliOnlyProcess {
+		integrationLifecycleLog(logWriter, "stop cli-only process; skipping associated plugin stop")
+	} else {
+		associatedPlugins, associatedErr := readIntegrationAssociatedPlugins()
+		if associatedErr != nil {
+			warning := fmt.Sprintf("stop associated plugins config read failed: %v", associatedErr)
+			integrationLifecycleLog(logWriter, "stop warning: %s", warning)
+			fmt.Fprintln(stderr, warning)
+		}
+		for _, warning := range stopIntegrationApplicationPlugins(associatedPlugins, logWriter) {
+			integrationLifecycleLog(logWriter, "stop warning: %s", warning)
+			fmt.Fprintln(stderr, warning)
+		}
 	}
 
 	proc, err := os.FindProcess(pid)
@@ -22730,6 +23465,7 @@ func stopIntegrationProcess(flags map[string]string, stdout, stderr io.Writer) i
 	for time.Now().Before(deadline) {
 		if _, ok := readRunningPID(pidFile); !ok {
 			_ = os.Remove(pidFile)
+			_ = os.Remove(cliOnlyMarker)
 			if removed, err := cleanupStartupPIDFiles(pidFile); err != nil {
 				integrationLifecycleLog(logWriter, "stop warning: cleanup startup pid files failed: %v", err)
 			} else if len(removed) > 0 {
@@ -22750,6 +23486,7 @@ func stopIntegrationProcess(flags map[string]string, stdout, stderr io.Writer) i
 		return 1
 	}
 	_ = os.Remove(pidFile)
+	_ = os.Remove(cliOnlyMarker)
 	if removed, err := cleanupStartupPIDFiles(pidFile); err != nil {
 		integrationLifecycleLog(logWriter, "stop warning: cleanup startup pid files failed: %v", err)
 	} else if len(removed) > 0 {
@@ -22760,16 +23497,25 @@ func stopIntegrationProcess(flags map[string]string, stdout, stderr io.Writer) i
 }
 
 func restartIntegrationProcess(flags map[string]string, stdout, stderr io.Writer) int {
+	explicitPIDFile := strings.TrimSpace(flags["pid-file"])
 	flags = mergeIntegrationRuntimeFlags(flags)
-	if err := validateIntegrationTopLevelPortFlag(flags); err != nil {
-		fmt.Fprintln(stderr, err.Error())
-		return 1
+	if !queryBool(flags["cli_only"]) {
+		if err := validateIntegrationTopLevelPortFlag(flags); err != nil {
+			fmt.Fprintln(stderr, err.Error())
+			return 1
+		}
 	}
 	if logWriter, _, err := openIntegrationLifecycleLog(flags); err == nil {
 		integrationLifecycleLog(logWriter, "restart requested pid-file=%s log-file=%s", integrationPIDFilePath(flags), integrationLogFilePath(flags))
 		_ = logWriter.Close()
 	}
-	if code := stopIntegrationProcess(flags, stdout, stderr); code != 0 {
+	stopFlags := maps.Clone(flags)
+	if explicitPIDFile == "" {
+		delete(stopFlags, "pid-file")
+	} else {
+		stopFlags["pid-file"] = explicitPIDFile
+	}
+	if code := stopIntegrationProcess(stopFlags, stdout, stderr); code != 0 {
 		return code
 	}
 	return startIntegrationProcess(flags, stdout, stderr)
@@ -24227,8 +24973,8 @@ func createImmediateCronTaskFromConnect(db *sql.DB, meta *connectsvc.Meta, reqs 
 	}, connectsvc.ImmediateCronTaskPersistence{
 		InsertMeta: func(seed *connectsvc.ImmediateCronTaskSeed) (int, error) {
 			taskType := sharedutil.NormalizeTaskType(seed.TaskType)
-			res, err := db.Exec(`INSERT INTO task_meta (cycle, raw_time, agent_id, model, thinking, reasoning_effort, verify, router_disable, cron, content, response_schema, chat_id, task_type) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-				0, seed.RawTime, seed.AgentID, seed.Model, boolToInt(seed.Thinking), seed.ReasoningEffort, boolToInt(seed.Verify), boolToInt(seed.RouterDisable), "", seed.Content, seed.ResponseSchema, seed.ChatID, taskType)
+			res, err := db.Exec(`INSERT INTO task_meta (cycle, raw_time, agent_id, model, thinking, reasoning_effort, capability_enabled, capability_level, verify, router_disable, cron, content, response_schema, chat_id, task_type) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+				0, seed.RawTime, seed.AgentID, seed.Model, boolToInt(seed.Thinking), seed.ReasoningEffort, boolToInt(seed.CapabilityEnabled), normalizeCapabilityLevel(seed.CapabilityLevel), boolToInt(seed.Verify), boolToInt(seed.RouterDisable), "", seed.Content, seed.ResponseSchema, seed.ChatID, taskType)
 			if err != nil {
 				return 0, err
 			}
@@ -24237,27 +24983,29 @@ func createImmediateCronTaskFromConnect(db *sql.DB, meta *connectsvc.Meta, reqs 
 		},
 		AppendMetaLog: func(metaID int, seed *connectsvc.ImmediateCronTaskSeed) {
 			appendCronMetaLog(cronDB, cronMetaLogEntry{
-				MetaID:         metaID,
-				AgentID:        seed.AgentID,
-				ChatID:         seed.ChatID,
-				TaskType:       sharedutil.NormalizeTaskType(seed.TaskType),
-				Action:         "insert",
-				Cycle:          0,
-				RawTime:        seed.RawTime,
-				Model:          seed.Model,
-				Thinking:       seed.Thinking,
-				Verify:         seed.Verify,
-				RouterDisable:  seed.RouterDisable,
-				Cron:           "",
-				Content:        seed.Content,
-				ResponseSchema: seed.ResponseSchema,
-				CreatedAt:      cronLogTimestamp(),
+				MetaID:            metaID,
+				AgentID:           seed.AgentID,
+				ChatID:            seed.ChatID,
+				TaskType:          sharedutil.NormalizeTaskType(seed.TaskType),
+				Action:            "insert",
+				Cycle:             0,
+				RawTime:           seed.RawTime,
+				Model:             seed.Model,
+				Thinking:          seed.Thinking,
+				CapabilityEnabled: seed.CapabilityEnabled,
+				CapabilityLevel:   normalizeCapabilityLevel(seed.CapabilityLevel),
+				Verify:            seed.Verify,
+				RouterDisable:     seed.RouterDisable,
+				Cron:              "",
+				Content:           seed.Content,
+				ResponseSchema:    seed.ResponseSchema,
+				CreatedAt:         cronLogTimestamp(),
 			})
 		},
 		InsertDetail: func(metaID int, chatID string, seed *connectsvc.ImmediateCronTaskSeed) (int, error) {
 			taskType := sharedutil.NormalizeTaskType(seed.TaskType)
-			res, err := db.Exec(`INSERT OR IGNORE INTO task_detail (meta_id, exec_time, agent_id, chat_id, meta_ref, task_type, model, thinking, reasoning_effort, verify, router_disable, content, response_schema, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-				metaID, seed.ExecTime, seed.AgentID, chatID, seed.MetaRef, taskType, seed.Model, boolToInt(seed.Thinking), seed.ReasoningEffort, boolToInt(seed.Verify), boolToInt(seed.RouterDisable), seed.Content, seed.ResponseSchema, seed.Started)
+			res, err := db.Exec(`INSERT OR IGNORE INTO task_detail (meta_id, exec_time, agent_id, chat_id, meta_ref, task_type, model, thinking, reasoning_effort, capability_enabled, capability_level, verify, router_disable, content, response_schema, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+				metaID, seed.ExecTime, seed.AgentID, chatID, seed.MetaRef, taskType, seed.Model, boolToInt(seed.Thinking), seed.ReasoningEffort, boolToInt(seed.CapabilityEnabled), normalizeCapabilityLevel(seed.CapabilityLevel), boolToInt(seed.Verify), boolToInt(seed.RouterDisable), seed.Content, seed.ResponseSchema, seed.Started)
 			if err != nil {
 				return 0, err
 			}
@@ -24266,21 +25014,23 @@ func createImmediateCronTaskFromConnect(db *sql.DB, meta *connectsvc.Meta, reqs 
 		},
 		AppendDetailLog: func(detailID, metaID int, chatID string, seed *connectsvc.ImmediateCronTaskSeed) {
 			appendCronDetailLog(cronDB, cronDetailLogEntry{
-				DetailID:       detailID,
-				MetaID:         metaID,
-				AgentID:        seed.AgentID,
-				ChatID:         chatID,
-				TaskType:       sharedutil.NormalizeTaskType(seed.TaskType),
-				Action:         "insert",
-				ExecTime:       seed.ExecTime,
-				Model:          seed.Model,
-				Thinking:       seed.Thinking,
-				Verify:         seed.Verify,
-				RouterDisable:  seed.RouterDisable,
-				Content:        seed.Content,
-				ResponseSchema: seed.ResponseSchema,
-				Started:        seed.Started,
-				OccurredAt:     cronLogTimestamp(),
+				DetailID:          detailID,
+				MetaID:            metaID,
+				AgentID:           seed.AgentID,
+				ChatID:            chatID,
+				TaskType:          sharedutil.NormalizeTaskType(seed.TaskType),
+				Action:            "insert",
+				ExecTime:          seed.ExecTime,
+				Model:             seed.Model,
+				Thinking:          seed.Thinking,
+				CapabilityEnabled: seed.CapabilityEnabled,
+				CapabilityLevel:   normalizeCapabilityLevel(seed.CapabilityLevel),
+				Verify:            seed.Verify,
+				RouterDisable:     seed.RouterDisable,
+				Content:           seed.Content,
+				ResponseSchema:    seed.ResponseSchema,
+				Started:           seed.Started,
+				OccurredAt:        cronLogTimestamp(),
 			})
 		},
 	})
@@ -24651,6 +25401,71 @@ func integrationPIDFilePath(flags map[string]string) string {
 	return abs
 }
 
+func integrationPIDFileCandidates(explicitPath string) []string {
+	candidates := make([]string, 0, 6)
+	seen := make(map[string]struct{})
+	add := func(path string) {
+		path = strings.TrimSpace(path)
+		if path == "" {
+			return
+		}
+		if !filepath.IsAbs(path) {
+			path = integrationResolveAppPath(path)
+		}
+		if abs, err := filepath.Abs(path); err == nil {
+			path = abs
+		}
+		path = filepath.Clean(path)
+		key := path
+		if integrationRuntimeGOOS == "windows" {
+			key = strings.ToLower(key)
+		}
+		if _, exists := seen[key]; exists {
+			return
+		}
+		seen[key] = struct{}{}
+		candidates = append(candidates, path)
+	}
+
+	if explicitPath = strings.TrimSpace(explicitPath); explicitPath != "" {
+		add(integrationPIDFilePath(map[string]string{"pid-file": explicitPath}))
+		return candidates
+	}
+
+	// Prefer the configured or platform-specific runtime path, then check the
+	// executable and working directories for PIDs written by older launchers.
+	add(integrationPIDFilePath(nil))
+	if runtimeDir := strings.TrimSpace(integrationManagedRuntimeBaseDir()); runtimeDir != "" {
+		add(filepath.Join(runtimeDir, integrationDefaultPIDFile))
+	}
+	if layout := integrationBundleLayout(); layout != nil {
+		add(filepath.Join(layout.MacOSDir, integrationDefaultPIDFile))
+	}
+	if appDir := strings.TrimSpace(integrationCurrentAppDir()); appDir != "" {
+		add(filepath.Join(appDir, integrationDefaultPIDFile))
+	}
+	if executableDir := strings.TrimSpace(integrationExecutableDir()); executableDir != "" {
+		add(filepath.Join(executableDir, integrationDefaultPIDFile))
+	}
+	if workingDir, err := os.Getwd(); err == nil && strings.TrimSpace(workingDir) != "" {
+		add(filepath.Join(workingDir, integrationDefaultPIDFile))
+	}
+	return candidates
+}
+
+func findRunningIntegrationPIDFile(explicitPath string) (string, int, bool) {
+	candidates := integrationPIDFileCandidates(explicitPath)
+	for _, candidate := range candidates {
+		if pid, ok := readRunningPID(candidate); ok {
+			return candidate, pid, true
+		}
+	}
+	if len(candidates) > 0 {
+		return candidates[0], 0, false
+	}
+	return integrationPIDFilePath(nil), 0, false
+}
+
 func integrationLogFilePath(flags map[string]string) string {
 	path := strings.TrimSpace(firstNonEmpty(flags["log-file"]))
 	if path == "" {
@@ -24960,6 +25775,10 @@ func writePIDFile(path string) error {
 	return os.WriteFile(path, []byte(strconv.Itoa(os.Getpid())), 0o644)
 }
 
+func integrationCLIOnlyMarkerPath(pidFile string) string {
+	return strings.TrimSpace(pidFile) + ".cli_only"
+}
+
 func integrationStartupStatusFilePath(pidFile string) string {
 	pidFile = strings.TrimSpace(pidFile)
 	if pidFile == "" {
@@ -25068,6 +25887,13 @@ func rebuildTopLevelFlags(flags map[string]string, skip map[string]struct{}) []s
 		switch key {
 		case "default-dir", "site", "pid-file", "log-file":
 			value = integrationRuntimePathArg(value)
+		}
+		switch key {
+		case "cli_only", "cooperation_config", "cooperation_default", "low_power":
+			// A separated bool value becomes a positional argument to Go's flag
+			// parser, which stops parsing the remaining child-process flags.
+			out = append(out, "--"+key+"="+value)
+			continue
 		}
 		out = append(out, "--"+key, value)
 	}
@@ -25473,7 +26299,7 @@ func cronExecuteOnce(cfg *Config, proxyClient *http.Client, connectSvc *connects
 	oneHourAgo := now.Add(-1 * time.Hour)
 	clearDrainedCronAgentStopResumeWindows(cronDB, now.Unix())
 
-	rows, err := cronDB.Query(fmt.Sprintf(`SELECT d.id, d.meta_id, d.exec_time, d.agent_id, d.chat_id, d.meta_ref, d.task_type, d.model, d.thinking, d.reasoning_effort, %s, %s, d.content, d.response_schema
+	rows, err := cronDB.Query(fmt.Sprintf(`SELECT d.id, d.meta_id, d.exec_time, d.agent_id, d.chat_id, d.meta_ref, d.task_type, d.model, d.thinking, d.reasoning_effort, d.capability_enabled, d.capability_level, %s, %s, d.content, d.response_schema
 		FROM task_detail d
 		WHERE d.started = 0
 		  AND d.exec_time <= ?
@@ -25494,26 +26320,28 @@ func cronExecuteOnce(cfg *Config, proxyClient *http.Client, connectSvc *connects
 	defer rows.Close()
 
 	type dueTask struct {
-		ID              int
-		MetaID          int
-		AgentID         string
-		ChatID          string
-		MetaRef         string
-		TaskType        string
-		Model           string
-		Thinking        bool
-		ReasoningEffort string
-		Verify          bool
-		RouterDisable   bool
-		Content         string
-		ResponseSchema  string
+		ID                int
+		MetaID            int
+		AgentID           string
+		ChatID            string
+		MetaRef           string
+		TaskType          string
+		Model             string
+		Thinking          bool
+		ReasoningEffort   string
+		CapabilityEnabled bool
+		CapabilityLevel   string
+		Verify            bool
+		RouterDisable     bool
+		Content           string
+		ResponseSchema    string
 	}
 	var tasks []dueTask
 	for rows.Next() {
 		var t dueTask
 		var execTime int64
 		var th, verify, routerDisable int
-		rows.Scan(&t.ID, &t.MetaID, &execTime, &t.AgentID, &t.ChatID, &t.MetaRef, &t.TaskType, &t.Model, &th, &t.ReasoningEffort, &verify, &routerDisable, &t.Content, &t.ResponseSchema)
+		rows.Scan(&t.ID, &t.MetaID, &execTime, &t.AgentID, &t.ChatID, &t.MetaRef, &t.TaskType, &t.Model, &th, &t.ReasoningEffort, &t.CapabilityEnabled, &t.CapabilityLevel, &verify, &routerDisable, &t.Content, &t.ResponseSchema)
 		t.TaskType = sharedutil.NormalizeTaskType(t.TaskType)
 		t.Thinking = th != 0
 		t.ReasoningEffort = normalizeReasoningEffort(t.ReasoningEffort)
@@ -25621,6 +26449,12 @@ func cronExecuteOnce(cfg *Config, proxyClient *http.Client, connectSvc *connects
 		} else {
 			delete(metaMap, "reasoning_effort")
 		}
+		if t.Thinking && t.CapabilityEnabled {
+			metaMap["capability_level"] = normalizeCapabilityLevel(t.CapabilityLevel)
+		} else {
+			delete(metaMap, "capability_level")
+		}
+		delete(metaMap, "capability_enabled")
 		metaMap["verify"] = t.Verify
 		metaMap["router_disable"] = t.RouterDisable
 		injectApplicationDataDirMetadata(metaMap, cfg.AgentDir)
@@ -25831,16 +26665,16 @@ func cronCheckOnce(cfg *Config) {
 	end := now.Add(5 * 24 * time.Hour)
 	cronLastCheck = now
 
-	rows, err := cronDB.Query(fmt.Sprintf(`SELECT id, cycle, raw_time, agent_id, model, thinking, reasoning_effort, %s, %s, cron, content, chat_id, task_type FROM task_meta WHERE cycle != 0`, "verify", "router_disable"))
+	rows, err := cronDB.Query(fmt.Sprintf(`SELECT id, cycle, raw_time, agent_id, model, thinking, reasoning_effort, capability_enabled, capability_level, %s, %s, cron, content, chat_id, task_type FROM task_meta WHERE cycle != 0`, "verify", "router_disable"))
 	if err != nil {
 		return
 	}
 	defer rows.Close()
 
 	for rows.Next() {
-		var id, cycle, th, verify, routerDisable int
-		var rawTime, agentID, model, reasoningEffort, cronExpr, content, chatID, taskType string
-		rows.Scan(&id, &cycle, &rawTime, &agentID, &model, &th, &reasoningEffort, &verify, &routerDisable, &cronExpr, &content, &chatID, &taskType)
+		var id, cycle, th, capabilityEnabled, verify, routerDisable int
+		var rawTime, agentID, model, reasoningEffort, capabilityLevel, cronExpr, content, chatID, taskType string
+		rows.Scan(&id, &cycle, &rawTime, &agentID, &model, &th, &reasoningEffort, &capabilityEnabled, &capabilityLevel, &verify, &routerDisable, &cronExpr, &content, &chatID, &taskType)
 		taskType = sharedutil.NormalizeTaskType(taskType)
 
 		if cycle == -1 || rawTime == "" {
@@ -25853,12 +26687,12 @@ func cronCheckOnce(cfg *Config) {
 			}
 			next := sched.Next(now.Add(-1 * time.Second))
 			for !next.After(end) && !next.IsZero() {
-				res, _ := cronDB.Exec(`INSERT OR IGNORE INTO task_detail (meta_id, exec_time, agent_id, chat_id, task_type, model, thinking, reasoning_effort, verify, router_disable, content, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,0)`,
-					id, next.Unix(), agentID, chatID, taskType, model, th, normalizeReasoningEffort(reasoningEffort), verify, routerDisable, content)
+				res, _ := cronDB.Exec(`INSERT OR IGNORE INTO task_detail (meta_id, exec_time, agent_id, chat_id, task_type, model, thinking, reasoning_effort, capability_enabled, capability_level, verify, router_disable, content, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0)`,
+					id, next.Unix(), agentID, chatID, taskType, model, th, normalizeReasoningEffort(reasoningEffort), capabilityEnabled, normalizeCapabilityLevel(capabilityLevel), verify, routerDisable, content)
 				if res != nil {
 					if n, _ := res.RowsAffected(); n > 0 {
 						if detailID, err := res.LastInsertId(); err == nil {
-							appendCronDetailLog(cronDB, cronDetailLogEntry{DetailID: int(detailID), MetaID: id, AgentID: agentID, ChatID: chatID, TaskType: taskType, Action: "insert", ExecTime: next.Unix(), Model: model, Thinking: th != 0, Verify: verify != 0, RouterDisable: routerDisable != 0, Content: content, Started: 0, OccurredAt: cronLogTimestamp()})
+							appendCronDetailLog(cronDB, cronDetailLogEntry{DetailID: int(detailID), MetaID: id, AgentID: agentID, ChatID: chatID, TaskType: taskType, Action: "insert", ExecTime: next.Unix(), Model: model, Thinking: th != 0, CapabilityEnabled: capabilityEnabled != 0, CapabilityLevel: normalizeCapabilityLevel(capabilityLevel), Verify: verify != 0, RouterDisable: routerDisable != 0, Content: content, Started: 0, OccurredAt: cronLogTimestamp()})
 						}
 					}
 				}
@@ -25876,12 +26710,12 @@ func cronCheckOnce(cfg *Config) {
 					if !day.Before(now) {
 						wd := day.Weekday()
 						if wd >= time.Monday && wd <= time.Friday {
-							res, _ := cronDB.Exec(`INSERT OR IGNORE INTO task_detail (meta_id, exec_time, agent_id, chat_id, task_type, model, thinking, reasoning_effort, verify, router_disable, content, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,0)`,
-								id, day.Unix(), agentID, chatID, taskType, model, th, normalizeReasoningEffort(reasoningEffort), verify, routerDisable, content)
+							res, _ := cronDB.Exec(`INSERT OR IGNORE INTO task_detail (meta_id, exec_time, agent_id, chat_id, task_type, model, thinking, reasoning_effort, capability_enabled, capability_level, verify, router_disable, content, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0)`,
+								id, day.Unix(), agentID, chatID, taskType, model, th, normalizeReasoningEffort(reasoningEffort), capabilityEnabled, normalizeCapabilityLevel(capabilityLevel), verify, routerDisable, content)
 							if res != nil {
 								if n, _ := res.RowsAffected(); n > 0 {
 									if detailID, err := res.LastInsertId(); err == nil {
-										appendCronDetailLog(cronDB, cronDetailLogEntry{DetailID: int(detailID), MetaID: id, AgentID: agentID, ChatID: chatID, TaskType: taskType, Action: "insert", ExecTime: day.Unix(), Model: model, Thinking: th != 0, Verify: verify != 0, RouterDisable: routerDisable != 0, Content: content, Started: 0, OccurredAt: cronLogTimestamp()})
+										appendCronDetailLog(cronDB, cronDetailLogEntry{DetailID: int(detailID), MetaID: id, AgentID: agentID, ChatID: chatID, TaskType: taskType, Action: "insert", ExecTime: day.Unix(), Model: model, Thinking: th != 0, CapabilityEnabled: capabilityEnabled != 0, CapabilityLevel: normalizeCapabilityLevel(capabilityLevel), Verify: verify != 0, RouterDisable: routerDisable != 0, Content: content, Started: 0, OccurredAt: cronLogTimestamp()})
 									}
 								}
 							}
@@ -25893,12 +26727,12 @@ func cronCheckOnce(cfg *Config) {
 				day := time.Date(now.Year(), now.Month(), now.Day(), t.Hour(), t.Minute(), 0, 0, time.Local)
 				for !day.After(end) {
 					if !day.Before(now) {
-						res, _ := cronDB.Exec(`INSERT OR IGNORE INTO task_detail (meta_id, exec_time, agent_id, chat_id, task_type, model, thinking, reasoning_effort, verify, router_disable, content, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,0)`,
-							id, day.Unix(), agentID, chatID, taskType, model, th, normalizeReasoningEffort(reasoningEffort), verify, routerDisable, content)
+						res, _ := cronDB.Exec(`INSERT OR IGNORE INTO task_detail (meta_id, exec_time, agent_id, chat_id, task_type, model, thinking, reasoning_effort, capability_enabled, capability_level, verify, router_disable, content, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0)`,
+							id, day.Unix(), agentID, chatID, taskType, model, th, normalizeReasoningEffort(reasoningEffort), capabilityEnabled, normalizeCapabilityLevel(capabilityLevel), verify, routerDisable, content)
 						if res != nil {
 							if n, _ := res.RowsAffected(); n > 0 {
 								if detailID, err := res.LastInsertId(); err == nil {
-									appendCronDetailLog(cronDB, cronDetailLogEntry{DetailID: int(detailID), MetaID: id, AgentID: agentID, ChatID: chatID, TaskType: taskType, Action: "insert", ExecTime: day.Unix(), Model: model, Thinking: th != 0, Verify: verify != 0, RouterDisable: routerDisable != 0, Content: content, Started: 0, OccurredAt: cronLogTimestamp()})
+									appendCronDetailLog(cronDB, cronDetailLogEntry{DetailID: int(detailID), MetaID: id, AgentID: agentID, ChatID: chatID, TaskType: taskType, Action: "insert", ExecTime: day.Unix(), Model: model, Thinking: th != 0, CapabilityEnabled: capabilityEnabled != 0, CapabilityLevel: normalizeCapabilityLevel(capabilityLevel), Verify: verify != 0, RouterDisable: routerDisable != 0, Content: content, Started: 0, OccurredAt: cronLogTimestamp()})
 								}
 							}
 						}
@@ -25916,12 +26750,12 @@ func cronCheckOnce(cfg *Config) {
 					}
 				}
 				for !tick.After(end) {
-					res, _ := cronDB.Exec(`INSERT OR IGNORE INTO task_detail (meta_id, exec_time, agent_id, chat_id, task_type, model, thinking, reasoning_effort, verify, router_disable, content, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,0)`,
-						id, tick.Unix(), agentID, chatID, taskType, model, th, normalizeReasoningEffort(reasoningEffort), verify, routerDisable, content)
+					res, _ := cronDB.Exec(`INSERT OR IGNORE INTO task_detail (meta_id, exec_time, agent_id, chat_id, task_type, model, thinking, reasoning_effort, capability_enabled, capability_level, verify, router_disable, content, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0)`,
+						id, tick.Unix(), agentID, chatID, taskType, model, th, normalizeReasoningEffort(reasoningEffort), capabilityEnabled, normalizeCapabilityLevel(capabilityLevel), verify, routerDisable, content)
 					if res != nil {
 						if n, _ := res.RowsAffected(); n > 0 {
 							if detailID, err := res.LastInsertId(); err == nil {
-								appendCronDetailLog(cronDB, cronDetailLogEntry{DetailID: int(detailID), MetaID: id, AgentID: agentID, ChatID: chatID, TaskType: taskType, Action: "insert", ExecTime: tick.Unix(), Model: model, Thinking: th != 0, Verify: verify != 0, RouterDisable: routerDisable != 0, Content: content, Started: 0, OccurredAt: cronLogTimestamp()})
+								appendCronDetailLog(cronDB, cronDetailLogEntry{DetailID: int(detailID), MetaID: id, AgentID: agentID, ChatID: chatID, TaskType: taskType, Action: "insert", ExecTime: tick.Unix(), Model: model, Thinking: th != 0, CapabilityEnabled: capabilityEnabled != 0, CapabilityLevel: normalizeCapabilityLevel(capabilityLevel), Verify: verify != 0, RouterDisable: routerDisable != 0, Content: content, Started: 0, OccurredAt: cronLogTimestamp()})
 							}
 						}
 					}

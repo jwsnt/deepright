@@ -3540,25 +3540,34 @@ body.queued-center-sort-active,body.queued-center-sort-active *{user-select:none
 .plugin-modal-thinking .thinking-verify-confirm{left:auto;right:0;top:calc(100% + 10px);bottom:auto;z-index:140;transform-origin:100% 0}
 
 
-/* Three-step reasoning effort selector shared by chat, memo, Feishu and mail. */
-.reasoning-effort-title{font-size:13px;font-weight:650;color:var(--text-primary);text-align:center;margin:0 0 7px}
-.reasoning-effort-options{display:flex;align-items:stretch;justify-content:space-around;gap:0;width:100%;padding:4px 8px;border:1px solid var(--border);border-radius:999px;background:color-mix(in srgb,var(--bg-input) 88%,var(--text-muted) 12%);box-sizing:border-box;position:relative}
-.reasoning-effort-options:before{content:"";position:absolute;left:17%;right:17%;top:13px;height:2px;background:color-mix(in srgb,var(--text-muted) 32%,transparent);pointer-events:none}
-.reasoning-effort-option{display:flex;flex:1;min-width:0;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:3px 2px;border:0;border-radius:0;background:transparent;color:var(--text-secondary);font:600 11px/1.1 inherit;text-transform:capitalize;cursor:pointer;position:relative;z-index:1}
+/* Thinking and model capability selectors shared by chat, memo, Feishu and mail. */
+.reasoning-effort-header{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0 21px 5px 0;min-width:0}
+.reasoning-effort-title{font-size:12px;font-weight:650;color:var(--text-primary);text-align:left;margin:0;flex:1;min-width:0}
+.reasoning-effort-back{display:grid;place-items:center;flex:0 0 18px;width:18px;height:18px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--text-secondary);cursor:pointer}
+.reasoning-effort-back:hover:not(:disabled),.reasoning-effort-back:focus-visible:not(:disabled){background:color-mix(in srgb,var(--text-muted) 12%,transparent);color:var(--text-primary);outline:none}
+.reasoning-effort-back:disabled{opacity:.28;cursor:default}
+.reasoning-effort-back svg{width:14px;height:14px;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.reasoning-effort-options{display:flex;align-items:stretch;justify-content:space-around;gap:0;width:100%;padding:3px 6px;border:1px solid var(--border);border-radius:999px;background:color-mix(in srgb,var(--bg-input) 88%,var(--text-muted) 12%);box-sizing:border-box;position:relative}
+.reasoning-effort-options:before{content:"";position:absolute;left:17%;right:17%;top:11px;height:2px;background:color-mix(in srgb,var(--text-muted) 32%,transparent);pointer-events:none}
+.reasoning-effort-option{display:flex;flex:1;min-width:0;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:2px 2px;border:0;border-radius:0;background:transparent;color:var(--text-secondary);font-family:inherit;font-size:10px;font-weight:600;line-height:1.1;text-transform:capitalize;cursor:pointer;position:relative;z-index:1}
 .reasoning-effort-option:hover,.reasoning-effort-option:focus-visible{border-color:var(--accent);outline:none}
 .reasoning-effort-option.selected{color:var(--accent)}
-.reasoning-effort-dot{display:grid;place-items:center;width:13px;height:13px;border:1px solid color-mix(in srgb,var(--text-muted) 42%,var(--border));border-radius:50%;background:var(--bg-card);box-shadow:0 0 0 2px var(--bg-card)}.reasoning-effort-option.selected .reasoning-effort-dot{width:17px;height:17px;border:2px solid var(--accent);box-shadow:0 0 0 2px var(--bg-card),0 0 0 4px color-mix(in srgb,var(--accent) 13%,transparent)}
-.reasoning-effort-close{position:absolute;top:5px;right:5px;width:22px;height:22px;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;color:var(--text-muted);cursor:pointer}
+.reasoning-effort-dot{display:grid;place-items:center;width:11px;height:11px;border:1px solid color-mix(in srgb,var(--text-muted) 42%,var(--border));border-radius:50%;background:var(--bg-card);box-shadow:0 0 0 2px var(--bg-card)}.reasoning-effort-option.selected .reasoning-effort-dot{width:14px;height:14px;border:2px solid var(--accent);box-shadow:0 0 0 2px var(--bg-card),0 0 0 3px color-mix(in srgb,var(--accent) 13%,transparent)}
+.reasoning-effort-close{position:absolute;top:4px;right:4px;width:18px;height:18px;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;color:var(--text-muted);cursor:pointer}
 .reasoning-effort-close:hover,.reasoning-effort-close:focus-visible{background:color-mix(in srgb,var(--text-muted) 12%,transparent);color:var(--text-primary);outline:none}
-.reasoning-effort-close svg{width:13px;height:13px;stroke:currentColor;stroke-width:2;stroke-linecap:round}
-.thinking-verify-confirm{box-sizing:border-box;width:min(236px,calc(100vw - 24px));left:auto;right:0;bottom:calc(100% + 9px);padding:9px 10px;transform:translateY(8px);text-align:center}
+.reasoning-effort-close svg{width:11px;height:11px;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.thinking-verify-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.thinking-verify-option{min-width:0;padding:6px 8px;border:1px solid var(--border);border-radius:999px;background:color-mix(in srgb,var(--bg-input) 84%,var(--text-muted) 16%);color:var(--text-secondary);font-family:inherit;font-size:10px;font-weight:600;line-height:1.2;cursor:pointer}
+.thinking-verify-option:hover,.thinking-verify-option:focus-visible{outline:none;border-color:color-mix(in srgb,var(--accent) 55%,var(--border));color:var(--text-primary)}
+.thinking-verify-option.selected{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 11%,var(--bg-card));color:var(--accent)}
+.thinking-verify-confirm{box-sizing:border-box;width:min(224px,calc(100vw - 24px));left:auto;right:0;bottom:calc(100% + 9px);padding:6px 8px;transform:translateY(8px);text-align:center}
 .thinking-verify-confirm.show{transform:translateY(0)}
 .thinking-verify-confirm .reload-actions{justify-content:center}
 #inputThinkingGroup .thinking-verify-confirm,#rsThinkingGroup .thinking-verify-confirm{left:auto;right:0}
 #rsThinkingGroup .thinking-verify-confirm{bottom:calc(100% + 9px)}
 .plugin-modal-thinking .thinking-verify-confirm{left:auto;right:0;top:calc(100% + 10px);bottom:auto;transform:translateY(-8px);transform-origin:100% 0}
 .plugin-modal-thinking .thinking-verify-confirm.show{transform:translateY(0)}
-@media(max-width:600px){.thinking-verify-confirm{width:min(220px,calc(100vw - 20px));padding:8px}.reasoning-effort-option{padding:7px 2px;font-size:10px}}
+@media(max-width:600px){.thinking-verify-confirm{width:min(210px,calc(100vw - 20px));padding:6px}.reasoning-effort-option{padding:5px 2px;font-size:10px}.thinking-verify-options{gap:4px}.thinking-verify-option{padding:5px 6px}}
 
 /* Center notice overlay */
 .center-notice-overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;background:rgba(19,24,36,.14);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);opacity:0;visibility:hidden;transition:opacity .24s ease,visibility 0s linear .24s}
@@ -5943,7 +5952,7 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
       <div class="rs-confirm-row"><span>模型</span><span id="rsConfirmModel">-</span></div>
       <div class="rs-confirm-row"><span>周期</span><span id="rsConfirmCycle">仅一次</span></div>
       <div class="rs-confirm-row"><span>蜂群</span><span id="rsConfirmSwarm">关闭</span></div>
-      <div class="rs-confirm-row"><span>思考等级</span><span id="rsConfirmThinking">auto</span></div>
+      <div class="rs-confirm-row"><span>等级</span><span id="rsConfirmThinking">auto/auto</span></div>
       <div class="rs-confirm-row"><span>开始时间</span><span id="rsConfirmTime">-</span></div>
       <div class="rs-confirm-row rs-confirm-alert" id="rsConfirmReuseChat" style="display:none"><span>会继续使用当前会话</span></div>
       <div class="rs-confirm-actions">
@@ -6118,7 +6127,7 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
       <div class="rs-meta-center-row"><span class="rs-meta-center-label">周期</span><span class="rs-meta-center-value" id="rsMetaCenterPreviewCycle">-</span></div>
       <div class="rs-meta-center-row"><span class="rs-meta-center-label">时间</span><span class="rs-meta-center-value" id="rsMetaCenterPreviewTime">-</span></div>
       <div class="rs-meta-center-row"><span class="rs-meta-center-label">模型</span><span class="rs-meta-center-value" id="rsMetaCenterPreviewModel">-</span></div>
-      <div class="rs-meta-center-row"><span class="rs-meta-center-label">思考等级</span><span class="rs-meta-center-value" id="rsMetaCenterPreviewThinking">auto</span></div>
+      <div class="rs-meta-center-row"><span class="rs-meta-center-label">等级</span><span class="rs-meta-center-value" id="rsMetaCenterPreviewThinking">auto/auto</span></div>
       <div class="rs-meta-center-row"><span class="rs-meta-center-label">SWARM</span><span class="rs-meta-center-value" id="rsMetaCenterPreviewSwarm">-</span></div>
       <div class="rs-meta-center-row"><span class="rs-meta-center-label">校验</span><span class="rs-meta-center-value" id="rsMetaCenterPreviewType">-</span></div>
       <div class="rs-meta-center-row"><span class="rs-meta-center-label">Agent</span><span class="rs-meta-center-value" id="rsMetaCenterPreviewAgent">-</span></div>
@@ -9531,6 +9540,9 @@ let chatAgents = {};
 let chatThinking = {};
 // Per-chat reasoning effort selection
 let chatReasoningEffort = {};
+// Per-chat model capability selection
+let chatCapabilityEnabled = {};
+let chatCapabilityLevel = {};
 // Per-chat verify selection
 let chatVerify = {};
 // Per-chat HTML output selection
@@ -12100,6 +12112,8 @@ let pluginModalState = {
   swarm: false,
   thinking: false,
   reasoningEffort: 'medium',
+  capabilityEnabled: false,
+  capabilityLevel: 'base',
   verify: false,
   reuseChat: false,
   started: false,
@@ -12119,11 +12133,7 @@ let pluginModalState = {
   emailIntervalWarningVisible: false,
   pendingStartAfterEmailIntervalWarning: false
 };
-let thinkingVerifyPromptState = {
-  scope: '',
-  resolve: null
-};
-let thinkingEffortPromptState = { scope: '', resolve: null };
+let thinkingEffortPromptState = { scope: '', resolve: null, step: 'model', reasoningEffort: 'medium', capabilityEnabled: false, capabilityLevel: 'base', verify: null };
 let quickFanTransitionLockCount = 0;
 let pluginMetaPlaceholderPreviewState = {
   input: null,
@@ -18945,13 +18955,13 @@ function renderMemoTourMetadataList() {
   if (!list) return;
   const model = resolveSelectableConfiguredModelName(rsSelectedModel || state.selectedModel, state.settings.models || {}) || '未选择';
   list.innerHTML =
-    '<div class="rs-meta-item" id="rsTourMetaItem" data-content="测试任务" data-agent="' + esc(state.settings.agentId || 'DEF_AGENT').replace(/"/g, '&quot;') + '" data-verify="否" data-type="cron" data-cycle="工作日" data-time="05-26 09:30" data-model="' + esc(model).replace(/"/g, '&quot;') + '" data-thinking="Auto" data-swarm="关闭">' +
+    '<div class="rs-meta-item" id="rsTourMetaItem" data-content="测试任务" data-agent="' + esc(state.settings.agentId || 'DEF_AGENT').replace(/"/g, '&quot;') + '" data-verify="否" data-type="cron" data-cycle="工作日" data-time="05-26 09:30" data-model="' + esc(model).replace(/"/g, '&quot;') + '" data-thinking="auto/auto" data-swarm="关闭">' +
       '<div class="rs-meta-info">' +
         '<span>工作日</span>' +
         '<span>05-26 09:30</span>' +
         '<span>' + esc(model) + '</span>' +
         '<span>关闭</span>' +
-        '<span>Auto</span>' +
+        '<span title="等级">等级 auto/auto</span>' +
       '</div>' +
       '<button class="rs-meta-del" id="rsTourMetaResetBtn" type="button" onclick="return false" title="重置"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></button>' +
     '</div>';
@@ -19740,7 +19750,7 @@ function getMemoCompletionTourPreviewMeta() {
       cycle: '',
       time: meta.time || '',
       model: normalizeModelName(meta.model),
-      thinking: memoThinkingLevel(meta),
+      thinking: memoLevelPair(meta),
       swarm: formatSwarmStatus(meta.router_disable),
       verify: formatVerifyStatus(!!meta.verify && !!meta.thinking),
       agent: meta.agentId || '',
@@ -30061,6 +30071,8 @@ function pluginModalResolveViewSessionConfig() {
   if (!chatId) return null;
   const thinking = !!plugin.thinking;
   const reasoningEffort = normalizeReasoningEffort(plugin.reasoning_effort || plugin.reasoningEffort);
+  const capabilityEnabled = !!plugin.capability_enabled;
+  const capabilityLevel = normalizeCapabilityLevel(plugin.capability_level);
   const verify = !!plugin.verify && thinking;
   return {
     pluginName: String(plugin.name || '插件').trim() || '插件',
@@ -30069,6 +30081,8 @@ function pluginModalResolveViewSessionConfig() {
     model: normalizeModelName(plugin.model || ''),
     thinking,
     reasoningEffort,
+    capabilityEnabled,
+    capabilityLevel,
     verify,
     swarm: isPluginSwarmEnabled(plugin)
   };
@@ -30083,6 +30097,8 @@ function pluginModalApplyViewSessionChatConfig(chatId, config) {
   else delete chatModels[resolvedChatId];
   chatThinking[resolvedChatId] = !!config.thinking;
   chatReasoningEffort[resolvedChatId] = normalizeReasoningEffort(config.reasoningEffort);
+  chatCapabilityEnabled[resolvedChatId] = !!config.capabilityEnabled;
+  chatCapabilityLevel[resolvedChatId] = normalizeCapabilityLevel(config.capabilityLevel);
   chatVerify[resolvedChatId] = !!config.verify && !!config.thinking;
   chatHtmlOutput[resolvedChatId] = false;
   chatSwarm[resolvedChatId] = !!config.swarm;
@@ -30334,16 +30350,25 @@ async function pluginModalToggleThinking(event) {
   if (!pluginSupportsScope(pluginModalState.plugin, 'thinking')) return;
   if (isThinkingVerifyPromptPending('plugin')) return;
   const next = !pluginModalState.thinking;
-  pluginModalState.thinking = next;
-  if (!next) pluginModalState.verify = false;
-  pluginModalUpdateThinkingUI();
-  if (next) {
-    const effort = await promptReasoningEffort('plugin', pluginModalState.reasoningEffort || 'medium');
-    if (!effort) { pluginModalState.thinking = false; pluginModalUpdateThinkingUI(); return; }
-    pluginModalState.reasoningEffort = effort;
-    pluginModalState.verify = await promptThinkingVerify('plugin');
+  if (!next) {
+    pluginModalState.thinking = false;
+    pluginModalState.verify = false;
     pluginModalUpdateThinkingUI();
+    return;
   }
+  const settings = await promptThinkingSettings(
+    'plugin',
+    pluginModalState.reasoningEffort || 'medium',
+    pluginModalState.capabilityEnabled,
+    pluginModalState.capabilityLevel
+  );
+  if (!settings) { pluginModalUpdateThinkingUI(); return; }
+  pluginModalState.thinking = true;
+  pluginModalState.reasoningEffort = settings.reasoningEffort;
+  pluginModalState.capabilityEnabled = settings.capabilityEnabled;
+  pluginModalState.capabilityLevel = settings.capabilityLevel;
+  pluginModalState.verify = settings.verify;
+  pluginModalUpdateThinkingUI();
 }
 
 function pluginModalToggleSwarm(event) {
@@ -31115,6 +31140,8 @@ function pluginModalApplyRuntimeConfig(plugin, payload) {
   plugin.model = normalizeModelName(payload.model || '');
   plugin.thinking = !!payload.thinking;
   plugin.reasoning_effort = payload.thinking ? normalizeReasoningEffort(payload.reasoningEffort) : '';
+  plugin.capability_enabled = !!payload.thinking && !!payload.capabilityEnabled;
+  plugin.capability_level = normalizeCapabilityLevel(payload.capabilityLevel);
   plugin.verify = !!payload.verify && !!payload.thinking;
   plugin.routerDisable = !!payload.routerDisable;
   plugin.routerDisableConfigured = true;
@@ -31150,6 +31177,8 @@ function pluginModalBuildActionPayload() {
   const thinking = pluginSupportsScope(plugin, 'thinking') ? !!pluginModalState.thinking : false;
   const verify = thinking && pluginSupportsScope(plugin, 'thinking') ? !!pluginModalState.verify : false;
   const reasoningEffort = normalizeReasoningEffort(pluginModalState.reasoningEffort);
+  const capabilityEnabled = thinking && pluginSupportsScope(plugin, 'thinking') && !!pluginModalState.capabilityEnabled;
+  const capabilityLevel = capabilityEnabled ? normalizeCapabilityLevel(pluginModalState.capabilityLevel) : 'base';
   const routerDisable = pluginSupportsScope(plugin, 'swarm')
     ? resolveRouterDisableFromSwarm(!!pluginModalState.swarm)
     : !!(plugin && plugin.routerDisable);
@@ -31174,7 +31203,9 @@ function pluginModalBuildActionPayload() {
     chatId: configuredChatId,
     model: payloadModel,
     thinking,
-    reasoning_effort: thinking ? reasoningEffort : undefined,
+    reasoning_effort: thinking ? reasoningEffort : '',
+    capability_enabled: capabilityEnabled,
+    capability_level: capabilityLevel,
     verify,
     router_disable: routerDisable
   };
@@ -31187,6 +31218,8 @@ function pluginModalBuildActionPayload() {
     model: payloadModel,
     thinking,
     reasoningEffort,
+    capabilityEnabled,
+    capabilityLevel,
     verify,
     routerDisable,
     configBody
@@ -31509,6 +31542,8 @@ async function openPluginModal(plugin) {
     ? (shouldUseContainerDefaults ? false : isPluginSwarmEnabled(plugin))
     : false;
   pluginModalState.reasoningEffort = normalizeReasoningEffort(shouldUseContainerDefaults ? 'medium' : (plugin && (plugin.reasoning_effort || plugin.reasoningEffort)));
+  pluginModalState.capabilityEnabled = !!(!shouldUseContainerDefaults && plugin && plugin.capability_enabled);
+  pluginModalState.capabilityLevel = normalizeCapabilityLevel(shouldUseContainerDefaults ? 'base' : (plugin && plugin.capability_level));
   pluginModalState.thinking = shouldUseContainerDefaults
     ? false
     : (pluginSupportsScope(plugin, 'thinking') ? !!plugin.thinking : !!thinkingEnabled);
@@ -31733,6 +31768,10 @@ function applyChatsStoragePayload(payload) {
   chatThinking = source.thinking && typeof source.thinking === 'object' ? source.thinking : {};
   chatReasoningEffort = source.reasoningEffort && typeof source.reasoningEffort === 'object' ? source.reasoningEffort : {};
   Object.keys(chatReasoningEffort).forEach(id => { chatReasoningEffort[id] = normalizeReasoningEffort(chatReasoningEffort[id]); });
+  chatCapabilityEnabled = source.capabilityEnabled && typeof source.capabilityEnabled === 'object' ? source.capabilityEnabled : {};
+  Object.keys(chatCapabilityEnabled).forEach(id => { chatCapabilityEnabled[id] = !!chatCapabilityEnabled[id]; });
+  chatCapabilityLevel = source.capabilityLevel && typeof source.capabilityLevel === 'object' ? source.capabilityLevel : {};
+  Object.keys(chatCapabilityLevel).forEach(id => { chatCapabilityLevel[id] = normalizeCapabilityLevel(chatCapabilityLevel[id]); });
   chatVerify = source.verify && typeof source.verify === 'object' ? source.verify : {};
   chatHtmlOutput = source.htmlOutput && typeof source.htmlOutput === 'object' ? source.htmlOutput : {};
   chatSwarm = source.swarm && typeof source.swarm === 'object' ? source.swarm : {};
@@ -31957,12 +31996,14 @@ function buildChatScopedStoragePayload(chatId, sourcePayload) {
     models: {},
     thinking: {},
     reasoningEffort: {},
+    capabilityEnabled: {},
+    capabilityLevel: {},
     verify: {},
     htmlOutput: {},
     swarm: {},
     readonly: {}
   };
-  ['agents', 'models', 'thinking', 'reasoningEffort', 'verify', 'htmlOutput', 'swarm', 'readonly'].forEach(key => {
+  ['agents', 'models', 'thinking', 'reasoningEffort', 'capabilityEnabled', 'capabilityLevel', 'verify', 'htmlOutput', 'swarm', 'readonly'].forEach(key => {
     const sourceMap = payloadSource[key] && typeof payloadSource[key] === 'object' ? payloadSource[key] : null;
     if (!sourceMap || !Object.prototype.hasOwnProperty.call(sourceMap, resolvedChatId)) return;
     scopedPayload[key][resolvedChatId] = sourceMap[resolvedChatId];
@@ -32024,6 +32065,9 @@ function syncChatsPayloadToRuntime(payload) {
     state.activeChat = state.chatOrder[0] || '';
   }
   if (state.activeChat) {
+    ensureChatThinkingSettings(state.activeChat);
+    thinkingEnabled = !!chatThinking[state.activeChat];
+    updateThinkingUI();
     renderMessages();
     restoreCliSubPanel(state.activeChat);
     syncRightSidebarUrlPreviewForActiveChat();
@@ -32047,6 +32091,10 @@ function syncSingleChatPayloadToRuntime(chatId, payload) {
   else delete chatThinking[resolvedChatId];
   if (payload.reasoningEffort && Object.prototype.hasOwnProperty.call(payload.reasoningEffort, resolvedChatId)) chatReasoningEffort[resolvedChatId] = normalizeReasoningEffort(payload.reasoningEffort[resolvedChatId]);
   else delete chatReasoningEffort[resolvedChatId];
+  if (payload.capabilityEnabled && Object.prototype.hasOwnProperty.call(payload.capabilityEnabled, resolvedChatId)) chatCapabilityEnabled[resolvedChatId] = !!payload.capabilityEnabled[resolvedChatId];
+  else delete chatCapabilityEnabled[resolvedChatId];
+  if (payload.capabilityLevel && Object.prototype.hasOwnProperty.call(payload.capabilityLevel, resolvedChatId)) chatCapabilityLevel[resolvedChatId] = normalizeCapabilityLevel(payload.capabilityLevel[resolvedChatId]);
+  else delete chatCapabilityLevel[resolvedChatId];
   if (payload.verify && Object.prototype.hasOwnProperty.call(payload.verify, resolvedChatId)) chatVerify[resolvedChatId] = payload.verify[resolvedChatId];
   else delete chatVerify[resolvedChatId];
   if (payload.htmlOutput && Object.prototype.hasOwnProperty.call(payload.htmlOutput, resolvedChatId)) chatHtmlOutput[resolvedChatId] = payload.htmlOutput[resolvedChatId];
@@ -32056,6 +32104,11 @@ function syncSingleChatPayloadToRuntime(chatId, payload) {
   if (payload.readonly && Object.prototype.hasOwnProperty.call(payload.readonly, resolvedChatId)) chatReadonly[resolvedChatId] = payload.readonly[resolvedChatId];
   else delete chatReadonly[resolvedChatId];
   chatModels = normalizeChatModelMap(chatModels);
+  if (state.activeChat === resolvedChatId) {
+    ensureChatThinkingSettings(resolvedChatId);
+    thinkingEnabled = !!chatThinking[resolvedChatId];
+    updateThinkingUI();
+  }
   return true;
 }
 
@@ -32084,6 +32137,8 @@ function applyLiveStorageCompactionToRuntime(compactedPayload) {
   syncSideMap(chatModels, compactedPayload.models);
   syncSideMap(chatThinking, compactedPayload.thinking);
   syncSideMap(chatReasoningEffort, compactedPayload.reasoningEffort);
+  syncSideMap(chatCapabilityEnabled, compactedPayload.capabilityEnabled);
+  syncSideMap(chatCapabilityLevel, compactedPayload.capabilityLevel);
   syncSideMap(chatVerify, compactedPayload.verify);
   syncSideMap(chatHtmlOutput, compactedPayload.htmlOutput);
   syncSideMap(chatSwarm, compactedPayload.swarm);
@@ -32288,6 +32343,8 @@ function buildChatsStoragePayload(sourceChats, sourceOrder) {
     models: normalizeChatModelMap(chatModels),
     thinking: { ...chatThinking },
     reasoningEffort: { ...chatReasoningEffort },
+    capabilityEnabled: { ...chatCapabilityEnabled },
+    capabilityLevel: { ...chatCapabilityLevel },
     verify: { ...chatVerify },
     htmlOutput: { ...chatHtmlOutput },
     swarm: { ...chatSwarm },
@@ -34614,6 +34671,8 @@ function captureQueuedCenterSendOptions(chatId, options) {
     ? {
       thinking: !!chatThinking[chatId],
       reasoning_effort: normalizeReasoningEffort(chatReasoningEffort[chatId]),
+      capabilityEnabled: !!chatCapabilityEnabled[chatId],
+      capabilityLevel: normalizeCapabilityLevel(chatCapabilityLevel[chatId]),
       html: !!chatHtmlOutput[chatId],
       swarm: !!chatSwarm[chatId]
     }
@@ -34627,7 +34686,8 @@ function captureQueuedCenterSendOptions(chatId, options) {
     model,
     metadata: {
       thinking: !!toggles.thinking,
-      reasoning_effort: normalizeReasoningEffort(toggles.reasoning_effort),
+      reasoning_effort: toggles.thinking ? normalizeReasoningEffort(toggles.reasoning_effort) : undefined,
+      capability_level: toggles.thinking && toggles.capabilityEnabled ? normalizeCapabilityLevel(toggles.capabilityLevel) : undefined,
       site: !!toggles.html,
       router_disable: !toggles.swarm
     }
@@ -35831,6 +35891,8 @@ function ensureSessionRecoveryChatShell(candidate, options = {}) {
   if (item.agentId) chatAgents[chatId] = item.agentId;
   chatThinking[chatId] = false;
   chatReasoningEffort[chatId] = 'medium';
+  chatCapabilityEnabled[chatId] = false;
+  chatCapabilityLevel[chatId] = 'base';
   chatVerify[chatId] = false;
   chatHtmlOutput[chatId] = false;
   chatSwarm[chatId] = false;
@@ -35960,6 +36022,8 @@ function createNewChat(preferredId, options = {}) {
   if (state.selectedModel) chatModels[id] = normalizeModelName(state.selectedModel);
   chatThinking[id] = false;
   chatReasoningEffort[id] = 'medium';
+  chatCapabilityEnabled[id] = false;
+  chatCapabilityLevel[id] = 'base';
   chatVerify[id] = false;
   chatHtmlOutput[id] = false;
   chatSwarm[id] = false;
@@ -36104,6 +36168,8 @@ function confirmDelete() {
   delete chatAgents[id];
   delete chatThinking[id];
   delete chatReasoningEffort[id];
+  delete chatCapabilityEnabled[id];
+  delete chatCapabilityLevel[id];
   delete chatVerify[id];
   delete chatHtmlOutput[id];
   delete chatSwarm[id];
@@ -36145,6 +36211,9 @@ function switchChat(id, options = {}) {
   const switchOptions = options && typeof options === 'object' ? options : {};
   if (isVoiceInputSessionLocked()) return;
   if (state.activeChat === id) {
+    ensureChatThinkingSettings(id);
+    thinkingEnabled = !!chatThinking[id];
+    updateThinkingUI();
     if (clearChatCompletionStar(id)) renderChatList();
     feRenderDependencyInstallNotice(id);
     syncRightSidebarUrlPreviewForActiveChat();
@@ -36191,6 +36260,9 @@ function switchChat(id, options = {}) {
   const glowing = document.querySelector('.message.user.glowing');
   if (glowing) glowing.classList.remove('glowing');
   state.activeChat = id;
+  ensureChatThinkingSettings(id);
+  thinkingEnabled = !!chatThinking[id];
+  updateThinkingUI();
   saveChats();
   syncRightSidebarUrlPreviewForActiveChat();
   syncChatSessionCopyButton();
@@ -36259,6 +36331,7 @@ function switchChat(id, options = {}) {
       const activeChatModel = resolveSelectableConfiguredModelName(chatModels[id], state.settings.models || {});
       if (activeChatModel) state.selectedModel = activeChatModel;
     }
+    ensureChatThinkingSettings(id);
     thinkingEnabled = !!chatThinking[id];
     updateModelIndicator();
     playAgentChangeSparkle(previousAgentId, nextAgentId);
@@ -36566,7 +36639,8 @@ async function processInitialUrlQueryRequest(request = initialUrlQueryRequest) {
     metadata: {
       url_query_tid: request.tid,
       thinking: !!chatThinking[chatId],
-      reasoning_effort: normalizeReasoningEffort(chatReasoningEffort[chatId]),
+      reasoning_effort: chatThinking[chatId] ? normalizeReasoningEffort(chatReasoningEffort[chatId]) : undefined,
+      capability_level: chatThinking[chatId] && chatCapabilityEnabled[chatId] ? normalizeCapabilityLevel(chatCapabilityLevel[chatId]) : undefined,
       verify: !!chatThinking[chatId] && !!chatVerify[chatId],
       site: !!chatHtmlOutput[chatId],
       router_disable: !chatSwarm[chatId]
@@ -36756,6 +36830,8 @@ async function checkAgentValidity(chatId) {
       chatThinking[resolvedChatId] = false;
     }
     if (!Object.prototype.hasOwnProperty.call(chatReasoningEffort, resolvedChatId)) chatReasoningEffort[resolvedChatId] = 'medium';
+    if (!Object.prototype.hasOwnProperty.call(chatCapabilityEnabled, resolvedChatId)) chatCapabilityEnabled[resolvedChatId] = false;
+    if (!Object.prototype.hasOwnProperty.call(chatCapabilityLevel, resolvedChatId)) chatCapabilityLevel[resolvedChatId] = 'base';
     if (!Object.prototype.hasOwnProperty.call(chatVerify, resolvedChatId)) {
       chatVerify[resolvedChatId] = false;
     }
@@ -36844,6 +36920,8 @@ function bindAgentToChat(chatId, agentId) {
     chatThinking[chatId] = false;
   }
   if (!Object.prototype.hasOwnProperty.call(chatReasoningEffort, chatId)) chatReasoningEffort[chatId] = 'medium';
+  if (!Object.prototype.hasOwnProperty.call(chatCapabilityEnabled, chatId)) chatCapabilityEnabled[chatId] = false;
+  if (!Object.prototype.hasOwnProperty.call(chatCapabilityLevel, chatId)) chatCapabilityLevel[chatId] = 'base';
   if (!Object.prototype.hasOwnProperty.call(chatVerify, chatId)) {
     chatVerify[chatId] = false;
   }
@@ -44415,6 +44493,8 @@ function getActiveInputToggleSnapshot() {
   return {
     thinking: readToggleDomState('inputThinkingToggle', getActiveChatThinking()),
     reasoning_effort: getActiveChatReasoningEffort(),
+    capabilityEnabled: getActiveChatCapabilityEnabled(),
+    capabilityLevel: getActiveChatCapabilityLevel(),
     verify: getActiveChatVerify(),
     html: readToggleDomState('inputHtmlToggle', getActiveChatHtmlOutput()),
     swarm: readToggleDomState('inputSwarmToggle', getActiveChatSwarm())
@@ -44426,6 +44506,8 @@ function syncActiveChatToggleStateFromUI() {
   const next = getActiveInputToggleSnapshot();
   chatThinking[state.activeChat] = !!next.thinking;
   chatReasoningEffort[state.activeChat] = normalizeReasoningEffort(next.reasoning_effort);
+  chatCapabilityEnabled[state.activeChat] = !!next.capabilityEnabled;
+  chatCapabilityLevel[state.activeChat] = normalizeCapabilityLevel(next.capabilityLevel);
   chatVerify[state.activeChat] = next.thinking ? !!next.verify : false;
   chatHtmlOutput[state.activeChat] = !!next.html;
   chatSwarm[state.activeChat] = !!next.swarm;
@@ -45538,12 +45620,32 @@ async function sendCenterMessage(rawText, options) {
         ? chatReasoningEffort[chatId]
         : metadataReasoningEffort)
   );
+  const hasMetadataCapabilityLevel = !!(mergedMetadata && ['fast', 'base', 'deep'].includes(String(mergedMetadata.capability_level || '').trim().toLowerCase()));
+  // Model capability is session state, like reasoning effort. Queued sends read
+  // the latest chat setting instead of a potentially stale captured metadata value.
+  const capabilityEnabledRequested = uiToggleSnapshot
+    ? !!uiToggleSnapshot.capabilityEnabled
+    : (Object.prototype.hasOwnProperty.call(chatCapabilityEnabled, chatId)
+      ? !!chatCapabilityEnabled[chatId]
+      : hasMetadataCapabilityLevel);
+  const capabilityLevelRequested = capabilityEnabledRequested
+    ? normalizeCapabilityLevel(
+      uiToggleSnapshot
+        ? uiToggleSnapshot.capabilityLevel
+        : (Object.prototype.hasOwnProperty.call(chatCapabilityLevel, chatId)
+          ? chatCapabilityLevel[chatId]
+          : mergedMetadata.capability_level)
+    )
+    : '';
   const fallbackVerifyRequested = uiToggleSnapshot ? uiToggleSnapshot.verify : !!chatVerify[chatId];
   const fallbackHtmlRequested = uiToggleSnapshot ? uiToggleSnapshot.html : !!chatHtmlOutput[chatId];
   const fallbackSwarmRequested = uiToggleSnapshot ? uiToggleSnapshot.swarm : !!chatSwarm[chatId];
-  const thinkingRequested = preserveToggleMetadata && thinkingOverride != null
-    ? thinkingOverride
-    : fallbackThinkingRequested;
+  const hasChatThinkingSetting = Object.prototype.hasOwnProperty.call(chatThinking, chatId);
+  const thinkingRequested = uiToggleSnapshot
+    ? uiToggleSnapshot.thinking
+    : (hasChatThinkingSetting
+      ? chatThinking[chatId] === true
+      : (preserveToggleMetadata && thinkingOverride != null ? thinkingOverride : fallbackThinkingRequested));
   const verifyRequested = !!thinkingRequested && (preserveToggleMetadata && verifyOverride != null
     ? verifyOverride
     : fallbackVerifyRequested);
@@ -45561,6 +45663,8 @@ async function sendCenterMessage(rawText, options) {
   requestMetadata.thinking = !!thinkingRequested;
   if (thinkingRequested) requestMetadata.reasoning_effort = normalizeReasoningEffort(reasoningEffortRequested);
   else delete requestMetadata.reasoning_effort;
+  if (thinkingRequested && capabilityLevelRequested) requestMetadata.capability_level = capabilityLevelRequested;
+  else delete requestMetadata.capability_level;
   if (verifyRequested) requestMetadata.verify = true;
   else delete requestMetadata.verify;
   requestMetadata.site = !!htmlRequested;
@@ -48545,34 +48649,122 @@ async function maybePromptChatAgentChangeConfirm(chatId, text) {
   return promptAgentChangeConfirm(resolvedChatId, previousAgentId, nextAgentId);
 }
 
+function resetThinkingEffortPromptState() {
+  thinkingEffortPromptState = { scope: '', resolve: null, step: 'model', reasoningEffort: 'medium', capabilityEnabled: false, capabilityLevel: 'base', verify: null };
+}
+
 function cancelThinkingEffortPrompt() {
   const state = thinkingEffortPromptState;
-  thinkingEffortPromptState = { scope: '', resolve: null };
+  resetThinkingEffortPromptState();
   const panel = getThinkingVerifyPromptPanel(state.scope);
   if (panel) { panel.innerHTML = thinkingVerifyPromptMarkup(); setOverlayVisible(panel, false); }
-  if (typeof state.resolve === 'function') state.resolve('');
+  if (typeof state.resolve === 'function') state.resolve(null);
+}
+
+function finishThinkingSettingsPrompt() {
+  const state = thinkingEffortPromptState;
+  if (typeof state.resolve !== 'function' || state.verify == null) return;
+  const result = {
+    reasoningEffort: normalizeReasoningEffort(state.reasoningEffort),
+    capabilityEnabled: !!state.capabilityEnabled,
+    capabilityLevel: normalizeCapabilityLevel(state.capabilityLevel),
+    verify: !!state.verify
+  };
+  resetThinkingEffortPromptState();
+  const panel = getThinkingVerifyPromptPanel(state.scope);
+  if (panel) { panel.innerHTML = thinkingVerifyPromptMarkup(); setOverlayVisible(panel, false); }
+  state.resolve(result);
+}
+
+function thinkingSettingsGoBack() {
+  if (typeof thinkingEffortPromptState.resolve !== 'function') return;
+  if (thinkingEffortPromptState.step === 'verify') thinkingEffortPromptState.step = 'reasoning';
+  else if (thinkingEffortPromptState.step === 'reasoning') thinkingEffortPromptState.step = 'model';
+  renderThinkingSettingsPrompt();
+}
+
+function chooseThinkingCapabilityLevel(value) {
+  if (typeof thinkingEffortPromptState.resolve !== 'function') return;
+  const level = String(value || '').trim().toLowerCase();
+  if (level === 'fast' || level === 'deep') {
+    thinkingEffortPromptState.capabilityEnabled = true;
+    thinkingEffortPromptState.capabilityLevel = level;
+  } else {
+    thinkingEffortPromptState.capabilityEnabled = false;
+    thinkingEffortPromptState.capabilityLevel = 'base';
+  }
+  thinkingEffortPromptState.step = 'reasoning';
+  renderThinkingSettingsPrompt();
 }
 
 function chooseThinkingEffort(value) {
-  const state = thinkingEffortPromptState;
+  if (typeof thinkingEffortPromptState.resolve !== 'function') return;
   const effort = ['low', 'medium', 'high'].includes(String(value)) ? String(value) : 'medium';
-  thinkingEffortPromptState = { scope: '', resolve: null };
-  const panel = getThinkingVerifyPromptPanel(state.scope);
-  if (panel) { panel.innerHTML = thinkingVerifyPromptMarkup(); setOverlayVisible(panel, false); }
-  if (typeof state.resolve === 'function') state.resolve(effort);
+  thinkingEffortPromptState.reasoningEffort = effort;
+  thinkingEffortPromptState.step = 'verify';
+  renderThinkingSettingsPrompt();
 }
 
-function promptReasoningEffort(scope, current) {
+function chooseThinkingVerify(enabled) {
+  if (typeof thinkingEffortPromptState.resolve !== 'function') return;
+  thinkingEffortPromptState.verify = !!enabled;
+  finishThinkingSettingsPrompt();
+}
+
+function renderThinkingSettingsPrompt() {
+  const state = thinkingEffortPromptState;
+  const panel = getThinkingVerifyPromptPanel(state.scope);
+  if (!panel) return;
+  const titles = { model: '模型强度', reasoning: '思考强度', verify: '目标校验' };
+  const title = titles[state.step] || titles.model;
+  const back = state.step === 'model' ? '' : '<button type="button" class="reasoning-effort-back" onclick="thinkingSettingsGoBack()" aria-label="返回上一步" title="返回上一步"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m14 18-6-6 6-6"/><path d="M8 12h12"/></svg></button>';
+  const header = '<div class="reasoning-effort-header">' + back + '<div class="reasoning-effort-title">' + title + '</div></div>';
+  const close = '<button type="button" class="reasoning-effort-close" onclick="cancelThinkingEffortPrompt()" aria-label="关闭并放弃设置" title="关闭"><svg viewBox="0 0 16 16" fill="none"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>';
+  let body = '';
+  if (state.step === 'model') {
+    const options = [
+      { value: 'fast', label: 'Fast' },
+      { value: 'auto', label: 'Auto' },
+      { value: 'deep', label: 'Deep' }
+    ];
+    body = '<div class="reasoning-effort-options" role="group" aria-label="模型强度">' +
+      options.map((item, i) => {
+        const selected = item.value === 'auto'
+          ? !state.capabilityEnabled
+          : state.capabilityEnabled && item.value === state.capabilityLevel;
+        return '<button type="button" class="reasoning-effort-option' + (selected ? ' selected' : '') + '" onclick="chooseThinkingCapabilityLevel(\'' + item.value + '\')" aria-pressed="' + selected + '"><span class="reasoning-effort-dot">' + (i + 1) + '</span><span>' + item.label + '</span></button>';
+      }).join('') +
+      '</div>';
+  } else if (state.step === 'reasoning') {
+    body = '<div class="reasoning-effort-options" role="group" aria-label="思考强度">' +
+      ['low', 'medium', 'high'].map((item, i) => '<button type="button" class="reasoning-effort-option' + (item === state.reasoningEffort ? ' selected' : '') + '" onclick="chooseThinkingEffort(\'' + item + '\')" aria-pressed="' + (item === state.reasoningEffort) + '"><span class="reasoning-effort-dot">' + (i + 1) + '</span><span>' + item.charAt(0).toUpperCase() + item.slice(1) + '</span></button>').join('') +
+      '</div>';
+  } else {
+    body = '<div class="thinking-verify-options" role="group" aria-label="是否开启目标校验">' +
+      '<button type="button" class="thinking-verify-option' + (state.verify === false ? ' selected' : '') + '" onclick="chooseThinkingVerify(false)" aria-pressed="' + (state.verify === false) + '">不开启</button>' +
+      '<button type="button" class="thinking-verify-option' + (state.verify === true ? ' selected' : '') + '" onclick="chooseThinkingVerify(true)" aria-pressed="' + (state.verify === true) + '">开启</button>' +
+      '</div>';
+  }
+  panel.innerHTML = close + header + body;
+}
+
+function promptThinkingSettings(scope, current, capabilityEnabled, capabilityLevel) {
   const panel = getThinkingVerifyPromptPanel(scope);
-  if (!panel) return Promise.resolve(normalizeReasoningEffort(current));
+  if (!panel) return Promise.resolve(null);
   cancelThinkingEffortPrompt();
-  if (typeof thinkingVerifyPromptState.resolve === 'function') cancelThinkingVerifyPrompt();
-  const selected = normalizeReasoningEffort(current);
-  panel.innerHTML = '<button type="button" class="reasoning-effort-close" onclick="cancelThinkingEffortPrompt()" aria-label="关闭强度选择" title="关闭"><svg viewBox="0 0 16 16" fill="none"><path d="m4 4 8 8M12 4l-8 8"/></svg></button><div class="reasoning-effort-title">思考强度</div><div class="reasoning-effort-options" role="group" aria-label="思考强度">' +
-    ['low', 'medium', 'high'].map((item, i) => '<button type="button" class="reasoning-effort-option' + (item === selected ? ' selected' : '') + '" onclick="chooseThinkingEffort(\'' + item + '\')" aria-pressed="' + (item === selected) + '"><span class="reasoning-effort-dot">' + (i + 1) + '</span><span>' + item + '</span></button>').join('') +
-    '</div>';
+  thinkingEffortPromptState = {
+    scope: String(scope || ''),
+    resolve: null,
+    step: 'model',
+    reasoningEffort: normalizeReasoningEffort(current),
+    capabilityEnabled: !!capabilityEnabled,
+    capabilityLevel: normalizeCapabilityLevel(capabilityLevel),
+    verify: null
+  };
+  const promise = new Promise(resolve => { thinkingEffortPromptState.resolve = resolve; });
+  renderThinkingSettingsPrompt();
   setOverlayVisible(panel, true);
-  return new Promise(resolve => { thinkingEffortPromptState = { scope: String(scope || ''), resolve }; });
+  return promise;
 }
 
 function getThinkingVerifyPromptPanel(scope) {
@@ -48589,53 +48781,20 @@ function getThinkingVerifyPromptPanel(scope) {
 }
 
 function isThinkingVerifyPromptPending(scope) {
-  if (typeof thinkingEffortPromptState.resolve === 'function' && String(thinkingEffortPromptState.scope || '').trim() === String(scope || '').trim()) return true;
-  return typeof thinkingVerifyPromptState.resolve === 'function'
-    && String(thinkingVerifyPromptState.scope || '').trim() === String(scope || '').trim();
-}
-
-function hideAllThinkingVerifyPrompts() {
-  ['center', 'memo', 'plugin'].forEach(scope => {
-    const panel = getThinkingVerifyPromptPanel(scope);
-    if (panel) setOverlayVisible(panel, false);
-  });
-}
-
-function resolveThinkingVerifyPrompt(enableVerify) {
-  const resolver = thinkingVerifyPromptState.resolve;
-  thinkingVerifyPromptState.scope = '';
-  thinkingVerifyPromptState.resolve = null;
-  hideAllThinkingVerifyPrompts();
-  if (typeof resolver === 'function') resolver(!!enableVerify);
+  return typeof thinkingEffortPromptState.resolve === 'function'
+    && String(thinkingEffortPromptState.scope || '').trim() === String(scope || '').trim();
 }
 
 function thinkingVerifyPromptMarkup() {
-  return '<div class="reload-title">是否开启目标校验</div><div class="reload-actions"><button class="reload-cancel-btn" onclick="cancelThinkingVerifyPrompt()">取消</button><button class="reload-confirm-btn" onclick="confirmThinkingVerifyPrompt()">确认</button></div>';
+  return '<div class="reload-title">思考设置</div>';
 }
 
 function cancelThinkingVerifyPrompt() {
-  if (typeof thinkingEffortPromptState.resolve === 'function') { cancelThinkingEffortPrompt(); return; }
-  resolveThinkingVerifyPrompt(false);
+  cancelThinkingEffortPrompt();
 }
 
 function confirmThinkingVerifyPrompt() {
-  resolveThinkingVerifyPrompt(true);
-}
-
-function promptThinkingVerify(scope) {
-  const panel = getThinkingVerifyPromptPanel(scope);
-  if (!panel) return Promise.resolve(false);
-  if (typeof thinkingVerifyPromptState.resolve === 'function') {
-    thinkingVerifyPromptState.resolve(false);
-  }
-  thinkingVerifyPromptState.scope = String(scope || '').trim();
-  thinkingVerifyPromptState.resolve = null;
-  hideAllThinkingVerifyPrompts();
-  setOverlayVisible(panel, true);
-  return new Promise(resolve => {
-    thinkingVerifyPromptState.scope = String(scope || '').trim();
-    thinkingVerifyPromptState.resolve = resolve;
-  });
+  finishThinkingSettingsPrompt();
 }
 
 function toggleInputClearConfirm(event) {
@@ -52113,7 +52272,30 @@ function normalizeReasoningEffort(value) {
   return ['low', 'medium', 'high'].includes(effort) ? effort : 'medium';
 }
 
+function normalizeCapabilityLevel(value) {
+  const capability = String(value || '').trim().toLowerCase();
+  return ['fast', 'base', 'deep'].includes(capability) ? capability : 'base';
+}
+
+function getActiveChatCapabilityEnabled() {
+  ensureChatThinkingSettings(state.activeChat);
+  return !!chatCapabilityEnabled[state.activeChat];
+}
+
+function getActiveChatCapabilityLevel() {
+  ensureChatThinkingSettings(state.activeChat);
+  return normalizeCapabilityLevel(chatCapabilityLevel[state.activeChat]);
+}
+
+function setActiveChatCapabilitySettings(enabled, level) {
+  if (!state.activeChat) return;
+  chatCapabilityEnabled[state.activeChat] = !!enabled;
+  chatCapabilityLevel[state.activeChat] = normalizeCapabilityLevel(level);
+  saveChats();
+}
+
 function getActiveChatReasoningEffort() {
+  ensureChatThinkingSettings(state.activeChat);
   return normalizeReasoningEffort(chatReasoningEffort[state.activeChat]);
 }
 
@@ -52124,7 +52306,25 @@ function setActiveChatReasoningEffort(value) {
 }
 
 function getActiveChatThinking() {
-  return !!chatThinking[state.activeChat];
+  const chatId = String(state.activeChat || '').trim();
+  if (!chatId) return false;
+  ensureChatThinkingSettings(chatId);
+  thinkingEnabled = !!chatThinking[chatId];
+  return thinkingEnabled;
+}
+
+function ensureChatThinkingSettings(chatId) {
+  const resolvedChatId = String(chatId || '').trim();
+  if (!resolvedChatId) return;
+  if (typeof chatThinking[resolvedChatId] !== 'boolean') chatThinking[resolvedChatId] = false;
+  if (!Object.prototype.hasOwnProperty.call(chatReasoningEffort, resolvedChatId)) chatReasoningEffort[resolvedChatId] = 'medium';
+  else chatReasoningEffort[resolvedChatId] = normalizeReasoningEffort(chatReasoningEffort[resolvedChatId]);
+  if (!Object.prototype.hasOwnProperty.call(chatCapabilityEnabled, resolvedChatId)) chatCapabilityEnabled[resolvedChatId] = false;
+  else chatCapabilityEnabled[resolvedChatId] = !!chatCapabilityEnabled[resolvedChatId];
+  if (!Object.prototype.hasOwnProperty.call(chatCapabilityLevel, resolvedChatId)) chatCapabilityLevel[resolvedChatId] = 'base';
+  else chatCapabilityLevel[resolvedChatId] = normalizeCapabilityLevel(chatCapabilityLevel[resolvedChatId]);
+  if (typeof chatVerify[resolvedChatId] !== 'boolean') chatVerify[resolvedChatId] = false;
+  if (!chatThinking[resolvedChatId]) chatVerify[resolvedChatId] = false;
 }
 
 function setActiveChatThinking(value) {
@@ -52137,6 +52337,7 @@ function setActiveChatThinking(value) {
 
 function getActiveChatVerify() {
   if (!state.activeChat) return false;
+  ensureChatThinkingSettings(state.activeChat);
   return !!chatThinking[state.activeChat] && !!chatVerify[state.activeChat];
 }
 
@@ -52473,17 +52674,24 @@ async function toggleInputThinking() {
   const inputToggle = document.getElementById('inputThinkingToggle');
   if (!inputToggle) return;
   const newVal = !inputToggle.classList.contains('on');
-  inputToggle.classList.toggle('on', newVal);
-  setActiveChatThinking(newVal);
-  if (!newVal) setActiveChatVerify(false);
-  updateThinkingUI();
-  if (newVal) {
-    const effort = await promptReasoningEffort('center', getActiveChatReasoningEffort());
-    if (!effort) { setActiveChatThinking(false); updateThinkingUI(); return; }
-    setActiveChatReasoningEffort(effort);
-    setActiveChatVerify(await promptThinkingVerify('center'));
+  if (!newVal) {
+    setActiveChatThinking(false);
+    setActiveChatVerify(false);
     updateThinkingUI();
+    return;
   }
+  const settings = await promptThinkingSettings(
+    'center',
+    getActiveChatReasoningEffort(),
+    getActiveChatCapabilityEnabled(),
+    getActiveChatCapabilityLevel()
+  );
+  if (!settings) { updateThinkingUI(); return; }
+  setActiveChatThinking(true);
+  setActiveChatReasoningEffort(settings.reasoningEffort);
+  setActiveChatCapabilitySettings(settings.capabilityEnabled, settings.capabilityLevel);
+  setActiveChatVerify(settings.verify);
+  updateThinkingUI();
 }
 
 async function toggleThinking() {
@@ -64103,7 +64311,7 @@ function resolveOverlayCancelButton(scope) {
     case 'inputThinkingVerifyConfirm':
     case 'rsThinkingVerifyConfirm':
     case 'pluginModalThinkingVerifyConfirm':
-      return findVisibleButton(scope, ['.reload-cancel-btn']) || findVisibleButtonByText(scope, ['取消']);
+      return findVisibleButton(scope, ['.reasoning-effort-close', '.reload-cancel-btn']) || findVisibleButtonByText(scope, ['取消']);
     case 'tlIgnoreConfirm':
     case 'tlViewConfirm':
     case 'rsConfirm':
@@ -71319,7 +71527,7 @@ async function _doRenderTimeline(requestSeq) {
       const idAttr = isNearest ? ' id="tlNearestPending"' : (isMemoCompletionTarget ? ' id="memoCompletionTourDoneItem"' : '');
       const startedLabel = startedLabels[d.started] || '未知';
       const startedClass = startedClassMap[d.started] || 'unknown';
-      const meta = esc(JSON.stringify({ agentId: d.agentId, type: d.type || 'cron', model: d.model, thinking: d.thinking, reasoning_effort: d.reasoning_effort, verify: d.verify, router_disable: d.router_disable, started: startedLabel, time: timeStr, content: d.content }));
+      const meta = esc(JSON.stringify({ agentId: d.agentId, type: d.type || 'cron', model: d.model, thinking: d.thinking, reasoning_effort: d.reasoning_effort, capability_enabled: d.capability_enabled, capability_level: d.capability_level, verify: d.verify, router_disable: d.router_disable, started: startedLabel, time: timeStr, content: d.content }));
       let actionBtn = '';
       if (d.started === 0) {
         actionBtn = '<button class="tl-del" onclick="event.stopPropagation();tlIgnoreShow(' + d.id + ',this)" title="忽略"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg></button>';
@@ -71368,7 +71576,7 @@ function tlHover(e, el) {
       cycle: '',
       time: m.time || '',
       model: normalizeModelName(m.model),
-      thinking: memoThinkingLevel(m),
+      thinking: memoLevelPair(m),
       swarm: formatSwarmStatus(m.router_disable),
       verify: formatVerifyStatus(!!m.verify && !!m.thinking),
       agent: m.agentId || '',
@@ -71426,7 +71634,7 @@ function tlIgnoreShowDetail(detailId, detail) {
     const status = detail && (detail.startedLabel || MEMO_DETAIL_STATUS_LABELS[Number(detail.started)] || detail.started);
     info.innerHTML = detail
       ? '<div class="rs-confirm-row"><span>模型</span><span>' + esc(normalizeModelName(detail.model)) + '</span></div>' +
-          '<div class="rs-confirm-row"><span>思考等级</span><span>' + memoThinkingLevel(detail) + '</span></div>' +
+          '<div class="rs-confirm-row"><span>等级</span><span>' + memoLevelPair(detail) + '</span></div>' +
           '<div class="rs-confirm-row"><span>状态</span><span>' + esc(status || '-') + '</span></div>'
       : '';
   }
@@ -71494,11 +71702,13 @@ function tlViewShow(detailId, metaId, btn, detailOverride) {
     tlViewPending.model = normalizeModelName(viewSource.model) || '';
     tlViewPending.thinking = !!viewSource.thinking;
     tlViewPending.reasoningEffort = normalizeReasoningEffort(viewSource.reasoning_effort || viewSource.reasoningEffort);
+    tlViewPending.capabilityEnabled = !!viewSource.capability_enabled;
+    tlViewPending.capabilityLevel = normalizeCapabilityLevel(viewSource.capability_level);
     tlViewPending.verify = !!viewSource.verify && !!viewSource.thinking;
     tlViewPending.routerDisable = readMetadataBoolean(routerDisable);
     if (info) info.innerHTML = '<div class="rs-confirm-row"><span>模型</span><span>' + esc(normalizeModelName(viewSource.model)) + '</span></div>' +
       '<div class="rs-confirm-row"><span>SWARM</span><span>' + formatSwarmStatus(routerDisable) + '</span></div>' +
-      '<div class="rs-confirm-row"><span>思考等级</span><span>' + memoThinkingLevel(viewSource) + '</span></div>' +
+      '<div class="rs-confirm-row"><span>等级</span><span>' + memoLevelPair(viewSource) + '</span></div>' +
       '<div class="rs-confirm-row"><span>状态</span><span>' + esc(status) + '</span></div>';
   } else if (info) {
     info.textContent = '';
@@ -71571,6 +71781,8 @@ function tlViewDo() {
   if (p.model) chatModels[id] = normalizeModelName(p.model);
   chatThinking[id] = !!p.thinking;
   chatReasoningEffort[id] = normalizeReasoningEffort(p.reasoningEffort);
+  chatCapabilityEnabled[id] = !!p.capabilityEnabled;
+  chatCapabilityLevel[id] = normalizeCapabilityLevel(p.capabilityLevel);
   chatVerify[id] = !!p.verify && !!p.thinking;
   chatHtmlOutput[id] = false;
   chatSwarm[id] = false;
@@ -71596,6 +71808,8 @@ document.addEventListener('DOMContentLoaded', () => {
 let rsSelectedModel = '';
 let rsVerifyEnabledState = false;
 let rsReasoningEffort = 'medium';
+let rsCapabilityEnabled = false;
+let rsCapabilityLevel = 'base';
 let rsTimeFocused = false;
 let rsNoteSaveInFlight = false;
 const RS_AGENT_STOP_POLL_NORMAL_MS = 15 * 1000;
@@ -71909,16 +72123,20 @@ async function rsToggleThinking() {
   const t = document.getElementById('rsThinkingToggle');
   if (!t) return;
   const on = !t.classList.contains('on');
-  t.classList.toggle('on', on);
-  if (!on) rsVerifyEnabledState = false;
-  rsUpdateThinkingUI();
-  if (on) {
-    const effort = await promptReasoningEffort('memo', rsReasoningEffort);
-    if (!effort) { t.classList.remove('on'); rsUpdateThinkingUI(); return; }
-    rsReasoningEffort = effort;
-    rsVerifyEnabledState = await promptThinkingVerify('memo');
+  if (!on) {
+    t.classList.remove('on');
+    rsVerifyEnabledState = false;
     rsUpdateThinkingUI();
+    return;
   }
+  const settings = await promptThinkingSettings('memo', rsReasoningEffort, rsCapabilityEnabled, rsCapabilityLevel);
+  if (!settings) { rsUpdateThinkingUI(); return; }
+  t.classList.add('on');
+  rsReasoningEffort = settings.reasoningEffort;
+  rsCapabilityEnabled = settings.capabilityEnabled;
+  rsCapabilityLevel = settings.capabilityLevel;
+  rsVerifyEnabledState = settings.verify;
+  rsUpdateThinkingUI();
 }
 function rsToggleSwarm() {
   if (isMemoTourInteractionLocked()) return;
@@ -71991,7 +72209,12 @@ function rsSaveNote(options = {}) {
   // Populate confirm panel
   document.getElementById('rsConfirmModel').textContent = selectedModel;
   document.getElementById('rsConfirmSwarm').textContent = rsSwarmEnabled() ? '开启' : '关闭';
-  document.getElementById('rsConfirmThinking').textContent = document.getElementById('rsThinkingToggle').classList.contains('on') ? normalizeReasoningEffort(rsReasoningEffort) : 'auto';
+  document.getElementById('rsConfirmThinking').textContent = memoLevelPair({
+    thinking: document.getElementById('rsThinkingToggle').classList.contains('on'),
+    reasoning_effort: rsReasoningEffort,
+    capability_enabled: rsCapabilityEnabled,
+    capability_level: rsCapabilityLevel
+  });
   document.getElementById('rsConfirmTime').textContent = schedule.rawTime;
   document.getElementById('rsConfirmCycle').textContent = cycleLabels[rsRepeatMode] || '仅一次';
   document.getElementById('rsConfirmReuseChat').style.display = rsReuseChatEnabled() ? 'flex' : 'none';
@@ -72072,6 +72295,8 @@ async function rsSubmitNote(options = {}) {
       model: selectedModel,
       thinking,
       reasoning_effort: thinking ? normalizeReasoningEffort(rsReasoningEffort) : undefined,
+      capability_enabled: thinking && !!rsCapabilityEnabled,
+      capability_level: thinking && rsCapabilityEnabled ? normalizeCapabilityLevel(rsCapabilityLevel) : undefined,
       verify: rsVerifyEnabled(),
       router_disable: !rsSwarmEnabled(),
       rawTime: schedule.rawTime,
@@ -72165,7 +72390,7 @@ document.addEventListener('click', e => {
     const dd = document.getElementById('rsRepeatDd');
     if (dd) dd.classList.remove('show');
   }
-  if ((typeof thinkingVerifyPromptState.resolve === 'function' || typeof thinkingEffortPromptState.resolve === 'function')
+  if (typeof thinkingEffortPromptState.resolve === 'function'
       && !e.target.closest('#inputThinkingGroup')
       && !e.target.closest('#rsThinkingGroup')
       && !e.target.closest('#pluginModalThinkingItem')) {
@@ -72469,9 +72694,14 @@ function memoQueryDisplayTime(record, dimension) {
   if (Number(record && record.cycle) === -1) return String(record && record.cron || '').trim() || '-';
   return raw || '-';
 }
-function memoThinkingLevel(record) {
+function memoLevelPair(record) {
   const source = record && typeof record === 'object' ? record : {};
-  return source.thinking ? normalizeReasoningEffort(source.reasoning_effort || source.reasoningEffort) : 'auto';
+  if (!source.thinking) return 'auto/auto';
+  const modelLevel = source.capability_enabled
+    ? normalizeCapabilityLevel(source.capability_level)
+    : 'auto';
+  const thinkingLevel = normalizeReasoningEffort(source.reasoning_effort || source.reasoningEffort);
+  return modelLevel + '/' + thinkingLevel;
 }
 function memoQueryMatchesRecord(record, dimension, form, metaStatusMap, scope) {
   const item = record && typeof record === 'object' ? record : {};
@@ -72613,8 +72843,8 @@ function memoQueryRenderResults() {
   }
   const icon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="m16 16 4.2 4.2"></path></svg>';
   const headers = dimension === 'meta'
-    ? [['预览', 'memo-query-col-preview'], ['ID', 'memo-query-col-id'], ['周期', 'memo-query-col-cycle'], ['时间', 'memo-query-col-time'], ['模型', 'memo-query-col-model'], ['思考等级', 'memo-query-col-thinking'], ['SWARM', 'memo-query-col-swarm'], ['校验', 'memo-query-col-verify'], ['AGENT', 'memo-query-col-agent'], ['任务内容', 'memo-query-col-content']]
-    : [['预览', 'memo-query-col-preview'], ['ID', 'memo-query-col-id'], ['时间', 'memo-query-col-time'], ['模型', 'memo-query-col-model'], ['思考等级', 'memo-query-col-thinking'], ['SWARM', 'memo-query-col-swarm'], ['校验', 'memo-query-col-verify'], ['AGENT', 'memo-query-col-agent'], ['状态', 'memo-query-col-status'], ['任务内容', 'memo-query-col-content']];
+    ? [['预览', 'memo-query-col-preview'], ['ID', 'memo-query-col-id'], ['周期', 'memo-query-col-cycle'], ['时间', 'memo-query-col-time'], ['模型', 'memo-query-col-model'], ['等级', 'memo-query-col-thinking'], ['SWARM', 'memo-query-col-swarm'], ['校验', 'memo-query-col-verify'], ['AGENT', 'memo-query-col-agent'], ['任务内容', 'memo-query-col-content']]
+    : [['预览', 'memo-query-col-preview'], ['ID', 'memo-query-col-id'], ['时间', 'memo-query-col-time'], ['模型', 'memo-query-col-model'], ['等级', 'memo-query-col-thinking'], ['SWARM', 'memo-query-col-swarm'], ['校验', 'memo-query-col-verify'], ['AGENT', 'memo-query-col-agent'], ['状态', 'memo-query-col-status'], ['任务内容', 'memo-query-col-content']];
   const header = '<thead><tr>' + headers.map(([label, className]) => '<th' + (className ? ' class="' + className + '"' : '') + '>' + label + '</th>').join('') + '</tr></thead>';
   const cell = (value, className = '') => {
     const text = String(value == null || value === '' ? '-' : value);
@@ -72629,8 +72859,8 @@ function memoQueryRenderResults() {
     const cycle = MEMO_DETAIL_CYCLE_LABELS[Number(record && record.cycle)] || (Number(record && record.cycle) === -1 ? 'Cron' : '-');
     const id = record && record.id;
     const values = dimension === 'meta'
-      ? [cell(id, 'memo-query-col-id'), cell(cycle, 'memo-query-col-cycle'), cell(memoQueryDisplayTime(record, dimension), 'memo-query-col-time'), cell(model, 'memo-query-col-model'), cell(memoThinkingLevel(record), 'memo-query-col-thinking'), cell(formatSwarmStatus(record && record.router_disable), 'memo-query-col-swarm'), cell(formatVerifyStatus(!!(record && record.verify) && !!(record && record.thinking)), 'memo-query-col-verify'), cell(agent, 'memo-query-col-agent')]
-      : [cell(id, 'memo-query-col-id'), cell(memoQueryDisplayTime(record, dimension), 'memo-query-col-time'), cell(model, 'memo-query-col-model'), cell(memoThinkingLevel(record), 'memo-query-col-thinking'), cell(formatSwarmStatus(record && record.router_disable), 'memo-query-col-swarm'), cell(formatVerifyStatus(!!(record && record.verify) && !!(record && record.thinking)), 'memo-query-col-verify'), cell(agent, 'memo-query-col-agent')];
+      ? [cell(id, 'memo-query-col-id'), cell(cycle, 'memo-query-col-cycle'), cell(memoQueryDisplayTime(record, dimension), 'memo-query-col-time'), cell(model, 'memo-query-col-model'), cell(memoLevelPair(record), 'memo-query-col-thinking'), cell(formatSwarmStatus(record && record.router_disable), 'memo-query-col-swarm'), cell(formatVerifyStatus(!!(record && record.verify) && !!(record && record.thinking)), 'memo-query-col-verify'), cell(agent, 'memo-query-col-agent')]
+      : [cell(id, 'memo-query-col-id'), cell(memoQueryDisplayTime(record, dimension), 'memo-query-col-time'), cell(model, 'memo-query-col-model'), cell(memoLevelPair(record), 'memo-query-col-thinking'), cell(formatSwarmStatus(record && record.router_disable), 'memo-query-col-swarm'), cell(formatVerifyStatus(!!(record && record.verify) && !!(record && record.thinking)), 'memo-query-col-verify'), cell(agent, 'memo-query-col-agent')];
     const statusTitle = esc(status).replace(/"/g, '&quot;');
     const contentTitle = esc(content || '-').replace(/"/g, '&quot;');
     const preview = '<td class="memo-query-col-preview"><button class="memo-query-preview" type="button" onclick="memoQueryOpenPreview(\'' + dimension + '\',' + index + ')" title="预览备忘录" aria-label="预览备忘录">' + icon + '</button></td>';
@@ -73061,7 +73291,7 @@ function memoDetailPreviewBuildMeta(detail) {
     cycle: MEMO_DETAIL_CYCLE_LABELS[Number(source.cycle)] || '-',
     time: memoDetailPreviewFormatTime(source.execTime),
     model: normalizeModelName(source.model),
-    thinking: memoThinkingLevel(source),
+    thinking: memoLevelPair(source),
     swarm: formatSwarmStatus(source.router_disable),
     verify: formatVerifyStatus(!!source.verify && !!source.thinking),
     agent: source.agentId || '',
@@ -73078,6 +73308,8 @@ function memoDetailPreviewCreateDraft(detail) {
     model: normalizeModelName(source.model),
     thinking: !!source.thinking,
     reasoningEffort: normalizeReasoningEffort(source.reasoning_effort || source.reasoningEffort),
+    capabilityEnabled: !!source.capability_enabled,
+    capabilityLevel: normalizeCapabilityLevel(source.capability_level),
     verify: !!source.verify && !!source.thinking,
     routerDisable: readMetadataBoolean(source.router_disable) !== false
   };
@@ -73089,7 +73321,7 @@ function memoMetaPreviewBuildMeta(meta) {
     cycle: MEMO_DETAIL_CYCLE_LABELS[Number(source.cycle)] || (Number(source.cycle) === -1 ? 'Cron' : '-'),
     time: Number(source.cycle) === -1 ? (String(source.cron || '').trim() || '-') : (String(source.rawTime || '').trim() || '-'),
     model: normalizeModelName(source.model),
-    thinking: memoThinkingLevel(source),
+    thinking: memoLevelPair(source),
     swarm: formatSwarmStatus(source.router_disable),
     verify: formatVerifyStatus(!!source.verify && !!source.thinking),
     agent: source.agentId || '',
@@ -73107,6 +73339,8 @@ function memoMetaPreviewCreateDraft(meta) {
     model: normalizeModelName(source.model),
     thinking: !!source.thinking,
     reasoningEffort: normalizeReasoningEffort(source.reasoning_effort || source.reasoningEffort),
+    capabilityEnabled: !!source.capability_enabled,
+    capabilityLevel: normalizeCapabilityLevel(source.capability_level),
     verify: !!source.verify && !!source.thinking,
     routerDisable: readMetadataBoolean(source.router_disable) !== false
   };
@@ -73541,7 +73775,9 @@ async function memoDetailPreviewSave(options = {}) {
         content,
         model,
         thinking: !!draft.thinking,
-        reasoning_effort: draft.reasoningEffort,
+        reasoning_effort: draft.thinking ? normalizeReasoningEffort(draft.reasoningEffort) : undefined,
+        capability_enabled: !!draft.thinking && !!draft.capabilityEnabled,
+        capability_level: draft.thinking && draft.capabilityEnabled ? normalizeCapabilityLevel(draft.capabilityLevel) : undefined,
         verify: !!draft.verify && !!draft.thinking,
         router_disable: !!draft.routerDisable
       })
@@ -73811,7 +74047,9 @@ async function memoMetaPreviewSave(options = {}) {
         content,
         model,
         thinking: !!draft.thinking,
-        reasoning_effort: draft.reasoningEffort,
+        reasoning_effort: draft.thinking ? normalizeReasoningEffort(draft.reasoningEffort) : undefined,
+        capability_enabled: !!draft.thinking && !!draft.capabilityEnabled,
+        capability_level: draft.thinking && draft.capabilityEnabled ? normalizeCapabilityLevel(draft.capabilityLevel) : undefined,
         verify: !!draft.verify && !!draft.thinking,
         router_disable: !!draft.routerDisable
       })
@@ -73984,7 +74222,7 @@ async function rsLoadMetadata() {
       const cycle = cycleLabels[String(m.cycle)] || '未知';
       const time = m.rawTime ? m.rawTime.slice(5, 16) : (m.cron || '-');
       const model = normalizeModelName(m.model);
-      const think = memoThinkingLevel(m);
+      const level = memoLevelPair(m);
       const swarm = formatSwarmStatus(m.router_disable);
       const verify = formatVerifyStatus(!!m.verify && !!m.thinking);
       const isMemoRecurringTarget = String(memoRecurringTourState.metaId || '') === String(m.id || '');
@@ -73993,7 +74231,7 @@ async function rsLoadMetadata() {
       const targetItemClass = isMemoRecurringTarget && recurringTourActive ? ' onboarding-memo-meta-item-target' : '';
       const targetDeleteId = isMemoRecurringTarget && recurringTourActive ? ' id="memoRecurringTourDeleteBtn"' : '';
       const metaPayload = esc(JSON.stringify(m)).replace(/"/g, '&quot;');
-      return '<div class="rs-meta-item' + targetItemClass + '"' + targetItemId + ' data-meta-id="' + esc(m.id) + '" data-meta="' + metaPayload + '" data-content="' + esc(m.content).replace(/"/g, '&quot;') + '" data-agent="' + esc(m.agentId || '').replace(/"/g, '&quot;') + '" data-verify="' + esc(verify).replace(/"/g, '&quot;') + '" data-type="' + esc(m.type || 'cron').replace(/"/g, '&quot;') + '" data-cycle="' + esc(cycle).replace(/"/g, '&quot;') + '" data-time="' + esc(time).replace(/"/g, '&quot;') + '" data-model="' + esc(model).replace(/"/g, '&quot;') + '" data-thinking="' + esc(think).replace(/"/g, '&quot;') + '" data-swarm="' + esc(swarm).replace(/"/g, '&quot;') + '" onmouseenter="rsMetaHover(event,this)" onmouseleave="rsMetaLeave(event,this)"><div class="rs-meta-info"><span>' + esc(cycle) + '</span><span>' + esc(time) + '</span><span>' + esc(model) + '</span><span>' + esc(swarm) + '</span><span title="思考等级">思考等级 ' + esc(think) + '</span></div><button class="rs-meta-del"' + targetDeleteId + ' onclick="rsDeleteMeta(' + m.id + ',this.parentElement.getAttribute(\'data-content\'))" title="删除"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>';
+      return '<div class="rs-meta-item' + targetItemClass + '"' + targetItemId + ' data-meta-id="' + esc(m.id) + '" data-meta="' + metaPayload + '" data-content="' + esc(m.content).replace(/"/g, '&quot;') + '" data-agent="' + esc(m.agentId || '').replace(/"/g, '&quot;') + '" data-verify="' + esc(verify).replace(/"/g, '&quot;') + '" data-type="' + esc(m.type || 'cron').replace(/"/g, '&quot;') + '" data-cycle="' + esc(cycle).replace(/"/g, '&quot;') + '" data-time="' + esc(time).replace(/"/g, '&quot;') + '" data-model="' + esc(model).replace(/"/g, '&quot;') + '" data-thinking="' + esc(level).replace(/"/g, '&quot;') + '" data-swarm="' + esc(swarm).replace(/"/g, '&quot;') + '" onmouseenter="rsMetaHover(event,this)" onmouseleave="rsMetaLeave(event,this)"><div class="rs-meta-info"><span>' + esc(cycle) + '</span><span>' + esc(time) + '</span><span>' + esc(model) + '</span><span>' + esc(swarm) + '</span><span title="等级">等级 ' + esc(level) + '</span></div><button class="rs-meta-del"' + targetDeleteId + ' onclick="rsDeleteMeta(' + m.id + ',this.parentElement.getAttribute(\'data-content\'))" title="删除"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>';
     }).join('');
     list.scrollTop = 0;
   } catch (e) {

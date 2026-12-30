@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"os/exec"
@@ -41,23 +42,25 @@ type PluginBinary struct {
 }
 
 type PluginMetaInfo struct {
-	Key             string            `json:"key"`
-	Name            string            `json:"name"`
-	Param           PluginParamFields `json:"param"`
-	Scope           []string          `json:"scope,omitempty"`
-	Loading         bool              `json:"loading,omitempty"`
-	Meta            map[string]any    `json:"meta"`
-	Stream          bool              `json:"stream"`
-	Callback        string            `json:"callback"`
-	AgentID         string            `json:"agentId"`
-	ChatID          string            `json:"chatId"`
-	Model           string            `json:"model"`
-	Thinking        bool              `json:"thinking"`
-	ReasoningEffort string            `json:"reasoning_effort"`
-	Verify          bool              `json:"verify"`
-	RouterDisable   bool              `json:"router_disable"`
-	CreatedAt       string            `json:"createdAt"`
-	UpdatedAt       string            `json:"updatedAt"`
+	Key               string            `json:"key"`
+	Name              string            `json:"name"`
+	Param             PluginParamFields `json:"param"`
+	Scope             []string          `json:"scope,omitempty"`
+	Loading           bool              `json:"loading,omitempty"`
+	Meta              map[string]any    `json:"meta"`
+	Stream            bool              `json:"stream"`
+	Callback          string            `json:"callback"`
+	AgentID           string            `json:"agentId"`
+	ChatID            string            `json:"chatId"`
+	Model             string            `json:"model"`
+	Thinking          bool              `json:"thinking"`
+	ReasoningEffort   string            `json:"reasoning_effort"`
+	CapabilityEnabled bool              `json:"capability_enabled"`
+	CapabilityLevel   string            `json:"capability_level"`
+	Verify            bool              `json:"verify"`
+	RouterDisable     bool              `json:"router_disable"`
+	CreatedAt         string            `json:"createdAt"`
+	UpdatedAt         string            `json:"updatedAt"`
 }
 
 type pluginInfoJSON struct {
@@ -70,23 +73,25 @@ type pluginInfoJSON struct {
 }
 
 type pluginMetaInfoJSON struct {
-	Key             string            `json:"key"`
-	Name            string            `json:"name"`
-	Param           PluginParamFields `json:"param"`
-	Scope           *[]string         `json:"scope,omitempty"`
-	Loading         bool              `json:"loading,omitempty"`
-	Meta            map[string]any    `json:"meta"`
-	Stream          bool              `json:"stream"`
-	Callback        string            `json:"callback"`
-	AgentID         string            `json:"agentId"`
-	ChatID          string            `json:"chatId"`
-	Model           string            `json:"model"`
-	Thinking        bool              `json:"thinking"`
-	ReasoningEffort string            `json:"reasoning_effort"`
-	Verify          bool              `json:"verify"`
-	RouterDisable   bool              `json:"router_disable"`
-	CreatedAt       string            `json:"createdAt"`
-	UpdatedAt       string            `json:"updatedAt"`
+	Key               string            `json:"key"`
+	Name              string            `json:"name"`
+	Param             PluginParamFields `json:"param"`
+	Scope             *[]string         `json:"scope,omitempty"`
+	Loading           bool              `json:"loading,omitempty"`
+	Meta              map[string]any    `json:"meta"`
+	Stream            bool              `json:"stream"`
+	Callback          string            `json:"callback"`
+	AgentID           string            `json:"agentId"`
+	ChatID            string            `json:"chatId"`
+	Model             string            `json:"model"`
+	Thinking          bool              `json:"thinking"`
+	ReasoningEffort   string            `json:"reasoning_effort"`
+	CapabilityEnabled bool              `json:"capability_enabled"`
+	CapabilityLevel   string            `json:"capability_level"`
+	Verify            bool              `json:"verify"`
+	RouterDisable     bool              `json:"router_disable"`
+	CreatedAt         string            `json:"createdAt"`
+	UpdatedAt         string            `json:"updatedAt"`
 }
 
 type PluginParamField struct {
@@ -132,23 +137,25 @@ func (p PluginInfo) MarshalJSON() ([]byte, error) {
 
 func (p PluginMetaInfo) MarshalJSON() ([]byte, error) {
 	return json.Marshal(pluginMetaInfoJSON{
-		Key:             p.Key,
-		Name:            p.Name,
-		Param:           p.Param,
-		Scope:           scopeJSONField(p.Scope),
-		Loading:         p.Loading,
-		Meta:            p.Meta,
-		Stream:          p.Stream,
-		Callback:        p.Callback,
-		AgentID:         p.AgentID,
-		ChatID:          p.ChatID,
-		Model:           p.Model,
-		Thinking:        p.Thinking,
-		ReasoningEffort: p.ReasoningEffort,
-		Verify:          p.Verify,
-		RouterDisable:   p.RouterDisable,
-		CreatedAt:       p.CreatedAt,
-		UpdatedAt:       p.UpdatedAt,
+		Key:               p.Key,
+		Name:              p.Name,
+		Param:             p.Param,
+		Scope:             scopeJSONField(p.Scope),
+		Loading:           p.Loading,
+		Meta:              p.Meta,
+		Stream:            p.Stream,
+		Callback:          p.Callback,
+		AgentID:           p.AgentID,
+		ChatID:            p.ChatID,
+		Model:             p.Model,
+		Thinking:          p.Thinking,
+		ReasoningEffort:   p.ReasoningEffort,
+		CapabilityEnabled: p.CapabilityEnabled,
+		CapabilityLevel:   p.CapabilityLevel,
+		Verify:            p.Verify,
+		RouterDisable:     p.RouterDisable,
+		CreatedAt:         p.CreatedAt,
+		UpdatedAt:         p.UpdatedAt,
 	})
 }
 
@@ -384,23 +391,25 @@ func listPluginMetaItems(svc *Service, items []PluginInfo) ([]PluginMetaInfo, er
 			config.Meta = map[string]any{}
 		}
 		out = append(out, PluginMetaInfo{
-			Key:             item.Key,
-			Name:            item.Name,
-			Param:           item.Param,
-			Scope:           item.Scope,
-			Loading:         item.Loading,
-			Meta:            config.Meta,
-			Stream:          config.Stream,
-			Callback:        config.Callback,
-			AgentID:         config.AgentID,
-			ChatID:          config.ChatID,
-			Model:           config.Model,
-			Thinking:        config.Thinking,
-			ReasoningEffort: config.ReasoningEffort,
-			Verify:          config.Verify,
-			RouterDisable:   config.RouterDisable,
-			CreatedAt:       config.CreatedAt,
-			UpdatedAt:       config.UpdatedAt,
+			Key:               item.Key,
+			Name:              item.Name,
+			Param:             item.Param,
+			Scope:             item.Scope,
+			Loading:           item.Loading,
+			Meta:              config.Meta,
+			Stream:            config.Stream,
+			Callback:          config.Callback,
+			AgentID:           config.AgentID,
+			ChatID:            config.ChatID,
+			Model:             config.Model,
+			Thinking:          config.Thinking,
+			ReasoningEffort:   config.ReasoningEffort,
+			CapabilityEnabled: config.CapabilityEnabled,
+			CapabilityLevel:   config.CapabilityLevel,
+			Verify:            config.Verify,
+			RouterDisable:     config.RouterDisable,
+			CreatedAt:         config.CreatedAt,
+			UpdatedAt:         config.UpdatedAt,
 		})
 	}
 	return out, nil
@@ -702,20 +711,24 @@ func UpsertPluginConfigWithService(svc *Service, input MetaInput) (*Meta, error)
 	streamValue := normalized.Stream
 	thinkingValue := normalized.Thinking
 	reasoningEffortValue := normalized.ReasoningEffort
+	capabilityEnabledValue := normalized.CapabilityEnabled
+	capabilityLevelValue := normalized.CapabilityLevel
 	verifyValue := normalized.Verify
 	routerDisableValue := normalized.RouterDisable
 
 	item, err = svc.UpdateMeta(normalized.Key, MetaUpdate{
-		Meta:            &metaValue,
-		Stream:          &streamValue,
-		Callback:        &callbackValue,
-		AgentID:         &agentIDValue,
-		ChatID:          &chatIDValue,
-		Model:           &modelValue,
-		Thinking:        &thinkingValue,
-		ReasoningEffort: &reasoningEffortValue,
-		Verify:          &verifyValue,
-		RouterDisable:   &routerDisableValue,
+		Meta:              &metaValue,
+		Stream:            &streamValue,
+		Callback:          &callbackValue,
+		AgentID:           &agentIDValue,
+		ChatID:            &chatIDValue,
+		Model:             &modelValue,
+		Thinking:          &thinkingValue,
+		ReasoningEffort:   &reasoningEffortValue,
+		CapabilityEnabled: &capabilityEnabledValue,
+		CapabilityLevel:   &capabilityLevelValue,
+		Verify:            &verifyValue,
+		RouterDisable:     &routerDisableValue,
 	})
 	if err != nil {
 		return nil, err
@@ -745,6 +758,7 @@ func normalizePluginConfigInput(input MetaInput, scope []string) (MetaInput, err
 	if !pluginScopeEnabled(scope, "thinking") {
 		input.Thinking = false
 		input.Verify = false
+		input.CapabilityEnabled = false
 	}
 	if !input.Thinking {
 		input.Verify = false
@@ -1431,5 +1445,211 @@ func SetOSExecutableForTest(fn func() (string, error)) func() {
 	}
 	return func() {
 		pluginExecutableResolver = original
+	}
+}
+
+// PluginMetaCache keeps an immutable snapshot for API and Agent metadata
+// consumers. Refresh work is kept off the request path once a snapshot exists.
+type PluginMetaCache struct {
+	mu         sync.Mutex
+	items      []PluginMetaInfo
+	loaded     bool
+	refreshed  time.Time
+	interval   time.Duration
+	ttl        time.Duration
+	refreshing bool
+	done       chan struct{}
+}
+
+func NewPluginMetaCache(interval, ttl time.Duration) *PluginMetaCache {
+	if interval <= 0 {
+		interval = 120 * time.Second
+	}
+	if ttl <= 0 {
+		ttl = 300 * time.Second
+	}
+	return &PluginMetaCache{interval: interval, ttl: ttl}
+}
+
+// Get returns a copy of the latest snapshot. On a cold cache it fetches once;
+// later refreshes are asynchronous and stale data remains available while a
+// refresh is running or has failed.
+func (c *PluginMetaCache) Get(refresh func() ([]PluginMetaInfo, error)) ([]PluginMetaInfo, error) {
+	if c == nil || refresh == nil {
+		return nil, nil
+	}
+	c.mu.Lock()
+	if c.loaded {
+		items := clonePluginMetaItems(c.items)
+		if time.Since(c.refreshed) >= c.interval || time.Since(c.refreshed) >= c.ttl {
+			c.startRefreshLocked(refresh)
+		}
+		c.mu.Unlock()
+		return items, nil
+	}
+	if c.refreshing {
+		done := c.done
+		c.mu.Unlock()
+		if done != nil {
+			<-done
+		}
+		return c.Get(refresh)
+	}
+	c.refreshing = true
+	c.done = make(chan struct{})
+	done := c.done
+	c.mu.Unlock()
+	items, err := refresh()
+	c.finishRefresh(items, err, done)
+	if err != nil {
+		return nil, err
+	}
+	return clonePluginMetaItems(items), nil
+}
+
+// Current returns the latest snapshot without starting synchronous work.
+func (c *PluginMetaCache) Current() ([]PluginMetaInfo, bool) {
+	if c == nil {
+		return nil, false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.loaded {
+		return nil, false
+	}
+	return clonePluginMetaItems(c.items), true
+}
+
+// Refresh runs a refresh synchronously. If another refresh is in progress, it
+// waits for that scan to finish and then performs its own scan so callers that
+// just changed configuration observe the new state before returning.
+func (c *PluginMetaCache) Refresh(refresh func() ([]PluginMetaInfo, error)) ([]PluginMetaInfo, error) {
+	if c == nil || refresh == nil {
+		return nil, nil
+	}
+	for {
+		c.mu.Lock()
+		if c.refreshing {
+			done := c.done
+			c.mu.Unlock()
+			if done != nil {
+				<-done
+			}
+			continue
+		}
+		c.refreshing = true
+		c.done = make(chan struct{})
+		done := c.done
+		c.mu.Unlock()
+		items, err := refresh()
+		c.finishRefresh(items, err, done)
+		if err != nil {
+			return nil, err
+		}
+		return clonePluginMetaItems(items), nil
+	}
+}
+
+// StartRefreshLoop performs an initial background scan and refreshes at the
+// configured interval until ctx is canceled.
+func (c *PluginMetaCache) StartRefreshLoop(ctx context.Context, refresh func() ([]PluginMetaInfo, error)) {
+	if c == nil || refresh == nil {
+		return
+	}
+	interval := c.interval
+	if interval <= 0 {
+		interval = 120 * time.Second
+	}
+	go func() {
+		if _, err := c.Refresh(refresh); err != nil {
+			log.Printf("plugins meta initial refresh failed: %v", err)
+		}
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if _, err := c.Refresh(refresh); err != nil {
+					log.Printf("plugins meta scheduled refresh failed: %v", err)
+				}
+			}
+		}
+	}()
+}
+
+func (c *PluginMetaCache) startRefreshLocked(refresh func() ([]PluginMetaInfo, error)) {
+	if c.refreshing {
+		return
+	}
+	c.refreshing = true
+	c.done = make(chan struct{})
+	done := c.done
+	go func() {
+		items, err := refresh()
+		if err != nil {
+			log.Printf("plugins meta async refresh failed: %v", err)
+		}
+		c.finishRefresh(items, err, done)
+	}()
+}
+
+func (c *PluginMetaCache) finishRefresh(items []PluginMetaInfo, err error, done chan struct{}) {
+	c.mu.Lock()
+	if err == nil {
+		c.items = clonePluginMetaItems(items)
+		c.loaded = true
+		c.refreshed = time.Now()
+	}
+	if c.done == done {
+		c.refreshing = false
+		c.done = nil
+	}
+	if done != nil {
+		close(done)
+	}
+	c.mu.Unlock()
+}
+
+func clonePluginMetaItems(items []PluginMetaInfo) []PluginMetaInfo {
+	if items == nil {
+		return nil
+	}
+	cloned := make([]PluginMetaInfo, len(items))
+	for i, item := range items {
+		cloned[i] = item
+		cloned[i].Param = append(PluginParamFields(nil), item.Param...)
+		cloned[i].Scope = append([]string(nil), item.Scope...)
+		cloned[i].Meta = clonePluginMetaMap(item.Meta)
+	}
+	return cloned
+}
+
+func clonePluginMetaMap(src map[string]any) map[string]any {
+	if src == nil {
+		return nil
+	}
+	dst := make(map[string]any, len(src))
+	for key, value := range src {
+		dst[key] = clonePluginMetaValue(value)
+	}
+	return dst
+}
+
+func clonePluginMetaValue(value any) any {
+	switch typed := value.(type) {
+	case map[string]any:
+		return clonePluginMetaMap(typed)
+	case []any:
+		cloned := make([]any, len(typed))
+		for i := range typed {
+			cloned[i] = clonePluginMetaValue(typed[i])
+		}
+		return cloned
+	case []string:
+		return append([]string(nil), typed...)
+	default:
+		return value
 	}
 }

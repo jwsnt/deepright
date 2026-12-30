@@ -52,16 +52,18 @@ func RunCLIWithService(command string, flags map[string]string, svc *Service, st
 		return 0
 	case "meta-create":
 		item, err := svc.CreateMeta(MetaInput{
-			Key:             FirstValue(flags, "key"),
-			Meta:            FirstValue(flags, "meta"),
-			Stream:          BoolValue(flags, "stream", false),
-			Callback:        FirstValue(flags, "callback"),
-			AgentID:         FirstValue(flags, "agent", "agentId"),
-			ChatID:          FirstValue(flags, "chat", "chatId"),
-			Model:           FirstValue(flags, "model"),
-			Thinking:        BoolValue(flags, "thinking", false),
-			ReasoningEffort: FirstValue(flags, "reasoning_effort"),
-			RouterDisable:   ResolveRouterDisableFlag(flags, true),
+			Key:               FirstValue(flags, "key"),
+			Meta:              FirstValue(flags, "meta"),
+			Stream:            BoolValue(flags, "stream", false),
+			Callback:          FirstValue(flags, "callback"),
+			AgentID:           FirstValue(flags, "agent", "agentId"),
+			ChatID:            FirstValue(flags, "chat", "chatId"),
+			Model:             FirstValue(flags, "model"),
+			Thinking:          BoolValue(flags, "thinking", false),
+			ReasoningEffort:   FirstValue(flags, "reasoning_effort"),
+			CapabilityEnabled: BoolValue(flags, "capability_enabled", false),
+			CapabilityLevel:   normalizeCapabilityLevel(FirstValue(flags, "capability_level")),
+			RouterDisable:     ResolveRouterDisableFlag(flags, true),
 		})
 		if err != nil {
 			fmt.Fprintln(stderr, err.Error())
@@ -99,6 +101,18 @@ func RunCLIWithService(command string, flags map[string]string, svc *Service, st
 		if _, ok := flags["thinking"]; ok {
 			thinking := BoolValue(flags, "thinking", false)
 			patch.Thinking = &thinking
+		}
+		if _, ok := flags["reasoning_effort"]; ok {
+			reasoningEffort := FirstValue(flags, "reasoning_effort")
+			patch.ReasoningEffort = &reasoningEffort
+		}
+		if _, ok := flags["capability_enabled"]; ok {
+			capabilityEnabled := BoolValue(flags, "capability_enabled", false)
+			patch.CapabilityEnabled = &capabilityEnabled
+		}
+		if _, ok := flags["capability_level"]; ok {
+			capabilityLevel := normalizeCapabilityLevel(FirstValue(flags, "capability_level"))
+			patch.CapabilityLevel = &capabilityLevel
 		}
 		if value, ok := ResolveRouterDisablePatch(flags); ok {
 			patch.RouterDisable = &value

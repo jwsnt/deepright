@@ -77,6 +77,18 @@ cd /path/to/deepright/cli/module/integration
 ./integration backup-clean [--agent-dir 路径] [--archive-after 24h] [--delete-after 72h]
 ```
 
+`integration stop` 不带 `--pid-file` 时，会先检查 `config/config.json` 中配置的 PID 路径，再按当前系统查找默认路径，并兼容旧启动器留下的应用/可执行文件目录 PID。macOS 默认运行目录为 `~/Library/Containers/cn.deepright.integration/Data/Library/Application Support/deepright`，Windows WSL 为 `~/deepright`；原生 Linux 和 Windows 使用当前应用或可执行文件目录。显式提供 `--pid-file` 时只查找指定路径。
+
+仅运行 `cli/get` 轮询、不启动 HTTP 主服务时，可使用：
+
+```bash
+./integration serve --cli_only
+# 或在后台启动
+./integration start --cli_only
+```
+
+后台模式可通过 `./integration stop` 停止；该模式不会启动 HTTP 服务或打开浏览器。
+
 如果你沿用本次迭代的默认目录约定，也可以显式写成：
 
 ```bash
@@ -358,7 +370,7 @@ SSE 在开始、正常完成及异常结束时都会立即重算；上游错误�
 | `--device` | 否 | 自动生成 | 设备ID | 共享 |
 | `--agent-cache` | 否 | `120000` | Agent 元数据缓存 TTL（毫秒） | 共享 |
 | `--site` | 否 | `./site` | 静态站点目录；默认取当前应用目录下的 `site` | static |
-| `--pid-file` | 否 | 默认当前应用目录下的 `integration.pid`；WSL 下为 `~/deepright/integration.pid` | 后台启动时使用的 PID 文件路径 | integration 生命周期 |
+| `--pid-file` | 否 | macOS：用户运行目录；WSL：`~/deepright/integration.pid`；其他平台：当前应用或可执行文件目录 | 后台启动时使用的 PID 文件路径；`stop` 未传此参数时会自动查找默认路径 | integration 生命周期 |
 | `--log-file` | 否 | 默认当前应用目录下的 `integration.log`；WSL 下为 `~/deepright/integration.log` | 后台启动时写入的日志文件路径 | integration 生命周期 |
 
 | `--connect_timeout` | 否 | `15000` | 上游服务连接超时（毫秒） | proxy |
@@ -1404,7 +1416,7 @@ cd /path/to/deepright/cli/module/integration
 ./integration env --name deviceId
 ```
 
-命令无需 `--agent`，有值时输出 `deviceId=<值>`。常驻服务运行时返回的值与 `GET /api/deviceId` 一致；服务未运行时优先读取已保存的 DeviceID，再读取主配置 `device`，均不可用时不输出内容。
+命令无需 `--agent`，有值时输出 `deviceId=<值>`。普通 `./integration env --agent cfg` 的默认输出也会包含当前有效 DeviceID。常驻服务运行时返回的值与 `GET /api/deviceId` 一致；服务未运行时优先读取已保存的 DeviceID，再读取主配置 `device`，均不可用时省略该字段。
 完整说明见 [iteration/20261230-2/USER_GUIDE.md](iteration/20261230-2/USER_GUIDE.md)。
 
 Integration CLI 根帮助和命令帮助均使用英文。运行 `./integration help` 查看命令列表，或在支持的命令后使用 `--help` / `-h` 查看参数说明。
