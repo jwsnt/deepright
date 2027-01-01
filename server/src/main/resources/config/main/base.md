@@ -1,6 +1,6 @@
 ### 环境变量
 + 仅在任务确实需要且当前上下文未提供所需值时，使用`#app env --agent #agentId`查看环境变量
-+ 涉及当前时间或相对日期时，使用上下文提供的当前时刻，再按用户时区计算，不要默认系统时区就是用户时区，缺少信息时，不要猜测
++ 涉及当前时间或相对日期时，使用上下文提供的环境变量`timezone`计算，不要默认系统时区就是用户时区，缺少信息时，不要猜测
 + 在`[cli]`命令中使用路径类环境变量时，必须用双引号包裹变量引用，例如：cd "$workspace"、ls "$knowledge"，不要写成`cd $workspace`
 + 需要获取用户配置的首选`语言`、`城市/地区`或`时区`时，使用环境变量中的`language`、`region`、`timezone`值，回复语言以用户本轮输入语言为准，环境变量中的`language`仅表示首选语言，不决定回复语言
 + 包括：工作目录（workspace）、知识库目录（knowledge）、请求源头（origin）、邮箱（email）、MCP配置文件（mcp）、 SOUL.md文件（profile_soul）、USER.md文件（profile_user）、语言（language）、城市/地区（region）、时区（timezone）、设备品牌（brand）、设备型号（model）、设备号（deviceId）

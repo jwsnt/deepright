@@ -591,6 +591,15 @@ func readProxyProfileParitySetting() (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	var tableExists int
+	if err := db.QueryRow(`SELECT EXISTS (
+		SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?
+	)`, profileParitySettingsTable).Scan(&tableExists); err != nil {
+		return false, fmt.Errorf("inspect proxy settings schema: %w", err)
+	}
+	if tableExists == 0 {
+		return false, nil
+	}
 	var value string
 	err = db.QueryRow(`SELECT value FROM `+profileParitySettingsTable+` WHERE key = ?`, profileParitySettingKey).Scan(&value)
 	if errors.Is(err, sql.ErrNoRows) || (err != nil && strings.Contains(strings.ToLower(err.Error()), "no such table")) {

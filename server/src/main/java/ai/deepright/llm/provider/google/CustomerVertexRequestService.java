@@ -89,13 +89,13 @@ public class CustomerVertexRequestService extends VertexRequestService {
         @Value("${vertex.model.multiInput:gemini-4-hydrogen}")
         protected String multiInput;
 
-        @Value("${vertex.model.thinking:gemini-4-neon}")
+        @Value("${vertex.model.thinking:gemini-4-argon}")
         protected String thinking;
 
         @Value("${vertex.model.fast:gemini-4-hydrogen}")
         protected String fast;
 
-        @Value("${vertex.model.base:gemini-4-carbon}")
+        @Value("${vertex.model.base:gemini-helium}")
         protected String base;
 
         @Value("${vertex.model.rate:0.65}")

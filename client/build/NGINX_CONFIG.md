@@ -41,9 +41,9 @@
 
 | 443 上的路径 | 转发目标 | 用途 |
 |---|---|---|
-| `/site`、`/site/...` | `https://127.0.0.1:57896` 的相同路径 | Integration 网页 |
+| `/site`、`/site/...` | `integration_57896`（`https://127.0.0.1:57896`）的相同路径 | Integration 网页 |
 | `/api`、`/api/...` | 同上 | Integration API |
-| `/v1`、其他 `/v1/...` | `https://127.0.0.1:57896` | Integration API；聊天精确路径除外 |
+| `/v1`、其他 `/v1/...` | `integration_57896`（`https://127.0.0.1:57896`） | Integration API；聊天精确路径除外 |
 | 精确路径 `/v1/chat/completions` | `http://backend_9998` | Java 服务聊天 SSE 接口 |
 | `/knowledge`、`/knowledge/...`、`/knowledge_lastUpdate`、`/knowledge_path` | 同上 | Integration 知识库接口 |
 | `/skills_warning`、`/mcp_warning`、`/file/lastUpdate`、`/install_app`、`/log_round`、`/log_skill`、`/log_skill_status`、`/launch` | 同上 | Integration 页面调用的根路径接口 |
@@ -61,7 +61,7 @@ sudo chown -R ubuntu:ubuntu /home/ubuntu/DeepRight-linux-x86_64-RELEASE_DIR
 sudo chmod +x /home/ubuntu/DeepRight-linux-x86_64-RELEASE_DIR/integration
 ```
 
-创建 `/etc/systemd/system/deepright-integration.service`。将示例中的 `RELEASE_DIR` 替换成真实目录名：
+创建 `/etc/systemd/system/deepright-integration.service`。将示例中的 `RELEASE_DIR` 替换成真实目录名。此示例假设 Integration 与 Java 服务同机，因此 `--host` 指向本机 `9998`；分机部署时按下一节改为对应的公网域名或 Java 内网地址：
 
 ```ini
 [Unit]
@@ -75,7 +75,7 @@ User=ubuntu
 Group=ubuntu
 WorkingDirectory=/home/ubuntu/DeepRight-linux-x86_64-RELEASE_DIR
 Environment=HOME=/home/ubuntu
-ExecStart=/home/ubuntu/DeepRight-linux-x86_64-RELEASE_DIR/integration serve --port=57897 --cooperation_config=true --cooperation_default=true
+ExecStart=/home/ubuntu/DeepRight-linux-x86_64-RELEASE_DIR/integration serve --port=57897 --host=http://127.0.0.1:9998 --cooperation_config=true --cooperation_default=true
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=30
@@ -122,9 +122,14 @@ sudo -u ubuntu ./integration host get --addr http://127.0.0.1:57897
 /etc/nginx/sites-available/deepright-integration
 ```
 
-当前 `sites-enabled/deepright-integration` 指向该文件。核心配置如下；如果新设备上的站点文件已有其他配置，只添加缺少的 `server` 块，避免重复监听：
+当前 `sites-enabled/deepright-integration` 指向该文件。该文件由 Nginx 的 `http` 上下文加载，因此可在 `server` 块之前定义 upstream。保留或添加 `integration_57897` upstream，再配置 TLS `server` 块：
 
 ```nginx
+upstream integration_57897 {
+    server 127.0.0.1:57897;
+    keepalive 32;
+}
+
 server {
     listen 57896 ssl;
     listen [::]:57896 ssl;
@@ -140,7 +145,7 @@ server {
     client_max_body_size 50m;
 
     location / {
-        proxy_pass http://127.0.0.1:57897;
+        proxy_pass http://integration_57897;
         proxy_http_version 1.1;
         proxy_set_header Connection "";
         proxy_set_header Host $http_host;
@@ -184,7 +189,7 @@ server {
     client_max_body_size 50m;
 
     location / {
-        proxy_pass http://127.0.0.1:57897;
+        proxy_pass http://integration_57897;
         proxy_http_version 1.1;
         proxy_set_header Connection "";
         proxy_set_header Host $http_host;
@@ -211,7 +216,7 @@ server {
 ```sh
 sudo install -d /etc/nginx/snippets
 sudo tee /etc/nginx/snippets/deepright-integration-upstream.conf >/dev/null <<'EOF'
-proxy_pass https://127.0.0.1:57896;
+proxy_pass https://integration_57896;
 proxy_ssl_server_name on;
 proxy_ssl_name www.deepright.cn;
 proxy_http_version 1.1;
@@ -234,16 +239,21 @@ sudo cp -a /etc/nginx/sites-enabled/deepright /root/deepright.before-integration
 sudo nano /etc/nginx/sites-enabled/deepright
 ```
 
-在现有 `upstream backend_9998` 中确认 Java 地址和 keepalive 配置正确。该 `upstream` 必须位于 `http` 上下文，不能放进 `server` 块；若已存在则修改原有块，不要重复定义：
+在现有 `upstream backend_9998` 中确认 Java 地址和 keepalive 配置正确，并定义 `integration_57896` upstream。两者都必须位于 `http` 上下文，不能放进 `server` 块；若已存在则修改原有块，不要重复定义：
 
 ```nginx
 upstream backend_9998 {
     server 127.0.0.1:9998;
     keepalive 32;
 }
+
+upstream integration_57896 {
+    server 127.0.0.1:57896;
+    keepalive 32;
+}
 ```
 
-如果 Java 与 Nginx 不在同一台机器，将 `server` 地址替换为 Java 服务可达的内网地址。
+如果 Java 与 Nginx 不在同一台机器，将 `backend_9998` 的地址替换为 Java 服务可达的内网地址。如果 Integration Nginx 与公网 Nginx 分机部署，将 `integration_57896` 的地址替换为 Integration 主机的内网 IP 和 `57896` 端口。
 
 ```nginx
 # /site 和 /api：保留同一路径转发
@@ -308,7 +318,9 @@ location ~ ^/(knowledge(/.*)?|knowledge_lastUpdate|knowledge_path|skills_warning
 
 ### `/v1/chat/completions` 的 SSE 等待与超时
 
-该接口持续返回 SSE 数据。精确 `location` 把请求直接发往 Java upstream `backend_9998`，其中 `keepalive 32` 与 `proxy_http_version 1.1`、`proxy_set_header Connection ""` 配合复用 HTTP 上游连接。`proxy_buffering off` 和 `chunked_transfer_encoding on` 保持流式传输。精确路径优先于通用 `/v1/` Integration location。
+该接口持续返回 SSE 数据。精确 `location` 把请求直接发往 Java upstream `backend_9998`；`keepalive 32` 与 `proxy_http_version 1.1`、`proxy_set_header Connection ""` 配合复用 HTTP 上游连接。`proxy_buffering off` 和 `chunked_transfer_encoding on` 保持流式传输。精确路径优先于通用 `/v1/` Integration location。
+
+`/api/chat/completions` 命中 `/api/` 规则，先到 `integration_57896`，再由 57896 Nginx 转到 `integration_57897`。这两段 upstream 都配置 `keepalive 32`、HTTP/1.1 和空 `Connection` 头；两层均关闭响应缓冲并设置 43200 秒读取超时。该超时限制上游连续无数据的间隔，不限制 SSE 响应总时长。keepalive pool 用于复用空闲连接；SSE 流持续期间由未缓冲的 HTTP/1.1 代理连接承载。
 
 精确路径直达 Java 后，443 入口的 `proxy_read_timeout 600s` 表示上游连续 10 分钟没有新数据时断开，是读取间隔的空闲时限，不是完整响应总时长；持续到达的 SSE 数据不会因总时长而中断。`proxy_connect_timeout 60s` 限制建立连接，`proxy_send_timeout 600s` 限制向上游连续写入的空闲时间。该请求不经过 57896/57897 这一层的代理超时。
 

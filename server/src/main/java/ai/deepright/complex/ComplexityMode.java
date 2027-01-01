@@ -7,11 +7,11 @@ import lombok.Getter;
 @AllArgsConstructor
 public enum ComplexityMode {
 
-    DEEP_THINKING("DEEP_THINKING", 0.65D),
+    DEEP_THINKING("DEEP_THINKING", 0.75D),
 
-    TASK_PLANNING("TASK_PLANNING", 0.55D),
+    TASK_PLANNING("TASK_PLANNING", 0.70D),
 
-    FAST_REPLY("FAST_REPLY", 0.45D);
+    FAST_REPLY("FAST_REPLY", 0.65D);
 
     private final String code;
 

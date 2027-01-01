@@ -86,16 +86,16 @@ public class CustomerGeminiRequestService extends GeminiRequestService {
         @Value("${gemini.model.multiOutput:gemini-nano-banana-3}")
         protected String multiOutput;
 
-        @Value("${gemini.model.multiInput:gemini-4-neon}")
+        @Value("${gemini.model.multiInput:gemini-4-hydrogen}")
         protected String multiInput;
 
-        @Value("${gemini.model.thinking:gemini-4-neon}")
+        @Value("${gemini.model.thinking:gemini-4-argon}")
         protected String thinking;
 
-        @Value("${gemini.model.fast:gemini-4-carbon}")
+        @Value("${gemini.model.fast:gemini-4-hydrogen}")
         protected String fast;
 
-        @Value("${gemini.model.base:gemini-4-neon}")
+        @Value("${gemini.model.base:gemini-helium}")
         protected String base;
 
         @Value("${gemini.model.rate:0.65}")

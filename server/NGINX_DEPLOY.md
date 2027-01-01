@@ -11,10 +11,11 @@
             ├─ /v1/chat/completions、/cli/get、/cli/pub、/data ────────────┐
             ├─ 静态文件未命中后的 @backend ─────────┤
             │                                        ▼
-            │                              Java server 127.0.0.1:9998
+            │                              backend_9998 → Java 127.0.0.1:9998
             │
             └─ /site、/api、其他 /v1 路径、Integration 根路径接口
-                 └─ HTTPS 127.0.0.1:57896 → Integration HTTP 127.0.0.1:57897
+                 └─ integration_57896 → HTTPS :57896
+                      └─ integration_57897 → HTTP 127.0.0.1:57897
 ```
 
 线上 Nginx 的 `upstream backend_9998` 指向 `127.0.0.1:9998`。Java 服务默认端口来自 `right-global.properties` 的 `chat.http.port`，默认值为 `9998`；默认绑定地址是 `0.0.0.0`。当前线上进程因此监听所有网卡上的 `9998`，但 Nginx 只通过回环地址连接。新部署若 Nginx 和 Java 在同一台机器，建议把 `CHAT_HTTP_BINDING` 设为 `127.0.0.1`，并且不要在云安全组或主机防火墙开放公网 `9998`。
@@ -146,7 +147,7 @@ sudo cp -a /etc/nginx/sites-enabled/deepright \
 sudo nano /etc/nginx/sites-enabled/deepright
 ```
 
-在 `http` 上下文（当前该文件由 Nginx 的 `http` 配置 include）确认存在以下 upstream。不要把它放进 `server` 块：
+在 `http` 上下文（当前该文件由 Nginx 的 `http` 配置 include）确认存在 Java upstream。不要把它放进 `server` 块：
 
 ```nginx
 upstream backend_9998 {
@@ -154,6 +155,8 @@ upstream backend_9998 {
     keepalive 32;
 }
 ```
+
+当前同一台 Nginx 也提供客户端 Integration 路由：公网 443 的 `integration_57896` upstream 指向本机 TLS `57896`，并配置 `keepalive 32`；Integration Nginx 的 `integration_57897` upstream 指向 HTTP `127.0.0.1:57897`，也配置 `keepalive 32`。这两条是客户端到 Integration 的路径，部署 Java server 时保留现有定义，不要重复创建或改成 `backend_9998`。
 
 以下位置需要位于现有 `server_name www.deepright.cn` 的 443 `server` 块内。保留已有 TLS 证书、`root /var/www/html`、静态目录和其他 Integration `location`；只在缺失时补充服务端位置，不要用此片段覆盖整个站点：
 
@@ -256,7 +259,11 @@ location @backend {
 
 `proxy_pass` 不附加 URI，因此 `/cli/get`、`/cli/pub`、`/data` 和回退请求会把原路径传给 Java 服务。静态文件存在时，`try_files` 先由 `/var/www/html` 提供；只有文件不存在时才进入 `@backend`。`proxy_read_timeout` 是两次上游读取之间的空闲间隔，不是完整请求总时长。`/cli/get` 和 `/cli/pub` SSE 每 300 秒无上游数据会被 Nginx 断开；`/v1/chat/completions` SSE 的空闲上限是 600 秒；`/data` 的空闲上限是 1200 秒，普通回退请求是 43200 秒。
 
-线上 `/site`、`/api`、通用 `/v1` 路径以及 `/knowledge`、`/skills_warning`、`/mcp_warning`、`/file/lastUpdate` 等根路径接口转到 `https://127.0.0.1:57896`，再由 Integration Nginx 转发到 `127.0.0.1:57897`。`/v1/chat/completions` 使用精确 location，直达 Java `backend_9998`；不要让该精确路径落入通用 `/v1/` Integration location。
+线上 `/site`、`/api`、通用 `/v1` 路径以及 `/knowledge`、`/skills_warning`、`/mcp_warning`、`/file/lastUpdate` 等根路径接口走 `integration_57896`（当前目标 `https://127.0.0.1:57896`），再由 Integration Nginx 的 `integration_57897` 转发到 `127.0.0.1:57897`。`/v1/chat/completions` 使用精确 location，直达 Java `backend_9998`；不要让该精确路径落入通用 `/v1/` Integration location。
+
+`/api/chat/completions` 是客户端 Integration 的 SSE 接口，匹配 `/api/` 并走 `integration_57896` → `integration_57897`；两段代理均使用 HTTP/1.1、`Connection ""`、`proxy_buffering off` 和 `keepalive 32`，读取空闲超时为 43200 秒。`/v1/chat/completions` 是 Java SSE 接口，走 `backend_9998` 的 `keepalive 32` upstream，HTTP/1.1、`Connection ""`、关闭缓冲，读取空闲超时为 600 秒。读取超时是上游连续无数据的空闲上限，不是完整 SSE 响应的总时长。
+
+客户端 Integration 的 systemd、TLS 57896 入口和 `/api`、`/site` 路由部署步骤见 [客户端 Nginx 部署文档](../client/build/NGINX_CONFIG.md)。
 
 浏览器聊天链路是 Nginx 443 → Java server `127.0.0.1:9998`。本地 HTML → Integration 使用 `/api/chat/completions`；Integration 向服务端提交 `/v1/chat/completions`，不再经过线上 Integration，因此不会用服务器 Integration 的设备 ID 覆盖客户端 ID。线上 Integration 的内部上游 host 仍为 `http://127.0.0.1:9998`，供它自己的任务使用。
 
