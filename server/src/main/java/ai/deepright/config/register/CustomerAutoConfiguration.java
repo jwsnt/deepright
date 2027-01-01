@@ -8,4 +8,5 @@ import org.springframework.context.annotation.Import;
 @AutoConfigureBefore(ai.open.right.AutoConfiguration.class)
 @Import(CustomerConfigurationRegistrar.class)
 public class CustomerAutoConfiguration {
+
 }

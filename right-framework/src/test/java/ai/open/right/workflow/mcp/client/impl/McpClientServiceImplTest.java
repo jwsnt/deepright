@@ -167,6 +167,76 @@ public class McpClientServiceImplTest {
     }
 
     @Test
+    public void toolsListUsesRemotePrefixWhenProvided() throws Exception {
+        Map<String, Object> tool = new HashMap<>();
+        tool.put("name", "tool");
+        tool.put("prefix", "remote:");
+        tool.put("description", "Remote tool description");
+
+        ProviderFunCall funCall = this.toolsFunCallFromResponse("mcp-server", tool);
+
+        Assert.assertEquals(ObjectBuilder.buildNamesService().encode(
+                NamesService.PREFIX_TOOLS, "mcp-server", "tool"), funCall.getName());
+        Assert.assertEquals("[remote:]", funCall.getPrefix());
+        Assert.assertEquals("Remote tool description", funCall.getDescription());
+    }
+
+    @Test
+    public void toolsListUsesBracketedClientNameWhenRemotePrefixIsMissing() throws Exception {
+        Map<String, Object> tool = new HashMap<>();
+        tool.put("name", "tool");
+
+        Assert.assertEquals("[mcp-server]", this.toolsFunCallFromResponse("mcp-server", tool).getPrefix());
+    }
+
+    @Test
+    public void toolsListOmitsPrefixWhenRemotePrefixIsEmpty() throws Exception {
+        Map<String, Object> tool = new HashMap<>();
+        tool.put("name", "tool");
+        tool.put("prefix", "");
+
+        Assert.assertNull(this.toolsFunCallFromResponse("mcp-server", tool).getPrefix());
+    }
+
+    private ProviderFunCall toolsFunCallFromResponse(String clientName, Map<String, Object> tool) throws Exception {
+        McpClientServiceImpl service = new McpClientServiceImpl();
+        ExecutorService executorService = Executors.newSingleThreadExecutor();
+        service.setExecutorService(executorService);
+        service.setNamesService(ObjectBuilder.buildNamesService());
+        service.setBorrow(1000);
+
+        McpClient mcpClient = EasyMock.createMock(McpClient.class);
+        EasyMock.expect(mcpClient.check()).andReturn(mcpClient).once();
+        Map<String, Object> response = Collections.singletonMap("tools", Collections.singletonList(tool));
+        EasyMock.expect(mcpClient.toolsList(EasyMock.anyObject(McpDimension.class))).andReturn(response).once();
+        EasyMock.replay(mcpClient);
+
+        GenericObjectPoolConfig<McpClient> poolConfig = new GenericObjectPoolConfig<>();
+        poolConfig.setMaxTotal(1);
+        GenericObjectPool<McpClient> pool = new GenericObjectPool<McpClient>(new BasePooledObjectFactory<McpClient>() {
+            @Override
+            public McpClient create() {
+                return mcpClient;
+            }
+
+            @Override
+            public PooledObject<McpClient> wrap(McpClient client) {
+                return new DefaultPooledObject<McpClient>(client);
+            }
+        }, poolConfig);
+        service.getClients().put(clientName, McpClientServiceImpl.McpConfig.builder().client(pool).timeout(1000).build());
+
+        try {
+            List<ProviderFunCall> funCalls = service.toolsList(clientName, McpDimension.builder().build());
+            EasyMock.verify(mcpClient);
+            return funCalls.get(0);
+        } finally {
+            service.destroy();
+            executorService.shutdownNow();
+        }
+    }
+
+    @Test
     public void testClientFactoryRoutesHttpTypesCaseInsensitivelyWithRootLocale() throws Exception {
         Locale originalLocale = Locale.getDefault();
         try {
@@ -216,7 +286,7 @@ public class McpClientServiceImplTest {
         EasyMock.replay(eventListenerService);
         mcpClientService.setEventListener(eventListenerService);
         Assert.assertEquals(executorService, mcpClientService.getExecutorService());
-        String expect = "[{\"properties\":{\"sql\":{\"type\":\"string\"}},\"required\":[\"sql\"],\"description\":\"Execute SQL queries safely\",\"refer\":false,\"type\":\"function\",\"name\":\"Tools_DCxDzTDhRgCghRTjCyyTQDBSAjSRxwDj\"}]";
+        String expect = "[{\"properties\":{\"sql\":{\"type\":\"string\"}},\"required\":[\"sql\"],\"description\":\"Execute SQL queries safely\",\"prefix\":\"[SQLite Explorer]\",\"refer\":false,\"type\":\"function\",\"name\":\"Tools_DCxDzTDhRgCghRTjCyyTQDBSAjSRxwDj\"}]";
         McpDimension mcpDimension = McpDimension.builder().build();
         Assert.assertEquals(expect, JsonUtils.write(mcpClientService.toolsList("SQLite Explorer", mcpDimension)));
         try {
@@ -302,6 +372,7 @@ public class McpClientServiceImplTest {
         GenericObjectPool pool = EasyMock.createMock(GenericObjectPool.class);
         McpClient mcpClient = EasyMock.createMock(McpClient.class);
         EasyMock.expect(pool.borrowObject(100L)).andReturn(mcpClient).anyTimes();
+        EasyMock.expect(mcpClient.check()).andReturn(mcpClient).once();
         pool.invalidateObject(mcpClient);
         EasyMock.replay(pool, mcpClient);
         McpClientServiceImpl.McpFuture mcpFuture = new McpClientServiceImpl.McpFuture(pool, 100, "HELLO", null);
@@ -489,6 +560,38 @@ public class McpClientServiceImplTest {
         mcpClientService.destroy();
         executorService.shutdown();
         EasyMock.verify(eventListenerService);
+    }
+
+    @Test
+    public void promptGet_emptyResponseReturnsEmptyHistoryAndNotifiesListener() throws Exception {
+        String clientName = "empty-prompt-client";
+        String promptName = "empty-prompt";
+        McpDimension dimension = McpDimension.builder().build();
+        McpClient mcpClient = EasyMock.createMock(McpClient.class);
+        EasyMock.expect(mcpClient.promptGet(EasyMock.eq(promptName), EasyMock.anyObject(Map.class), EasyMock.same(dimension)))
+                .andReturn(Collections.emptyMap()).once();
+        EasyMock.expect(mcpClient.check()).andReturn(mcpClient).once();
+        EasyMock.replay(mcpClient);
+
+        EventListenerService eventListener = EasyMock.createMock(EventListenerService.class);
+        eventListener.listen(EasyMock.anyObject(Event.class));
+        EasyMock.expectLastCall().once();
+        EasyMock.replay(eventListener);
+
+        McpClientServiceImpl service = serviceWithClient(clientName, mcpClient);
+        service.setEventListener(eventListener);
+        try {
+            McpResult<List<History>> result = service.promptGet(
+                    clientName, promptName, Collections.emptyMap(), null, dimension);
+
+            Assert.assertSame(McpClientServiceImpl.EMPTY_HISTORY, result.getResult());
+            Assert.assertEquals(clientName, result.getClient());
+            Assert.assertEquals(promptName, result.getName());
+        } finally {
+            service.destroy();
+            service.getExecutorService().shutdownNow();
+        }
+        EasyMock.verify(mcpClient, eventListener);
     }
 
     @Test
@@ -983,6 +1086,37 @@ public class McpClientServiceImplTest {
     }
 
     @Test
+    public void resourcesRead_emptyResponseReturnsEmptyContentAndNotifiesListener() throws Exception {
+        String clientName = "empty-resource-client";
+        String uri = "test://empty/resource";
+        McpDimension dimension = McpDimension.builder().build();
+        McpClient mcpClient = EasyMock.createMock(McpClient.class);
+        EasyMock.expect(mcpClient.resourcesRead(EasyMock.eq(uri), EasyMock.same(dimension)))
+                .andReturn(Collections.emptyMap()).once();
+        EasyMock.expect(mcpClient.check()).andReturn(mcpClient).once();
+        EasyMock.replay(mcpClient);
+
+        EventListenerService eventListener = EasyMock.createMock(EventListenerService.class);
+        eventListener.listen(EasyMock.anyObject(Event.class));
+        EasyMock.expectLastCall().once();
+        EasyMock.replay(eventListener);
+
+        McpClientServiceImpl service = serviceWithClient(clientName, mcpClient);
+        service.setEventListener(eventListener);
+        try {
+            McpResult<String> result = service.resourcesRead(clientName, uri, null, dimension);
+
+            Assert.assertEquals("", result.getResult());
+            Assert.assertEquals(clientName, result.getClient());
+            Assert.assertEquals(uri, result.getName());
+        } finally {
+            service.destroy();
+            service.getExecutorService().shutdownNow();
+        }
+        EasyMock.verify(mcpClient, eventListener);
+    }
+
+    @Test
     public void testMultiRolesPrompt() throws Exception {
         ExecutorService executorService = Executors.newFixedThreadPool(1);
         McpClientServiceImpl mcpClientService = new McpClientServiceImpl();
@@ -1146,6 +1280,32 @@ public class McpClientServiceImplTest {
     public void testMcpClientAdditional() {
         McpClientServiceImpl service = new McpClientServiceImpl();
         org.junit.jupiter.api.Assertions.assertNotNull(service);
+    }
+
+    private static McpClientServiceImpl serviceWithClient(String clientName, McpClient mcpClient) {
+        McpClientServiceImpl service = new McpClientServiceImpl();
+        service.setBorrow(1000);
+        service.setExecutorService(Executors.newSingleThreadExecutor());
+
+        GenericObjectPoolConfig<McpClient> poolConfig = new GenericObjectPoolConfig<>();
+        poolConfig.setMaxTotal(1);
+        poolConfig.setMaxIdle(1);
+        GenericObjectPool<McpClient> pool = new GenericObjectPool<>(new BasePooledObjectFactory<McpClient>() {
+            @Override
+            public McpClient create() {
+                return mcpClient;
+            }
+
+            @Override
+            public PooledObject<McpClient> wrap(McpClient client) {
+                return new DefaultPooledObject<>(client);
+            }
+        }, poolConfig);
+        service.getClients().put(clientName, McpClientServiceImpl.McpConfig.builder()
+                .client(pool)
+                .timeout(1000)
+                .build());
+        return service;
     }
 
     /** 返回在 get(timeout, unit) 时抛出 TimeoutException 的 ExecutorService，用于覆盖 catch (TimeoutException) { future.cancel(true); throw e; } */

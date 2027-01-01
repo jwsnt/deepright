@@ -1,5 +1,6 @@
 package ai.open.right.integration.impl;
 
+import ai.open.right.TakeoverException;
 import ai.open.right.context.RedirectContext;
 import ai.open.right.context.UserContext;
 import ai.open.right.integration.RightConfig;
@@ -78,12 +79,12 @@ public class RightServiceImpl implements RightService {
         @JsonIgnore
         protected final RightConfig rightConfig;
 
-        protected final String origianl;
+        protected final String original;
 
         public RightTask(RightConfig rightConfig, Integer timeout) throws Exception {
             // 没指定就使用Nothing，兼容MCP和A2A
             super(rightConfig.getNotifierWriteBack() != null ? rightConfig.getNotifierWriteBack() : new NothingWriteBack(), rightConfig.getSyncCallable(), null, rightConfig.getInterval(), rightConfig.getTimeout(timeout), System.currentTimeMillis());
-            this.origianl = (this.rightConfig = rightConfig).getQuery();
+            this.original = (this.rightConfig = rightConfig).getQuery();
             this.init();
         }
 
@@ -186,17 +187,17 @@ public class RightServiceImpl implements RightService {
 
         @Override
         public String getOriginal() {
-            return this.origianl;
+            return this.original;
         }
 
         @Override
         public String getPrevious() {
-            return this.origianl;
+            return this.original;
         }
 
         @Override
         public String getInitial() {
-            return this.origianl;
+            return this.original;
         }
 
         @Override
@@ -423,6 +424,13 @@ public class RightServiceImpl implements RightService {
 
         @Override
         public void writeSource(Segment segment) throws Exception {
+            if (TakeoverException.isTakeover(segment.getCode())) {
+                // Takeover阻断
+                if (log.isDebugEnabled()) {
+                    log.debug("The takeover response will be ignored");
+                }
+                return;
+            }
             if (this.rightConfig.getNotifierWriteBack() != null) {
                 // A2A转发
                 super.writeSource(segment);

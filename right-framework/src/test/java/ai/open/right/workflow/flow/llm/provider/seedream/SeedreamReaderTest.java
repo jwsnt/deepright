@@ -52,7 +52,7 @@ class SeedreamReaderTest {
         // 验证初始化结果
         assertNotNull(reader, "Reader should not be null");
         assertEquals(request, reader.getRequest(), "Request should be correctly set");
-        assertEquals(callback, reader.getProviderReaderCallback().getLlmCallback(), "LLMCallback should be correctly set");
+        assertEquals(callback, reader.getProviderReaderCallback().getCallback(), "LLMCallback should be correctly set");
         assertEquals(notifierService, reader.getProviderReaderCallback().getNotifierService(), "NotifierService should be correctly set");
         assertEquals(eventListenerService, reader.getEventListenerService(), "EventListenerService should be correctly set");
         assertEquals(buffer.intValue(), reader.getByteBuffer().capacity(), "ByteBuffer capacity should match buffer size");

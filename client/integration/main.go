@@ -525,6 +525,9 @@ func readAgentRouterRemote(agentDir, deviceID, agentID string, ttl time.Duration
 }
 
 const integrationMCPParseWarning = "MCP 配置必须是有内容的 JSON 对象或数组"
+const integrationMCPConfigWarning = "请检查服务类型、必填字段和可用系统命令"
+const integrationMCPTimeoutWarning = "MCP 服务未配置有效的 connect/read 超时"
+const integrationMCPFileReadWarning = "无法读取 MCP 配置文件"
 
 type integrationMCPConfig struct {
 	interval    time.Duration
@@ -589,7 +592,7 @@ func integrationMCPFileResult(agentID, workspace, defaultPath string) integratio
 		return integrationMCPFileResultFromData(agentID, agentPath, "mcp.json", agentData)
 	}
 	if !errors.Is(err, os.ErrNotExist) {
-		return integrationMCPAgentResult{}
+		return integrationMCPWarningResult(agentID, "mcp.json", integrationMCPFileReadWarning)
 	}
 	defaultPath = strings.TrimSpace(defaultPath)
 	if defaultPath == "" {
@@ -600,6 +603,9 @@ func integrationMCPFileResult(agentID, workspace, defaultPath string) integratio
 	}
 	data, err := os.ReadFile(defaultPath)
 	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			return integrationMCPWarningResult(agentID, "mcp.json", integrationMCPFileReadWarning)
+		}
 		return integrationMCPAgentResult{}
 	}
 	return integrationMCPFileResultFromData(agentID, defaultPath, "mcp.json", data)
@@ -610,26 +616,72 @@ func integrationMCPFileResultFromData(agentID, filePath, displayPath string, dat
 		return integrationMCPAgentResult{}
 	}
 	var parsed interface{}
-	if err := json.Unmarshal(data, &parsed); err == nil {
-		switch value := parsed.(type) {
-		case map[string]interface{}:
-			if len(value) > 0 {
-				return integrationMCPAgentResult{metadataPath: filePath}
-			}
-			return integrationMCPAgentResult{}
-		case []interface{}:
-			if len(value) > 0 {
-				return integrationMCPAgentResult{metadataPath: filePath}
-			}
+	if err := json.Unmarshal(data, &parsed); err != nil {
+		return integrationMCPWarningResult(agentID, displayPath, integrationMCPParseWarning)
+	}
+	switch value := parsed.(type) {
+	case map[string]interface{}:
+		if len(value) == 0 {
 			return integrationMCPAgentResult{}
 		}
+	case []interface{}:
+		if len(value) == 0 {
+			return integrationMCPAgentResult{}
+		}
+	default:
+		return integrationMCPWarningResult(agentID, displayPath, integrationMCPParseWarning)
 	}
+	if reason := integrationMCPServiceConfigWarning(data); reason != "" {
+		return integrationMCPWarningResult(agentID, displayPath, reason)
+	}
+	return integrationMCPAgentResult{metadataPath: filePath}
+}
+
+func integrationMCPWarningResult(agentID, displayPath, reason string) integrationMCPAgentResult {
 	return integrationMCPAgentResult{warning: &integrationMCPWarning{
 		AgentID: strings.TrimSpace(agentID),
 		Path:    displayPath,
-		Reason:  integrationMCPParseWarning,
+		Reason:  reason,
 		Time:    time.Now().Unix(),
 	}}
+}
+
+// integrationMCPServiceConfigWarning checks only fields the Integration MCP
+// proxy uses to select and start a transport. Unknown JSON fields are ignored
+// by ParseConfigWithEnvironment and do not create warnings.
+func integrationMCPServiceConfigWarning(data []byte) string {
+	config, err := mcpproxy.ParseConfigWithEnvironment(data, integrationUserEnvironmentLookup)
+	if err != nil {
+		return integrationMCPConfigWarning
+	}
+	if len(config.Servers) == 0 {
+		return ""
+	}
+
+	settings, settingsErr := readIntegrationMCPProxySettings()
+	if settingsErr != nil {
+		return integrationMCPConfigWarning
+	}
+	for _, server := range config.Servers {
+		if server.TimeoutError != "" {
+			return integrationMCPTimeoutWarning
+		}
+		if server.Timeout.Connect == nil {
+			server.Timeout.Connect = cloneMCPTimeoutValue(settings.timeout.Connect)
+		}
+		if server.Timeout.Read == nil {
+			server.Timeout.Read = cloneMCPTimeoutValue(settings.timeout.Read)
+		}
+		if err := server.Timeout.Validate(); err != nil || server.Timeout.Connect == nil || server.Timeout.Read == nil {
+			return integrationMCPTimeoutWarning
+		}
+		if server.Type == "stdio" {
+			if _, err := integrationCommandLookPath(server.Command); err != nil {
+				return integrationMCPConfigWarning
+			}
+		}
+	}
+	return ""
 }
 
 func (state *integrationMCPState) refresh(config integrationMCPConfig, agents []Agent, force bool) bool {
@@ -3363,7 +3415,7 @@ func heartbeat(client *http.Client, host string, metadata *AgentOutput, cfg *Con
 			httpSocketTimeout := 0
 			if cfg != nil {
 				httpTimeout = cfg.HTTPTimeout
-				httpConnectTimeout = cfg.HTTPConnTimeout
+				httpConnectTimeout = cfg.ConnectTimeoutMs
 				httpSocketTimeout = cfg.HTTPSocketTimeout
 			}
 			integrationHTTPDebugLog(cfg,
@@ -4251,7 +4303,7 @@ func startCliGet(ctx context.Context, cfg *Config) (bool, <-chan struct{}) {
 func createCliGetHTTPClient(cfg *Config) *http.Client {
 	return http11client.NewClient(http11client.Options{
 		Timeout:               time.Duration(cfg.HTTPTimeout) * time.Millisecond,
-		ConnectTimeout:        time.Duration(cfg.HTTPConnTimeout) * time.Millisecond,
+		ConnectTimeout:        time.Duration(cfg.ConnectTimeoutMs) * time.Millisecond,
 		KeepAlive:             60 * time.Second,
 		MaxIdleConns:          100,
 		MaxIdleConnsPerHost:   100,
@@ -9778,9 +9830,10 @@ func handleSkillsWarning(cfg *Config) http.HandlerFunc {
 	}
 }
 
-// handleMCPWarning serves MCP parse errors independently from SKILL.md
-// warnings. The payload deliberately contains only Agent ID, relative path,
-// and a stable validation message; MCP file contents never leave the process.
+// handleMCPWarning serves MCP syntax and service-configuration warnings
+// independently from SKILL.md warnings. The payload deliberately contains
+// only Agent ID, relative path, and a stable validation message; MCP file
+// contents never leave the process.
 func handleMCPWarning(cfg *Config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -12451,6 +12504,7 @@ func handleModelTest(cfg *Config, proxyClient *http.Client) http.HandlerFunc {
 			writeModelTestJSONError(w, http.StatusBadGateway, "配置错误：无法连接测试服务："+sanitizeModelTestError(err.Error(), request.Token))
 			return
 		}
+		resp.Body = newIntegrationIdleTimeoutBody(resp.Body, cfg.HTTPReadTimeout)
 		defer resp.Body.Close()
 
 		if resp.StatusCode != http.StatusOK {
@@ -13108,12 +13162,27 @@ var integrationClientRuntimeConfigFields = []string{
 	"page",
 }
 
-func integrationClientRuntimeConfig(raw map[string]interface{}) map[string]interface{} {
+func integrationClientRuntimeConfig(raw map[string]interface{}, configs ...*Config) map[string]interface{} {
 	config := make(map[string]interface{})
 	for _, key := range integrationClientRuntimeConfigFields {
 		if value, ok := raw[key]; ok {
 			config[key] = value
 		}
+	}
+	if lowPower, ok := raw["low_power"]; ok {
+		config["low_power"] = lowPower
+	}
+	if httpRaw, ok := raw["http"].(map[string]interface{}); ok {
+		if heartbeatRaw, ok := httpRaw["heartbeat"].(map[string]interface{}); ok {
+			if health, ok := heartbeatRaw["health"]; ok {
+				config["http"] = map[string]interface{}{
+					"heartbeat": map[string]interface{}{"health": health},
+				}
+			}
+		}
+	}
+	if len(configs) > 0 && configs[0] != nil {
+		config["low_power_enabled"] = configs[0].LowPower
 	}
 	config["runtime-platform"] = integrationClientRuntimePlatform()
 	return config
@@ -13133,7 +13202,7 @@ func integrationClientRuntimePlatform() string {
 	}
 }
 
-func handleRuntimeConfig() http.HandlerFunc {
+func handleRuntimeConfig(configs ...*Config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -13148,7 +13217,7 @@ func handleRuntimeConfig() http.HandlerFunc {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{
 			"status": 0,
-			"config": integrationClientRuntimeConfig(raw),
+			"config": integrationClientRuntimeConfig(raw, configs...),
 		})
 	}
 }
@@ -18828,6 +18897,7 @@ func handleChatCompletions(cfg *Config, proxyClient *http.Client) http.HandlerFu
 			http.Error(w, "Failed to forward", http.StatusBadGateway)
 			return
 		}
+		resp.Body = newIntegrationIdleTimeoutBody(resp.Body, cfg.HTTPReadTimeout)
 		defer resp.Body.Close()
 
 		for k, vv := range resp.Header {
@@ -19485,7 +19555,7 @@ type Config struct {
 	Check             int
 	Thread            int
 	Queue             int
-	ThreadLowPower    float64
+	LowPowerFactor    float64
 	LowPower          bool
 	PluginRefresh     time.Duration
 	PluginCacheTTL    time.Duration
@@ -19497,9 +19567,17 @@ type Config struct {
 	HTTPConnTimeout   int
 	HTTPSocketTimeout int
 	HTTPDebug         bool
-	IdleTimeout       int
-	PluginExecTimeout int
-	SkillExtractRound int
+	HTTPReadTimeout   time.Duration
+	// ScheduledTaskReadTimeout is retained for source compatibility with older
+	// callers. New code uses HTTPReadTimeout for every SSE response.
+	ScheduledTaskReadTimeout time.Duration
+	HeartbeatHealthMs        int
+	HeartbeatRetryMs         int
+	WarmupKeepaliveMs        int
+	WarmupConnection         int
+	IdleTimeout              int
+	PluginExecTimeout        int
+	SkillExtractRound        int
 	// ModelTaskConcurrence limits all local media/model tasks together. It is
 	// loaded from config/config.json.modelTask.concurrence at service startup.
 	ModelTaskConcurrence int
@@ -19515,12 +19593,7 @@ type Config struct {
 	// range part or ordinary download. It is loaded from
 	// config/config.json.modelTask.retry at service startup.
 	ModelTaskRetry int
-	// ScheduledTaskReadTimeout is the SSE body idle timeout used only by
-	// scheduled memo execution. It is intentionally distinct from the cli-get
-	// HTTP timeout fields above, which must not impose a total duration on a
-	// long-running streamed response.
-	ScheduledTaskReadTimeout time.Duration
-	modelTaskQueue           *modelTaskQueue
+	modelTaskQueue *modelTaskQueue
 
 	// Per-Agent MCP metadata refresh state.
 	mcpStateMu sync.Mutex
@@ -19551,7 +19624,8 @@ const (
 	integrationShutdownTimeout      = 5 * time.Second
 	integrationReadyPath            = "/api/heartbeat"
 	defaultPluginExecTimeoutMs      = 600000
-	defaultScheduledTaskReadTimeout = 120 * time.Second
+	defaultHTTPReadTimeout          = 300 * time.Second
+	defaultScheduledTaskReadTimeout = defaultHTTPReadTimeout
 	integrationSkipBrowserEnv       = "DEEPRIGHT_INTEGRATION_SKIP_BROWSER"
 )
 
@@ -19948,7 +20022,7 @@ func defaultIntegrationStartupOptions() integrationStartupOptions {
 			Check:                     10,
 			Thread:                    20,
 			Queue:                     1000,
-			ThreadLowPower:            0.2,
+			LowPowerFactor:            0.2,
 			PluginRefresh:             120 * time.Second,
 			PluginCacheTTL:            300 * time.Second,
 			SkillsRefresh:             120 * time.Second,
@@ -19959,6 +20033,12 @@ func defaultIntegrationStartupOptions() integrationStartupOptions {
 			HTTPConnTimeout:           15000,
 			HTTPSocketTimeout:         45000,
 			HTTPDebug:                 false,
+			HTTPReadTimeout:           defaultHTTPReadTimeout,
+			ScheduledTaskReadTimeout:  defaultHTTPReadTimeout,
+			HeartbeatHealthMs:         30000,
+			HeartbeatRetryMs:          15000,
+			WarmupKeepaliveMs:         120000,
+			WarmupConnection:          2,
 			IdleTimeout:               90,
 			PluginExecTimeout:         defaultPluginExecTimeoutMs,
 			SkillExtractRound:         10,
@@ -19966,7 +20046,6 @@ func defaultIntegrationStartupOptions() integrationStartupOptions {
 			ModelTaskDownload:         defaultModelTaskDownload,
 			ModelTaskTimeout:          defaultModelTaskTimeout,
 			ModelTaskRetry:            defaultModelTaskRetry,
-			ScheduledTaskReadTimeout:  defaultScheduledTaskReadTimeout,
 		},
 		PIDFile: integrationDefaultPIDFile,
 		LogFile: integrationDefaultLogFile,
@@ -19997,6 +20076,7 @@ var integrationStartupConfigKeys = map[string]string{
 	"sleep":                   "sleep",
 	"thread":                  "thread",
 	"queue":                   "queue",
+	"lowpower":                "low_power",
 	"retryinterval":           "retry_interval",
 	"retrytimes":              "retry_times",
 	"idletimeout":             "idle_timeout",
@@ -20101,58 +20181,6 @@ func readIntegrationStartupConfigRaw() (map[string]interface{}, string, error) {
 	return raw, path, nil
 }
 
-// readScheduledTaskReadTimeout reads the only timeout that applies to the
-// scheduled memo SSE body. Keep it outside the flattened HTTP configuration:
-// the existing HTTP fields configure other clients and must not turn this
-// stream's idle timeout into a request-wide deadline.
-func readScheduledTaskReadTimeout() time.Duration {
-	raw, path, err := readIntegrationStartupConfigRaw()
-	if err != nil {
-		log.Printf("[cron] invalid config/config.json http.timeout.read: read %s failed: %v; using default %s", path, err, defaultScheduledTaskReadTimeout)
-		return defaultScheduledTaskReadTimeout
-	}
-
-	invalid := func(reason string) time.Duration {
-		if strings.TrimSpace(path) == "" {
-			path = "config/config.json"
-		}
-		log.Printf("[cron] invalid config/config.json http.timeout.read in %s: %s; using default %s", path, reason, defaultScheduledTaskReadTimeout)
-		return defaultScheduledTaskReadTimeout
-	}
-	httpRaw, ok := raw["http"]
-	if !ok {
-		return invalid("value is missing")
-	}
-	httpValues, ok := httpRaw.(map[string]interface{})
-	if !ok || httpValues == nil {
-		return invalid("http must be an object")
-	}
-	timeoutRaw, ok := httpValues["timeout"]
-	if !ok {
-		return invalid("timeout is missing")
-	}
-	timeoutValues, ok := timeoutRaw.(map[string]interface{})
-	if !ok || timeoutValues == nil {
-		return invalid("timeout must be an object")
-	}
-	readRaw, ok := timeoutValues["read"]
-	if !ok {
-		return invalid("value is missing")
-	}
-	secondsNumber, ok := readRaw.(json.Number)
-	if !ok {
-		return invalid("must be a positive integer in seconds")
-	}
-	seconds, err := secondsNumber.Int64()
-	if err != nil || seconds <= 0 {
-		return invalid("must be a positive integer in seconds")
-	}
-	if seconds > int64(^uint64(0)>>1)/int64(time.Second) {
-		return invalid("exceeds time.Duration range")
-	}
-	return time.Duration(seconds) * time.Second
-}
-
 func readIntegrationStartupConfig() (map[string]interface{}, string, error) {
 	raw, path, err := readIntegrationStartupConfigRaw()
 	if err != nil {
@@ -20178,6 +20206,30 @@ func readIntegrationStartupConfig() (map[string]interface{}, string, error) {
 					continue
 				}
 				out[canonical] = value
+			}
+			if timeout, ok := httpValues["timeout"].(map[string]interface{}); ok {
+				if value, exists := timeout["connect"]; exists {
+					out["http_timeout_connect"] = value
+				}
+				if value, exists := timeout["read"]; exists {
+					out["http_timeout_read"] = value
+				}
+			}
+			if heartbeat, ok := httpValues["heartbeat"].(map[string]interface{}); ok {
+				if value, exists := heartbeat["health"]; exists {
+					out["http_heartbeat_health"] = value
+				}
+				if value, exists := heartbeat["retry"]; exists {
+					out["http_heartbeat_retry"] = value
+				}
+			}
+			if warmup, ok := httpValues["warmup"].(map[string]interface{}); ok {
+				if value, exists := warmup["keepalive"]; exists {
+					out["http_warmup_keepalive"] = value
+				}
+				if value, exists := warmup["connection"]; exists {
+					out["http_warmup_connection"] = value
+				}
 			}
 		}
 	}
@@ -20392,7 +20444,7 @@ func assignIntegrationStartupConfigBool(raw interface{}, name string, target *bo
 func assignIntegrationLowPowerFactor(raw interface{}) (float64, error) {
 	value, err := strconv.ParseFloat(strings.TrimSpace(fmt.Sprint(raw)), 64)
 	if err != nil || math.IsNaN(value) || math.IsInf(value, 0) || value < 0 || value > 1 {
-		return 0, fmt.Errorf("thread.low_power must be between 0 and 1")
+		return 0, fmt.Errorf("low_power must be between 0 and 1")
 	}
 	return value, nil
 }
@@ -20433,18 +20485,41 @@ func applyIntegrationThreadMode(cfg *Config) error {
 	if cfg.Queue < 1 {
 		return fmt.Errorf("--queue must be at least 1")
 	}
-	if cfg.ThreadLowPower < 0 || cfg.ThreadLowPower > 1 || math.IsNaN(cfg.ThreadLowPower) || math.IsInf(cfg.ThreadLowPower, 0) {
-		return fmt.Errorf("thread.low_power must be between 0 and 1")
+	if cfg.LowPowerFactor < 0 || cfg.LowPowerFactor > 1 || math.IsNaN(cfg.LowPowerFactor) || math.IsInf(cfg.LowPowerFactor, 0) {
+		return fmt.Errorf("low_power must be between 0 and 1")
+	}
+	if cfg.ConnectTimeoutMs < 1 || cfg.HTTPReadTimeout <= 0 || cfg.HeartbeatHealthMs < 1 || cfg.HeartbeatRetryMs < 1 || cfg.WarmupKeepaliveMs < 1 || cfg.WarmupConnection < 1 {
+		return fmt.Errorf("http timeout, heartbeat, and warmup settings must be positive")
+	}
+	maxDurationMilliseconds := int64(^uint64(0)>>1) / int64(time.Millisecond)
+	if int64(cfg.ConnectTimeoutMs) > maxDurationMilliseconds ||
+		int64(cfg.HeartbeatRetryMs) > maxDurationMilliseconds ||
+		int64(cfg.WarmupKeepaliveMs) > maxDurationMilliseconds {
+		return fmt.Errorf("http timeout and warmup durations exceed time.Duration range")
+	}
+	if cfg.HeartbeatHealthMs > int(^uint32(0)>>1) {
+		return fmt.Errorf("http.heartbeat.health exceeds the supported timer range")
 	}
 	if cfg.LowPower {
 		var err error
-		cfg.Thread, err = scaleIntegrationThreadCapacity(cfg.Thread, cfg.ThreadLowPower, "worker")
+		cfg.Thread, err = scaleIntegrationThreadCapacity(cfg.Thread, cfg.LowPowerFactor, "worker")
 		if err != nil {
 			return err
 		}
-		cfg.Queue, err = scaleIntegrationThreadCapacity(cfg.Queue, cfg.ThreadLowPower, "queue")
+		cfg.Queue, err = scaleIntegrationThreadCapacity(cfg.Queue, cfg.LowPowerFactor, "queue")
 		if err != nil {
 			return err
+		}
+		cfg.WarmupConnection, err = scaleIntegrationThreadCapacity(cfg.WarmupConnection, cfg.LowPowerFactor, "warmup connection")
+		if err != nil {
+			return err
+		}
+		cfg.WarmupKeepaliveMs, err = scaleIntegrationThreadCapacity(cfg.WarmupKeepaliveMs, 1+cfg.LowPowerFactor, "warmup keepalive")
+		if err != nil {
+			return err
+		}
+		if int64(cfg.WarmupKeepaliveMs) > maxDurationMilliseconds {
+			return fmt.Errorf("low-power warmup keepalive exceeds time.Duration range")
 		}
 	}
 	return nil
@@ -20579,6 +20654,12 @@ func applyIntegrationStartupConfig(opts *integrationStartupOptions, values map[s
 			if err := assignIntegrationStartupConfigInt(raw, key, &opts.Config.ConnectTimeoutMs); err != nil {
 				return err
 			}
+		case "low_power":
+			factor, err := assignIntegrationLowPowerFactor(raw)
+			if err != nil {
+				return err
+			}
+			opts.Config.LowPowerFactor = factor
 		case "knowledge_update_interval":
 			if err := assignIntegrationStartupConfigInt(raw, key, &opts.Config.KnowledgeUpdateIntervalMs); err != nil {
 				return err
@@ -20607,13 +20688,6 @@ func applyIntegrationStartupConfig(opts *integrationStartupOptions, values map[s
 				if err := assignIntegrationPositiveConfigInt(value, "thread.queue", &opts.Config.Queue); err != nil {
 					return err
 				}
-			}
-			if value, exists := thread["low_power"]; exists {
-				factor, err := assignIntegrationLowPowerFactor(value)
-				if err != nil {
-					return err
-				}
-				opts.Config.ThreadLowPower = factor
 			}
 		case "plugin":
 			plugin, ok := raw.(map[string]interface{})
@@ -20665,12 +20739,38 @@ func applyIntegrationStartupConfig(opts *integrationStartupOptions, values map[s
 			if err := assignIntegrationStartupConfigInt(raw, key, &opts.Config.HTTPConnTimeout); err != nil {
 				return err
 			}
+			opts.Config.ConnectTimeoutMs = opts.Config.HTTPConnTimeout
 		case "http_socket_timeout":
 			if err := assignIntegrationStartupConfigInt(raw, key, &opts.Config.HTTPSocketTimeout); err != nil {
 				return err
 			}
 		case "http_debug":
 			if err := assignIntegrationStartupConfigBool(raw, key, &opts.Config.HTTPDebug); err != nil {
+				return err
+			}
+		case "http_timeout_read":
+			var milliseconds int
+			if err := assignIntegrationPositiveConfigInt(raw, "http.timeout.read", &milliseconds); err != nil {
+				return err
+			}
+			if int64(milliseconds) > int64(^uint64(0)>>1)/int64(time.Millisecond) {
+				return fmt.Errorf("http.timeout.read exceeds time.Duration range")
+			}
+			opts.Config.HTTPReadTimeout = time.Duration(milliseconds) * time.Millisecond
+		case "http_heartbeat_health":
+			if err := assignIntegrationPositiveConfigInt(raw, "http.heartbeat.health", &opts.Config.HeartbeatHealthMs); err != nil {
+				return err
+			}
+		case "http_heartbeat_retry":
+			if err := assignIntegrationPositiveConfigInt(raw, "http.heartbeat.retry", &opts.Config.HeartbeatRetryMs); err != nil {
+				return err
+			}
+		case "http_warmup_keepalive":
+			if err := assignIntegrationPositiveConfigInt(raw, "http.warmup.keepalive", &opts.Config.WarmupKeepaliveMs); err != nil {
+				return err
+			}
+		case "http_warmup_connection":
+			if err := assignIntegrationPositiveConfigInt(raw, "http.warmup.connection", &opts.Config.WarmupConnection); err != nil {
 				return err
 			}
 		case "idle_timeout":
@@ -20694,6 +20794,13 @@ func applyIntegrationStartupConfig(opts *integrationStartupOptions, values map[s
 				opts.LogFile = value
 			}
 		}
+	}
+	// The nested timeout is authoritative over any legacy flat connect timeout.
+	if raw, ok := values["http_timeout_connect"]; ok {
+		if err := assignIntegrationPositiveConfigInt(raw, "http.timeout.connect", &opts.Config.ConnectTimeoutMs); err != nil {
+			return err
+		}
+		opts.Config.HTTPConnTimeout = opts.Config.ConnectTimeoutMs
 	}
 	// The nested get block is the current heartbeat configuration. Apply it
 	// last so its values consistently take precedence over legacy flat keys.
@@ -20770,9 +20877,7 @@ func loadIntegrationStartupOptionsWithPortOverride(portOverridden bool) (integra
 	if err := applyIntegrationStartupConfig(&opts, values); err != nil {
 		return opts, path, err
 	}
-	// This has a fallback-and-log contract instead of making a malformed
-	// optional timeout prevent Integration from starting.
-	opts.Config.ScheduledTaskReadTimeout = readScheduledTaskReadTimeout()
+	opts.Config.ScheduledTaskReadTimeout = opts.Config.HTTPReadTimeout
 	if host, found, err := readIntegrationPersistentHost(); err != nil {
 		return opts, path, err
 	} else if found {
@@ -20806,6 +20911,17 @@ func bindIntegrationServeFlags(fs *flag.FlagSet, cfg *Config, pidFileFlag, logFi
 	fs.BoolVar(&cfg.CooperationConfig, "cooperation_config", defaults.Config.CooperationConfig, "Allow remote access to modify configuration")
 	fs.BoolVar(&cfg.CooperationDefault, "cooperation_default", defaults.Config.CooperationDefault, "Use collaboration mode by default at startup")
 	fs.IntVar(&cfg.ConnectTimeoutMs, "connect_timeout", defaults.Config.ConnectTimeoutMs, "Upstream connection timeout, in milliseconds")
+	fs.IntVar(&cfg.ConnectTimeoutMs, "http_connect_timeout", defaults.Config.ConnectTimeoutMs, "Legacy alias for upstream connection timeout, in milliseconds")
+	fs.Func("read_timeout", "SSE read idle timeout, in milliseconds", func(value string) error {
+		milliseconds, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
+		if err != nil || milliseconds <= 0 || milliseconds > int64(^uint64(0)>>1)/int64(time.Millisecond) {
+			return fmt.Errorf("--read_timeout must be a positive integer in milliseconds")
+		}
+		cfg.HTTPReadTimeout = time.Duration(milliseconds) * time.Millisecond
+		return nil
+	})
+	fs.IntVar(&cfg.WarmupKeepaliveMs, "warmup_keepalive", defaults.Config.WarmupKeepaliveMs, "Warmup idle connection lifetime, in milliseconds")
+	fs.IntVar(&cfg.WarmupConnection, "warmup_connection", defaults.Config.WarmupConnection, "Number of upstream warmup connections")
 	fs.IntVar(&cfg.KnowledgeUpdateIntervalMs, "knowledge_update_interval", defaults.Config.KnowledgeUpdateIntervalMs, "Knowledge lastUpdate refresh interval, in milliseconds")
 	fs.IntVar(&cfg.KnowledgeUpdateLockMs, "knowledge_update_lock", defaults.Config.KnowledgeUpdateLockMs, "Lock window for knowledge refresh requests, in milliseconds")
 	fs.StringVar(&cfg.Reply, "reply", defaults.Config.Reply, "Reply text sent once per plugin when scheduled task details are created")
@@ -20816,7 +20932,6 @@ func bindIntegrationServeFlags(fs *flag.FlagSet, cfg *Config, pidFileFlag, logFi
 	fs.IntVar(&cfg.RetryIntervalMs, "retry_interval", defaults.Config.RetryIntervalMs, "cli-get publish retry interval, in milliseconds")
 	fs.IntVar(&cfg.RetryTimes, "retry_times", defaults.Config.RetryTimes, "cli-get publish retry count after the first failure")
 	fs.IntVar(&cfg.HTTPTimeout, "http_timeout", defaults.Config.HTTPTimeout, "cli-get HTTP request timeout, in milliseconds")
-	fs.IntVar(&cfg.HTTPConnTimeout, "http_connect_timeout", defaults.Config.HTTPConnTimeout, "cli-get HTTP connection timeout, in milliseconds")
 	fs.IntVar(&cfg.HTTPSocketTimeout, "http_socket_timeout", defaults.Config.HTTPSocketTimeout, "cli-get HTTP read timeout, in milliseconds")
 	fs.IntVar(&cfg.IdleTimeout, "idle_timeout", defaults.Config.IdleTimeout, "cli-get idle timeout, in seconds")
 	fs.IntVar(&cfg.PluginExecTimeout, "plugin_exec_timeout", defaults.Config.PluginExecTimeout, "Plugin execution timeout, in milliseconds")
@@ -21561,6 +21676,9 @@ func printCLIHelp() {
 	fmt.Println("  --connect-cache=MS Connect metadata cache duration, in milliseconds")
 	fmt.Println("  --site=DIR         Static site directory. Defaults to ./site")
 	fmt.Println("  --connect_timeout=MS            Upstream connection timeout, in milliseconds")
+	fmt.Println("  --read_timeout=MS               SSE idle read timeout, in milliseconds")
+	fmt.Println("  --warmup_keepalive=MS           Warmup idle connection lifetime, in milliseconds")
+	fmt.Println("  --warmup_connection=INT         Number of upstream warmup connections")
 	fmt.Println("  --knowledge_update_interval=MS  Minimum interval for forwarding knowledge.lastUpdate, in milliseconds; defaults to 7200000")
 	fmt.Println("  --knowledge_update_lock=MS      Lock window for knowledge update requests, in milliseconds; defaults to 1800000")
 	fmt.Println("  --pid-file=PATH    PID file for the background process. Defaults to integration.pid beside the app (~/deepright/integration.pid on WSL)")
@@ -22931,15 +23049,9 @@ func runIntegrationForeground(args []string, stderr io.Writer) int {
 		cfg.DeviceState.captureConfigVersion()
 	}
 
-	connectTimeout := time.Duration(cfg.ConnectTimeoutMs) * time.Millisecond
-	proxyClient := http11client.NewClient(http11client.Options{
-		ConnectTimeout:      connectTimeout,
-		KeepAlive:           60 * time.Second,
-		MaxIdleConns:        100,
-		MaxIdleConnsPerHost: 100,
-		IdleConnTimeout:     90 * time.Second,
-	})
-	defer closeHTTPClientIdleConnections(proxyClient)
+	httpManager := newIntegrationHTTPManager(&cfg)
+	proxyClient := httpManager.client
+	defer httpManager.closeIdleConnections()
 
 	connectSvc, err := newIntegrationConnectService(cfg.AgentDir)
 	if err != nil {
@@ -22953,7 +23065,10 @@ func runIntegrationForeground(args []string, stderr io.Writer) int {
 	cfg.MCPProxyManager = mcpProxyManager
 	defer mcpProxyManager.Close()
 	mux := http.NewServeMux()
-	mux.HandleFunc("/v1/chat/completions", handleChatCompletions(&cfg, proxyClient))
+	chatCompletionsHandler := handleChatCompletions(&cfg, proxyClient)
+	mux.HandleFunc("/api/chat/completions", chatCompletionsHandler)
+	mux.HandleFunc("/v1/chat/completions", chatCompletionsHandler)
+	mux.HandleFunc("/api/health", handleUpstreamHealth(&cfg, proxyClient))
 	mux.HandleFunc("/install_app", handleInstallApp())
 	mux.HandleFunc("/api/agentId", handleAgentIDs(&cfg))
 	mux.HandleFunc("/api/swarm_agent", handleSwarmAgents(&cfg))
@@ -23065,7 +23180,7 @@ func runIntegrationForeground(args []string, stderr io.Writer) int {
 	mux.HandleFunc("/api/cooperation", handleCooperationConfig(&cfg))
 	mux.HandleFunc("/api/model/test", handleModelTest(&cfg, proxyClient))
 	mux.HandleFunc("/api/profile_parity", handleIntegrationProfileParitySettings)
-	mux.HandleFunc("/api/runtime_config", handleRuntimeConfig())
+	mux.HandleFunc("/api/runtime_config", handleRuntimeConfig(&cfg))
 	mux.HandleFunc("/api/consume", handleConsume())
 	mux.HandleFunc("/api/message_insert/add", handleMessageInsertAdd())
 	mux.HandleFunc("/api/message_insert/del", handleMessageInsertDel())
@@ -23135,6 +23250,7 @@ func runIntegrationForeground(args []string, stderr io.Writer) int {
 
 	ctx, stop := signalContext()
 	defer stop()
+	httpManager.startWarmup(ctx, func() string { return cfg.currentHost() })
 	startIntegrationMetadataRefresh(ctx, &cfg)
 	go mcpProxyManager.Run(ctx)
 	startIntegrationUserEnvironmentRefresh(ctx, func() {
@@ -23207,7 +23323,7 @@ func runIntegrationForeground(args []string, stderr io.Writer) int {
 			log.Printf("plugin shutdown warning: %s", warning)
 		}
 		cancelAllActiveCmds()
-		closeHTTPClientIdleConnections(proxyClient)
+		httpManager.closeIdleConnections()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), integrationShutdownTimeout)
 		defer cancel()
 		_ = server.Shutdown(shutdownCtx)
@@ -26182,10 +26298,10 @@ type scheduledTaskSSEReadChunk struct {
 }
 
 func scheduledTaskReadTimeout(cfg *Config) time.Duration {
-	if cfg != nil && cfg.ScheduledTaskReadTimeout > 0 {
-		return cfg.ScheduledTaskReadTimeout
+	if cfg != nil && cfg.HTTPReadTimeout > 0 {
+		return cfg.HTTPReadTimeout
 	}
-	return defaultScheduledTaskReadTimeout
+	return defaultHTTPReadTimeout
 }
 
 // readScheduledTaskSSEBody applies an idle timeout to a single scheduled memo
@@ -26202,7 +26318,7 @@ func readScheduledTaskSSEBodyWithTimestamp(body io.ReadCloser, idleTimeout time.
 		return nil, 0, fmt.Errorf("scheduled task SSE response body is nil")
 	}
 	if idleTimeout <= 0 {
-		idleTimeout = defaultScheduledTaskReadTimeout
+		idleTimeout = defaultHTTPReadTimeout
 	}
 
 	chunks := make(chan scheduledTaskSSEReadChunk, 1)

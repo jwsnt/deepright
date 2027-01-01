@@ -68,8 +68,8 @@ public class CliGetFunction extends BaseFunction {
                     // CMD + TID
                     CliSubData subData = JsonUtils.read((byte[]) rest, CliSubData.class).check();
                     if (!subData.isExpired()) {
-                        if (log.isInfoEnabled()) {
-                            log.info("The cli@get fetch the task, key={}", router.key());
+                        if (log.isDebugEnabled()) {
+                            log.debug("The cli@get fetch the task, key={}", router.key());
                         }
                         rest = subData;
                     } else if (log.isWarnEnabled()) {

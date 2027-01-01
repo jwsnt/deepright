@@ -14,6 +14,7 @@ import io.netty.handler.codec.http.*;
 import io.netty.handler.codec.http.websocketx.TextWebSocketFrame;
 import io.netty.util.ReferenceCountUtil;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.util.Assert;
 
 import java.io.OutputStream;
@@ -56,6 +57,10 @@ public class NettyWriter {
                     ctx.writeAndFlush(new DefaultHttpContent(buffer)).addListener(new NettyCloser(ctx));
                 } else {
                     // WS/Http Once直接关闭
+                    String content = segment.getContent();
+                    if (!StringUtils.isEmpty(content) && log.isWarnEnabled()) {
+                        log.warn("Channel was forcefully closed, the message will be ignore={}", content);
+                    }
                     ctx.close().addListener(NettyAlarm.INSTANCE);
                 }
                 return;

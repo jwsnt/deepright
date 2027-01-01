@@ -88,6 +88,26 @@ public class McpTriggerServiceImpl implements McpTriggerService {
         }
     }
 
+    @Override
+    public void beforeInstructions(McpDimension dimension, WorkflowTask workTask) throws Exception {
+        if (this.global != null) {
+            // 全局
+            if (log.isDebugEnabled()) {
+                log.debug("Mcp instructions trigger=global");
+            }
+            this.global.beforeInstructions(dimension, workTask);
+        }
+        if (dimension.hasTrigger()) {
+            String key = dimension.getMcpConfig().getTrigger();
+            McpTrigger trigger = this.triggers.get(key);
+            if (log.isDebugEnabled()) {
+                log.debug("Mcp tools for instructions: key={},trigger={}", key, trigger);
+            }
+            Assert.notNull(trigger, "Mcp tools call trigger for instructions read can not be empty: " + key);
+            trigger.beforeInstructions(dimension, workTask);
+        }
+    }
+
     @ConditionalOnProperty(name = "mcp.enable", havingValue = "true", matchIfMissing = false)
     @Configuration
     @Setter

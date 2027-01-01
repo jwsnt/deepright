@@ -49,8 +49,6 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import ai.open.right.workflow.flow.llm.provider.ProviderReaderConfig;
-
 public class ProviderReaderTest {
 
     /**
@@ -109,7 +107,7 @@ public class ProviderReaderTest {
         Assert.assertNotNull(reader.getMessageQueue());
         reader.completed(IOUtils.toString(entity.getContent()));
         Assert.assertNotNull(reader.getRequest());
-        Assert.assertNotNull(reader.getProviderReaderCallback().getLlmCallback());
+        Assert.assertNotNull(reader.getProviderReaderCallback().getCallback());
         Assert.assertNotNull(reader.getProviderReaderCallback().getNotifierService());
         Assert.assertNotNull(reader.getEventListenerService());
         EasyMock.verify(callback, status, response, entity);

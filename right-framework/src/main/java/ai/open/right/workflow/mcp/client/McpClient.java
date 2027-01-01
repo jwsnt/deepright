@@ -11,7 +11,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections.MapUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.builder.ToStringBuilder;
 import org.springframework.util.Assert;
 import org.springframework.util.CollectionUtils;
 
@@ -21,15 +20,12 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Slf4j
 @Getter
 @Setter
 abstract public class McpClient implements Closeable {
-
-    protected static final List<Map<String, Object>> EMPTY_TOOLS = Collections.emptyList();
-
-    protected static final Map<String, Object> EMPTY_PROMPT = Collections.emptyMap();
 
     protected static final Map<String, Object> INITIAL = new HashMap<String, Object>();
 
@@ -40,6 +36,8 @@ abstract public class McpClient implements Closeable {
         McpClient.INITIAL.put("capabilities", ImmutableMap.<String, String>builder().build());
         McpClient.INITIAL.put("protocolVersion", McpClient.VERSION);
     }
+
+    protected AtomicBoolean closed = new AtomicBoolean(false);
 
     protected McpIOWriter stdOutput;
 
@@ -58,51 +56,51 @@ abstract public class McpClient implements Closeable {
         this(Integer.MAX_VALUE);
     }
 
-    public List<Map<String, Object>> toolsCall(String name, Map<String, Object> arguments, McpDimension dimension) throws Exception {
+    public Map<String, Object> toolsCall(String name, Map<String, Object> arguments, McpDimension dimension) throws Exception {
         if (log.isDebugEnabled()) {
             log.debug("Start tools call={}-{}", name, arguments);
         }
         McpResponse response = this.request(dimension, new McpRequest(McpProtocol.PROTOCOL_TOOLS_CALL, ImmutableMap.<String, Object>builder().put("arguments", arguments).put("name", name).build()));
-        if (log.isInfoEnabled()) {
-            log.info("Finish tools call={}", ToStringBuilder.reflectionToString(response));
+        if (log.isDebugEnabled()) {
+            log.debug("Finish tools call={}", response.getResult());
         }
-        Map<String, Object> result = Map.class.cast(response.getResult());
-        return CollectionUtils.isEmpty(result) ? McpClient.EMPTY_TOOLS : List.class.cast(result.get("content"));
+        // content: List<Map<String, Object>>
+        return Map.class.cast(response.getResult());
     }
 
-    public List<Map<String, Object>> toolsList(McpDimension dimension) throws Exception {
+    public Map<String, Object> toolsList(McpDimension dimension) throws Exception {
         if (log.isDebugEnabled()) {
             log.debug("Start tools list");
         }
         McpResponse response = this.request(dimension, new McpRequest(McpProtocol.PROTOCOL_TOOLS_LIST));
-        Map<String, Object> result = Map.class.cast(response.getResult());
-        return !CollectionUtils.isEmpty(result) ? List.class.cast(result.get("tools")) : null;
+        // tools: List<Map<String, Object>
+        return Map.class.cast(response.getResult());
     }
 
-    public List<Map<String, Object>> promptList(McpDimension dimension) throws Exception {
+    public Map<String, Object> promptList(McpDimension dimension) throws Exception {
         if (log.isDebugEnabled()) {
             log.debug("Start prompt list");
         }
         McpResponse response = this.request(dimension, new McpRequest(McpProtocol.PROTOCOL_PROMPTS_LIST));
-        if (log.isInfoEnabled()) {
-            log.info("Finish prompt list={}", response);
+        if (log.isDebugEnabled()) {
+            log.debug("Finish prompt list={}", response.getResult());
         }
-        Map<String, Object> result = Map.class.cast(response.getResult());
-        return !CollectionUtils.isEmpty(result) ? List.class.cast(result.get("prompts")) : null;
+        // prompts: List<Map<String, Object>>
+        return Map.class.cast(response.getResult());
     }
 
     public Map<String, Object> promptGet(String name, Map<String, Object> arguments, McpDimension dimension) throws Exception {
         if (log.isDebugEnabled()) {
             log.debug("Start prompt get={}-{}", name, arguments);
         }
-        McpResponse response = this.request(dimension, new McpRequest(McpProtocol.PROTOCOL_PROMPTS_GET, ImmutableMap.<String, Object>builder().put("arguments", CollectionUtils.isEmpty(arguments) ? McpClient.EMPTY_PROMPT : arguments).put("name", name).build()));
-        if (log.isInfoEnabled()) {
-            log.info("Finish prompt get={}", response);
+        McpResponse response = this.request(dimension, new McpRequest(McpProtocol.PROTOCOL_PROMPTS_GET, ImmutableMap.<String, Object>builder().put("arguments", CollectionUtils.isEmpty(arguments) ? Collections.emptyMap() : arguments).put("name", name).build()));
+        if (log.isDebugEnabled()) {
+            log.debug("Finish prompt get={}", response.getResult());
         }
         return Map.class.cast(response.getResult());
     }
 
-    public List<Map<String, Object>> resourcesTemplatesList(McpDimension dimension) throws Exception {
+    public Map<String, Object> resourcesTemplatesList(McpDimension dimension) throws Exception {
         if (log.isDebugEnabled()) {
             log.debug("Start resources templates list");
         }
@@ -110,11 +108,11 @@ abstract public class McpClient implements Closeable {
         if (log.isDebugEnabled()) {
             log.debug("Finish resources templates list={}", response);
         }
-        Map<String, Object> result = Map.class.cast(response.getResult());
-        return !CollectionUtils.isEmpty(result) ? List.class.cast(result.get("resourceTemplates")) : null;
+        // resourceTemplates: List<Map<String, Object>>
+        return Map.class.cast(response.getResult());
     }
 
-    public List<Map<String, Object>> resourcesList(McpDimension dimension) throws Exception {
+    public Map<String, Object> resourcesList(McpDimension dimension) throws Exception {
         if (log.isDebugEnabled()) {
             log.debug("Start resources list");
         }
@@ -122,23 +120,28 @@ abstract public class McpClient implements Closeable {
         if (log.isDebugEnabled()) {
             log.debug("Finish resources list={}", response);
         }
-        Map<String, Object> result = Map.class.cast(response.getResult());
-        return !CollectionUtils.isEmpty(result) ? List.class.cast(result.get("resources")) : null;
+        // resources: List<Map<String, Object>>
+        return Map.class.cast(response.getResult());
     }
 
-    public List<Map<String, Object>> resourcesRead(String uri, McpDimension dimension) throws Exception {
+    public Map<String, Object> resourcesRead(String uri, McpDimension dimension) throws Exception {
         if (log.isDebugEnabled()) {
             log.debug("Start resources read={}", uri);
         }
         McpResponse response = this.request(dimension, new McpRequest(McpProtocol.PROTOCOL_RESOURCES_READ, Collections.singletonMap("uri", uri)));
         if (log.isDebugEnabled()) {
-            log.debug("Finish resources read={}", response);
+            log.debug("Finish resources read={}", response.getResult());
         }
-        Map<String, Object> result = Map.class.cast(response.getResult());
-        return !CollectionUtils.isEmpty(result) ? List.class.cast(result.get("contents")) : null;
+        // contents: List<Map<String, Object>>
+        return Map.class.cast(response.getResult());
+    }
+
+    public String instructions(McpDimension dimension) throws Exception {
+        return this.instructions;
     }
 
     protected McpResponse request(McpDimension dimension, McpRequest request, Boolean interrupt) throws Exception {
+        this.check();
         String jsonRpc = JsonUtils.write(this.isModern() ? request.modern() : request);
         if (log.isDebugEnabled()) {
             log.debug("Mcp request={}", jsonRpc);
@@ -251,9 +254,16 @@ abstract public class McpClient implements Closeable {
         return false;
     }
 
+    public McpClient check() throws Exception {
+        Assert.isTrue(!this.closed.get(), "The mcp client has been closed");
+        return this;
+    }
+
     @Override
     public void close() throws IOException {
-        IOUtils.closeQuietly(this.stdOutput);
-        IOUtils.closeQuietly(this.stdInput);
+        if (this.closed.compareAndSet(false, true)) {
+            IOUtils.closeQuietly(this.stdOutput);
+            IOUtils.closeQuietly(this.stdInput);
+        }
     }
 }

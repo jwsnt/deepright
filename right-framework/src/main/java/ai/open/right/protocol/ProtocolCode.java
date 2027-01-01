@@ -9,6 +9,8 @@ public class ProtocolCode {
     // Workflow Fun Call接管Code
     public static final Integer I001 = -101;
 
+    public static final Integer I002 = -102;
+
     public static final Integer C200 = 200;
 
     public static final Integer C202 = 202;

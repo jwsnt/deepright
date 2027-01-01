@@ -66,6 +66,8 @@ public class CliSubFunction extends BaseFunction implements CliSubFetcher, CliTr
 
     public static final String LANG_KEY_LOGIC_MESSAGE = "cli.logic.message";
 
+    public static final String WRITE = "fun_cli_sub_write";
+
     public static final String NAME = "fun_cli_sub";
 
     public static final String KEY = "cli@sub";
@@ -173,6 +175,7 @@ public class CliSubFunction extends BaseFunction implements CliSubFetcher, CliTr
                     // LLM FunCall默认unwind=true，编码调用默认false
                     .unwind(unwind)
                     .build().check();
+            this.checkFilesysScan(workTask, router, subData, source, exempted);
             // 在线状态检测，操作软检查
             this.checkHeartbeat(workTask, router, subData, source, exempted);
             this.checkSafetyCmd(workTask, router, subData, source, exempted);
@@ -200,6 +203,7 @@ public class CliSubFunction extends BaseFunction implements CliSubFetcher, CliTr
                 }
                 // FunCall报文自动拆箱一定是base64解码，不需要二次解码
                 // 调用异常（如超时）则结果不为JSON
+                this.markW(workTask, subOps, exempted);
                 if (subData.getUnwind() && JsonUtils.like(content)) {
                     // 强制拆包
                     return pubData.forceText(this.resource, this.sysStore, this.timeout4cmd, false).getCmd();
@@ -457,6 +461,14 @@ public class CliSubFunction extends BaseFunction implements CliSubFetcher, CliTr
         }
     }
 
+    protected void checkFilesysScan(WorkflowTask workTask, RouterDevice routerDevice, CliSubData subData, Map<String, Object> source, Boolean exempted) throws Exception {
+        if (!exempted && FeatureFlag.isMacOs(workTask)) {
+            // 豁免则不检查，仅对Mac系统检测
+            // 不能静默，需要日志优化规则
+            WorkflowException.checkCondition(CliGuard.isFullDiskScan(subData.getCmd(), routerDevice.getWorkspace()), "The command may scan the filesystem root and is not allowed: " + subData.getCmd());
+        }
+    }
+
     protected void checkHeartbeat(WorkflowTask workTask, RouterDevice routerDevice, CliSubData subData, Map<String, Object> source, Boolean exempted) throws Exception {
         if (!routerDevice.isSame(workTask)) {
             WorkflowException.checkCondition(!(this.routerService.hasHeartbeat(routerDevice)), "The device [" + routerDevice.getDevice() + "][" + routerDevice.getAgent() + "]'s heartbeat was not detected.");
@@ -494,6 +506,14 @@ public class CliSubFunction extends BaseFunction implements CliSubFetcher, CliTr
     protected void logic(WorkflowTask workTask, RouterDevice targetDevice, String content) throws Exception {
         if (!FeatureFlag.isSilent(workTask) && FeatureFlag.isLogic(workTask) && !StringUtils.isEmpty(content)) {
             this.source(workTask, CliPrinter.process(FeatureField.KEY_LOGIC), XmlResourceLang.get(CliSubFunction.LANG_KEY_LOGIC_MESSAGE).replace("#content", content));
+        }
+    }
+
+    // 标记曾经写入
+    protected void markW(WorkflowTask workTask, CliSubOps subOps, Boolean exempted) throws Exception {
+        if (!CollectionUtils.isEmpty(subOps.getW())) {
+            // 需要用户全局，标记是否最后触发文件检查，不强并发安全要求
+            workTask.getUserContext().putMetadata(CliSubFunction.WRITE, true);
         }
     }
 

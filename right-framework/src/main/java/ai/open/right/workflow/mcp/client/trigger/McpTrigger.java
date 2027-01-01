@@ -14,4 +14,6 @@ public interface McpTrigger {
     public void beforePromptGet(McpDimension mcpDimension, Map<String, Object> arguments, WorkflowTask workTask) throws Exception;
 
     public void beforeResourcesRead(McpDimension mcpDimension, String uri, WorkflowTask workTask) throws Exception;
+
+    public void beforeInstructions(McpDimension dimension, WorkflowTask workTask) throws Exception;
 }

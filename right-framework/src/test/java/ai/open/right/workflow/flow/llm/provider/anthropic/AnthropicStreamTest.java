@@ -1,6 +1,7 @@
 package ai.open.right.workflow.flow.llm.provider.anthropic;
 
 import ai.open.right.ObjectBuilder;
+import ai.open.right.TakeoverException;
 import ai.open.right.utils.JsonUtils;
 import ai.open.right.workflow.flow.llm.Message;
 import ai.open.right.workflow.flow.llm.MessageDelegate;
@@ -26,6 +27,7 @@ import org.springframework.util.ResourceUtils;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import ai.open.right.workflow.flow.llm.provider.ProviderStreamConfig;
 public class AnthropicStreamTest {
@@ -783,5 +785,52 @@ public class AnthropicStreamTest {
         Assert.assertFalse("only spaces", stream.stream("   "));
         Assert.assertFalse("only newlines", stream.stream("\n\n"));
         Assert.assertFalse("blank lines only", stream.stream("  \n  \n  "));
+    }
+
+    @Test
+    public void takeoverDuringStreamAndAtOnceStillRecordsUsage() throws Exception {
+        AnthropicRequest request = new AnthropicRequest();
+        request.setMessage(new MessageDelegate(ObjectBuilder.buildLLMQuery()));
+        AtomicInteger statisticCount = new AtomicInteger();
+        AnthropicStream stream = new AnthropicStream(ProviderStreamConfig.<AnthropicRequest>builder()
+                .request(request)
+                .build()) {
+            @Override
+            protected void addReason(Map<String, Object> message, Boolean finished) {
+            }
+
+            @Override
+            protected String addContent(String text, Boolean finished) {
+                return text;
+            }
+
+            @Override
+            protected void responseCheck() {
+            }
+
+            @Override
+            protected void notifyProcess() {
+                throw TakeoverException.create();
+            }
+
+            @Override
+            protected void tokenStatistic(Map<String, Object> body) {
+                statisticCount.incrementAndGet();
+            }
+        };
+
+        try {
+            stream.stream("event: message_stop\ndata: {\"type\":\"message_stop\"}");
+            Assert.fail("stream takeover should propagate");
+        } catch (TakeoverException expected) {
+            Assert.assertEquals(1, statisticCount.get());
+        }
+
+        try {
+            stream.atonce("{\"id\":\"id\",\"content\":[{\"type\":\"text\",\"text\":\"answer\"}]}");
+            Assert.fail("at-once takeover should propagate");
+        } catch (TakeoverException expected) {
+            Assert.assertEquals(2, statisticCount.get());
+        }
     }
 }

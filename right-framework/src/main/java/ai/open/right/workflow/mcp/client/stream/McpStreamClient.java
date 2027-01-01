@@ -11,7 +11,6 @@ import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.http.impl.nio.client.CloseableHttpAsyncClient;
 
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 
@@ -19,7 +18,7 @@ import java.util.concurrent.Callable;
 public class McpStreamClient extends McpClient {
 
     @Getter
-    protected final Cache<String, List<Map<String, Object>>> cache = CacheBuilder.newBuilder().maximumSize(Integer.MAX_VALUE).build();
+    protected final Cache<String, Map<String, Object>> cache = CacheBuilder.newBuilder().maximumSize(Integer.MAX_VALUE).build();
 
     @Setter
     @Getter
@@ -46,21 +45,21 @@ public class McpStreamClient extends McpClient {
         this(client, Boolean.FALSE, name, http, headers, timeout);
     }
 
-    public List<Map<String, Object>> resourcesTemplatesList(McpDimension dimension) throws Exception {
+    public Map<String, Object> resourcesTemplatesList(McpDimension dimension) throws Exception {
         return this.cache.get(McpMethod.KEY_RESOURCES_TEMPLATES_LIST, new McpStreamClient.ResourceTemplateListCallable());
     }
 
-    public List<Map<String, Object>> resourcesList(McpDimension dimension) throws Exception {
+    public Map<String, Object> resourcesList(McpDimension dimension) throws Exception {
         return this.cache.get(McpMethod.KEY_RESOURCES_LIST, new McpStreamClient.ResourceListCallable());
     }
 
     @Override
-    public List<Map<String, Object>> promptList(McpDimension dimension) throws Exception {
+    public Map<String, Object> promptList(McpDimension dimension) throws Exception {
         return this.cache.get(McpMethod.KEY_PROMPTS_LIST, new McpStreamClient.PromptListCallable());
     }
 
     @Override
-    public List<Map<String, Object>> toolsList(McpDimension dimension) throws Exception {
+    public Map<String, Object> toolsList(McpDimension dimension) throws Exception {
         return this.cache.get(McpMethod.KEY_TOOLS_LIST, new McpStreamClient.ToolsListCallable());
     }
 
@@ -73,37 +72,37 @@ public class McpStreamClient extends McpClient {
         return this.modern;
     }
 
-    protected class ResourceTemplateListCallable implements Callable<List<Map<String, Object>>> {
+    protected class ResourceTemplateListCallable implements Callable<Map<String, Object>> {
 
         @Override
-        public List<Map<String, Object>> call() throws Exception {
+        public Map<String, Object> call() throws Exception {
             // 缓存，不支持McpDimension
             return McpStreamClient.super.resourcesTemplatesList(null);
         }
     }
 
-    protected class ResourceListCallable implements Callable<List<Map<String, Object>>> {
+    protected class ResourceListCallable implements Callable<Map<String, Object>> {
 
         @Override
-        public List<Map<String, Object>> call() throws Exception {
+        public Map<String, Object> call() throws Exception {
             // 缓存，不支持McpDimension
             return McpStreamClient.super.resourcesList(null);
         }
     }
 
-    protected class PromptListCallable implements Callable<List<Map<String, Object>>> {
+    protected class PromptListCallable implements Callable<Map<String, Object>> {
 
         @Override
-        public List<Map<String, Object>> call() throws Exception {
+        public Map<String, Object> call() throws Exception {
             // 缓存，不支持McpDimension
             return McpStreamClient.super.promptList(null);
         }
     }
 
-    protected class ToolsListCallable implements Callable<List<Map<String, Object>>> {
+    protected class ToolsListCallable implements Callable<Map<String, Object>> {
 
         @Override
-        public List<Map<String, Object>> call() throws Exception {
+        public Map<String, Object> call() throws Exception {
             // 缓存，不支持McpDimension
             return McpStreamClient.super.toolsList(null);
         }

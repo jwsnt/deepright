@@ -3,6 +3,7 @@ package ai.open.right.workflow.flow.llm.provider;
 import ai.open.right.ObjectBuilder;
 import ai.open.right.TakeoverException;
 import ai.open.right.WorkflowException;
+import ai.open.right.protocol.ProtocolCode;
 import ai.open.right.utils.JsonUtils;
 import ai.open.right.workflow.config.NamesService;
 import ai.open.right.workflow.config.impl.NamesServiceImpl;
@@ -31,6 +32,7 @@ import org.junit.Test;
 import java.lang.reflect.Field;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class ProviderStreamTest {
 
@@ -1161,7 +1163,7 @@ public class ProviderStreamTest {
         EasyMock.verify(syncWorkflowTask, trackService);
     }
 
-    @Test
+    @Test(expected = TakeoverException.class)
     public void testTakeoverException1() throws Exception {
         GoogleRequest request = new GoogleRequest();
         request.setMessage(new MessageDelegate(ObjectBuilder.buildLLMQuery()));
@@ -1190,7 +1192,7 @@ public class ProviderStreamTest {
 
             @Override
             protected void notifySegment() throws Exception {
-                throw TakeoverException.SIGNAL;
+                throw TakeoverException.create();
             }
         };
         providerStream.notifyProcess();
@@ -1793,6 +1795,47 @@ public class ProviderStreamTest {
     }
 
     @Test
+    public void testStoreConversationUsesContentBuffer() throws Exception {
+        ProviderRequest request = new ProviderRequest();
+        request.setPrefix("prefix:");
+        request.setStream(true);
+        request.setMessage(Message.build(ObjectBuilder.buildLLMQuery()));
+        AtomicReference<String> storedContent = new AtomicReference<>();
+
+        ProviderStream stream = new ProviderStream(ProviderStreamConfig.<ProviderRequest>builder()
+                .trackFunCallService(null)
+                .tokenStatistic(null)
+                .mediaInlineService(null)
+                .notifierService(null)
+                .providerReason(null)
+                .signalStream(null)
+                .historyStore(null)
+                .namesService(ObjectBuilder.buildNamesService())
+                .request(request)
+                .build()) {
+            @Override
+            protected Boolean stream(String source) {
+                return true;
+            }
+
+            @Override
+            protected Boolean atonce(String source) {
+                return true;
+            }
+
+            @Override
+            protected void storeConversation(String content) {
+                storedContent.set(content);
+            }
+        };
+        stream.getContentBuffer().append("answer");
+
+        stream.storeConversation();
+
+        Assert.assertEquals("prefix:answer", storedContent.get());
+    }
+
+    @Test
     public void testStoreHistoryWithFunCallAndStoreFunCall() throws Exception {
         ProviderRequest request = EasyMock.createMock(ProviderRequest.class);
         EasyMock.expect(request.getNotifier(Notifier.ENDPOINT)).andReturn(Notifier.ENDPOINT).anyTimes();
@@ -1892,7 +1935,7 @@ public class ProviderStreamTest {
         ProviderFunCallRequest providerFunCallRequest = ProviderFunCallRequest.builder().name(name).refer(ImmutableMap.of("A", "B")).build();
         HistoryPair pairs = providerStream.buildFunCallData(providerFunCallRequest, ProviderFunCallResponse.builder().created(1L).name(name).response("WORLD").build());
         Assert.assertEquals("{\"A\":\"B\"}", JsonUtils.write(JsonUtils.read(pairs.getQuery(), Map.class).get("refer")));
-        Assert.assertEquals("{\"created\":1,\"response\":\"WORLD\",\"name\":\"Tools_abc__fn\",\"valid\":true}", pairs.getAnswer());
+        Assert.assertEquals("{\"created\":1,\"code\":200,\"response\":\"WORLD\",\"name\":\"Tools_abc__fn\",\"valid\":true}", pairs.getAnswer());
         Assert.assertNotNull(pairs.getCreated());
         EasyMock.verify(request, trackService, historyStore);
     }
@@ -2313,6 +2356,151 @@ public class ProviderStreamTest {
         EasyMock.replay(task);
 
         stream.getFunData(Arrays.asList(task));
+    }
+
+    @Test
+    public void testGetFunDataMcpTakeoverStoresMemoryOnceAndMarksItProcessed() throws Exception {
+        GoogleRequest request = new GoogleRequest();
+        request.setMessage(Message.build(ObjectBuilder.buildLLMQuery()));
+        ProviderFunCallRequest funRequest = ProviderFunCallRequest.builder().name("mcp_tool").id("id-1").build();
+        AtomicReference<ProviderFunCallResponse> stored = new AtomicReference<>();
+        AtomicBoolean storeCalled = new AtomicBoolean(false);
+        ProviderStream stream = new ProviderStream(ProviderStreamConfig.<ProviderRequest>builder()
+                .trackFunCallService(null)
+                .tokenStatistic(ObjectBuilder.buildTokenStatistic())
+                .mediaInlineService(ObjectBuilder.buildMediaInlineService())
+                .notifierService(null)
+                .providerReason(null)
+                .signalStream(null)
+                .historyStore(null)
+                .namesService(ObjectBuilder.buildNamesService())
+                .request(request)
+                .build()) {
+            @Override
+            protected Boolean stream(String source) {
+                return true;
+            }
+
+            @Override
+            protected Boolean atonce(String source) {
+                return true;
+            }
+
+            @Override
+            protected void storeFunCallData(ProviderFunCallRequest request, ProviderFunCallResponse response) {
+                Assert.assertEquals(funRequest, request);
+                stored.set(response);
+                storeCalled.set(true);
+            }
+        };
+        stream.setProviderFunRequests(Collections.singletonList(funRequest));
+        SyncWorkflowTask response = EasyMock.createMock(SyncWorkflowTask.class);
+        EasyMock.expect(response.get()).andThrow(new WorkflowException("recommended memory", ProtocolCode.I001)).once();
+        EasyMock.expect(response.containFunCallTrack()).andReturn(false).once();
+        EasyMock.replay(response);
+
+        WorkflowException exception = org.junit.jupiter.api.Assertions.assertThrows(WorkflowException.class,
+                () -> stream.getFunData(Collections.singletonList(response)));
+
+        Assert.assertEquals(ProtocolCode.I002, exception.getCode());
+        Assert.assertEquals("recommended memory", exception.getMessage());
+        Assert.assertTrue(storeCalled.get());
+        Assert.assertNotNull(stored.get());
+        Assert.assertEquals("recommended memory", stored.get().getResponse());
+        Assert.assertEquals(funRequest.getName(), stored.get().getName());
+        Assert.assertEquals(funRequest.getId(), stored.get().getId());
+        Assert.assertEquals(ProtocolCode.I002, stored.get().getCode());
+        EasyMock.verify(response);
+    }
+
+    @Test
+    public void testGetFunDataAlreadyProcessedTakeoverDoesNotStoreAgain() throws Exception {
+        GoogleRequest request = new GoogleRequest();
+        request.setMessage(Message.build(ObjectBuilder.buildLLMQuery()));
+        ProviderFunCallRequest funRequest = ProviderFunCallRequest.builder().name("mcp_tool").build();
+        AtomicBoolean storeCalled = new AtomicBoolean(false);
+        ProviderStream stream = new ProviderStream(ProviderStreamConfig.<ProviderRequest>builder()
+                .trackFunCallService(null)
+                .tokenStatistic(ObjectBuilder.buildTokenStatistic())
+                .mediaInlineService(ObjectBuilder.buildMediaInlineService())
+                .notifierService(null)
+                .providerReason(null)
+                .signalStream(null)
+                .historyStore(null)
+                .namesService(ObjectBuilder.buildNamesService())
+                .request(request)
+                .build()) {
+            @Override
+            protected Boolean stream(String source) {
+                return true;
+            }
+
+            @Override
+            protected Boolean atonce(String source) {
+                return true;
+            }
+
+            @Override
+            protected void storeFunCallData(ProviderFunCallRequest request, ProviderFunCallResponse response) {
+                storeCalled.set(true);
+            }
+        };
+        stream.setProviderFunRequests(Collections.singletonList(funRequest));
+        SyncWorkflowTask response = EasyMock.createMock(SyncWorkflowTask.class);
+        EasyMock.expect(response.get()).andThrow(new WorkflowException("", ProtocolCode.I002)).once();
+        EasyMock.replay(response);
+
+        WorkflowException exception = org.junit.jupiter.api.Assertions.assertThrows(WorkflowException.class,
+                () -> stream.getFunData(Collections.singletonList(response)));
+
+        Assert.assertEquals(ProtocolCode.I002, exception.getCode());
+        Assert.assertFalse(storeCalled.get());
+        EasyMock.verify(response);
+    }
+
+    @Test
+    public void testGetFunDataTakeoverWithoutMemoryDoesNotStoreAndMarksResponseProcessed() throws Exception {
+        GoogleRequest request = new GoogleRequest();
+        request.setMessage(Message.build(ObjectBuilder.buildLLMQuery()));
+        ProviderFunCallRequest funRequest = ProviderFunCallRequest.builder().name("mcp_tool").build();
+        AtomicBoolean storeCalled = new AtomicBoolean(false);
+        ProviderStream stream = new ProviderStream(ProviderStreamConfig.<ProviderRequest>builder()
+                .trackFunCallService(null)
+                .tokenStatistic(ObjectBuilder.buildTokenStatistic())
+                .mediaInlineService(ObjectBuilder.buildMediaInlineService())
+                .notifierService(null)
+                .providerReason(null)
+                .signalStream(null)
+                .historyStore(null)
+                .namesService(ObjectBuilder.buildNamesService())
+                .request(request)
+                .build()) {
+            @Override
+            protected Boolean stream(String source) {
+                return true;
+            }
+
+            @Override
+            protected Boolean atonce(String source) {
+                return true;
+            }
+
+            @Override
+            protected void storeFunCallData(ProviderFunCallRequest request, ProviderFunCallResponse response) {
+                storeCalled.set(true);
+            }
+        };
+        stream.setProviderFunRequests(Collections.singletonList(funRequest));
+        SyncWorkflowTask response = EasyMock.createMock(SyncWorkflowTask.class);
+        EasyMock.expect(response.get()).andThrow(new WorkflowException("", ProtocolCode.I001)).once();
+        EasyMock.replay(response);
+
+        WorkflowException exception = org.junit.jupiter.api.Assertions.assertThrows(WorkflowException.class,
+                () -> stream.getFunData(Collections.singletonList(response)));
+
+        Assert.assertEquals(ProtocolCode.I002, exception.getCode());
+        Assert.assertFalse(storeCalled.get());
+        EasyMock.verify(response);
     }
 
     @Test

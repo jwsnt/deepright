@@ -1,5 +1,6 @@
 package ai.open.right.workflow.flow.llm.provider;
 
+import ai.open.right.TakeoverException;
 import ai.open.right.WorkflowException;
 import ai.open.right.protocol.ProtocolCode;
 import ai.open.right.workflow.flow.WorkflowTask;
@@ -13,6 +14,7 @@ import org.springframework.util.Assert;
 
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 @Slf4j
@@ -28,11 +30,13 @@ public class ProviderReaderCallback implements Runnable, FutureCallback<Void> {
 
     protected final NotifierService notifierService;
 
-    protected final LLMCallback llmCallback;
+    protected final LLMCallback callback;
 
     protected final ProviderRequest request;
 
     protected final WorkflowTask workTask;
+
+    protected final AtomicBoolean failed;
 
     protected final Integer timeout;
 
@@ -42,15 +46,14 @@ public class ProviderReaderCallback implements Runnable, FutureCallback<Void> {
 
     protected volatile Boolean notified = false;
 
-    protected volatile Boolean failed = false;
-
     public ProviderReaderCallback(ProviderReaderConfig<ProviderRequest> providerReaderConfig, BlockingQueue<Object> messageQueue, ProviderRequest request, WorkflowTask workTask) {
         Assert.notNull(providerReaderConfig.getDiscard(), "The discard can not be empty");
         Assert.notNull(providerReaderConfig.getTimeout(), "The timeout can not be empty");
         this.notifierService = providerReaderConfig.getNotifierService();
-        this.llmCallback = providerReaderConfig.getLlmCallback();
+        this.callback = providerReaderConfig.getLlmCallback();
         this.discard = providerReaderConfig.getDiscard();
         this.timeout = providerReaderConfig.getTimeout();
+        this.failed = new AtomicBoolean(false);
         this.messageQueue = messageQueue;
         this.workTask = workTask;
         this.request = request;
@@ -114,7 +117,7 @@ public class ProviderReaderCallback implements Runnable, FutureCallback<Void> {
     }
 
     protected void callback(String message) throws Exception {
-        this.llmCallback.callback(message);
+        this.callback.callback(message);
     }
 
     protected Boolean isClosed() throws Exception {
@@ -122,7 +125,7 @@ public class ProviderReaderCallback implements Runnable, FutureCallback<Void> {
     }
 
     protected void success() throws Exception {
-        if (!this.failed) {
+        if (!this.failed.get()) {
             this.request.autoDump();
         }
     }
@@ -137,13 +140,14 @@ public class ProviderReaderCallback implements Runnable, FutureCallback<Void> {
     @Override
     public void failed(Exception ex) {
         try {
-            if (log.isWarnEnabled()) {
+            if (!TakeoverException.isTakeover(ex) && log.isWarnEnabled()) {
                 log.warn("The request={} failed={}", this.request.getUrl(), ex.getMessage());
             }
-            this.failed = true;
-            Integer code = WorkflowException.code(ex, ProtocolCode.C800);
-            String message = ProtocolCode.C400.equals(code) ? this.request.getProviderData().getResponse() : ex.getMessage();
-            this.notifyException(WorkflowException.create(message, code).needSilent(ex));
+            if (this.failed.compareAndSet(false, true)) {
+                Integer code = WorkflowException.code(ex, ProtocolCode.C800);
+                String message = !TakeoverException.shouldEmpty(ex) ? ProtocolCode.C400.equals(code) ? this.request.getProviderData().getResponse() : ex.getMessage() : "";
+                this.notifyException(WorkflowException.create(message, code).needSilent(ex));
+            }
         } catch (Exception e) {
             WorkflowException.dolog(e);
         } finally {
@@ -158,7 +162,8 @@ public class ProviderReaderCallback implements Runnable, FutureCallback<Void> {
             log.info("The request cancelled");
         }
         // 释放队列并通知
-        this.failed = true;
-        this.released();
+        if (this.failed.compareAndSet(false, true)) {
+            this.released();
+        }
     }
 }

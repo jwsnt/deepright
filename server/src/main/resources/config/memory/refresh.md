@@ -13,8 +13,8 @@
 + 保持高度归纳，禁止逐条堆砌
 ### 工具使用
 + 使用工具`[cli]`局部更新（sed/cat >>）禁止覆盖写入（echo >/cat >）
-    + USER.md：`工作目录`下的`USER.md`
-    + SOUL.md：`工作目录`下的`SOUL.md`
+    + USER.md：使用`#app env --agent #agentId --name profile_user`查看`USER.md`的绝对路径
+    + SOUL.md：使用`#app env --agent #agentId --name profile_soul`查看`SOUL.md`的绝对路径
 + 更新前需要在`工作目录`下的`bak`目录，以时间戳备份原文件
 ### 输出规范
 + 交付后说明更新了什么，或为什么未更新

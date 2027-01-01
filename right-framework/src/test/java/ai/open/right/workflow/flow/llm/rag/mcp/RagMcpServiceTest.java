@@ -24,14 +24,14 @@ public class RagMcpServiceTest {
 
     @Test
     public void testHashCode1() throws Exception {
-        Object object = RagMcpService.class.getConstructor(null).newInstance(null);
+        Object object = RagMcpResources.class.getConstructor(null).newInstance(null);
         Assert.assertEquals(object.hashCode(), object.hashCode());
         Assert.assertEquals(object, object);
     }
 
     @Test
     public void testHashCode2() throws Exception {
-        Object object = RagMcpService.InitConfig.class.getConstructor(null).newInstance(null);
+        Object object = RagMcpResources.InitConfig.class.getConstructor(null).newInstance(null);
         Assert.assertEquals(object.hashCode(), object.hashCode());
         Assert.assertEquals(object, object);
     }
@@ -45,15 +45,15 @@ public class RagMcpServiceTest {
         McpDimension mcpDimension = McpDimension.builder().build();
         EasyMock.expect(mcpClientService.resourcesRead("WORLD1", "WORLD2", mcpRuntime, mcpDimension)).andReturn(mcpResult).anyTimes();
         EasyMock.replay(mcpClientService);
-        RagMcpService ragMcpService = new RagMcpService();
+        RagMcpResources ragMcpResourcesService = new RagMcpResources();
         RagConfig ragConfig = new RagConfig();
         RagData ragData = RagData.builder()
                 .query(ObjectBuilder.buildLLMQuery())
                 .config(new LLMConfig())
                 .prompt("HELLO")
                 .build();
-        ragMcpService.setMcpClientService(mcpClientService);
-        ragMcpService.rag(ragConfig, ragData);
+        ragMcpResourcesService.setMcpClientService(mcpClientService);
+        ragMcpResourcesService.rag(ragConfig, ragData);
         Assert.assertEquals("HELLO", ragData.getPrompt());
         EasyMock.verify(mcpClientService);
     }
@@ -67,7 +67,7 @@ public class RagMcpServiceTest {
         McpDimension mcpDimension = McpDimension.builder().build();
         EasyMock.expect(mcpClientService.resourcesRead("HELLO", "WORLD2", mcpRuntime, mcpDimension)).andReturn(mcpResult).anyTimes();
         EasyMock.replay(mcpClientService);
-        RagMcpService ragMcpService = new RagMcpService() {
+        RagMcpResources ragMcpResourcesService = new RagMcpResources() {
             @Override
             protected McpDimension buildMcpDimension(RagMcpConfig ragMcpConfig, RagData ragData) {
                 // WORLD应该不被使用
@@ -81,7 +81,7 @@ public class RagMcpServiceTest {
             }
         };
         ExecutorService executorService = Executors.newFixedThreadPool(1);
-        ragMcpService.setExecutorService(executorService);
+        ragMcpResourcesService.setExecutorService(executorService);
         RagConfig ragConfig = new RagConfig();
         RagMcpConfig ragMcpConfig = new RagMcpConfig();
         ragMcpConfig.setClient("WORLD1");
@@ -92,11 +92,11 @@ public class RagMcpServiceTest {
                 .config(new LLMConfig())
                 .prompt("HELLO")
                 .build();
-        ragMcpService.setMcpClientService(mcpClientService);
-        ragMcpService.setMcpTriggerService(new McpTriggerServiceImpl());
-        ragMcpService.setMcpRewriteService(new McpRewriteServiceImpl());
-        ragMcpService.setTimeout(1000);
-        ragMcpService.rag(ragConfig, ragData).run();
+        ragMcpResourcesService.setMcpClientService(mcpClientService);
+        ragMcpResourcesService.setMcpTriggerService(new McpTriggerServiceImpl());
+        ragMcpResourcesService.setMcpRewriteService(new McpRewriteServiceImpl());
+        ragMcpResourcesService.setTimeout(1000);
+        ragMcpResourcesService.rag(ragConfig, ragData).run();
         Assert.assertEquals("UNKNOWNWORLD3", ragData.getQuery().getQuery());
         EasyMock.verify(mcpClientService);
         executorService.close();
@@ -109,7 +109,7 @@ public class RagMcpServiceTest {
         McpDimension mcpDimension = McpDimension.builder().build();
         EasyMock.expect(mcpClientService.resourcesRead("WORLD1", "WORLD2", mcpRuntime, mcpDimension)).andThrow(new RuntimeException()).anyTimes();
         EasyMock.replay(mcpClientService);
-        RagMcpService ragMcpService = new RagMcpService() {
+        RagMcpResources ragMcpResourcesService = new RagMcpResources() {
             @Override
             protected McpDimension buildMcpDimension(RagMcpConfig ragMcpConfig, RagData ragData) {
                 return mcpDimension;
@@ -120,7 +120,7 @@ public class RagMcpServiceTest {
             }
         };
         ExecutorService executorService = Executors.newFixedThreadPool(1);
-        ragMcpService.setExecutorService(executorService);
+        ragMcpResourcesService.setExecutorService(executorService);
         RagConfig ragConfig = new RagConfig();
         RagMcpConfig ragMcpConfig = new RagMcpConfig();
         ragMcpConfig.setClient("WORLD1");
@@ -131,9 +131,9 @@ public class RagMcpServiceTest {
                 .config(new LLMConfig())
                 .prompt("HELLO")
                 .build();
-        ragMcpService.setMcpClientService(mcpClientService);
-        ragMcpService.setMcpRewriteService(new McpRewriteServiceImpl());
-        ragMcpService.rag(ragConfig, ragData);
+        ragMcpResourcesService.setMcpClientService(mcpClientService);
+        ragMcpResourcesService.setMcpRewriteService(new McpRewriteServiceImpl());
+        ragMcpResourcesService.rag(ragConfig, ragData);
         Assert.assertEquals("UNKNOWN", ragData.getQuery().getQuery());
         EasyMock.verify(mcpClientService);
         executorService.close();
@@ -141,7 +141,7 @@ public class RagMcpServiceTest {
 
     @Test
     public void testBuildMpcRuntime() throws Exception {
-        RagMcpService ragMcpService = new RagMcpService();
+        RagMcpResources ragMcpResourcesService = new RagMcpResources();
         RagConfig ragConfig = new RagConfig();
         RagMcpConfig ragMcpConfig = new RagMcpConfig();
         ragMcpConfig.setDynamic("DYNAMIC");
@@ -154,7 +154,7 @@ public class RagMcpServiceTest {
                 .config(new LLMConfig())
                 .prompt("HELLO")
                 .build();
-        McpRuntime mcpRuntime = ragMcpService.buildMcpRuntime(ragMcpConfig, ragData);
+        McpRuntime mcpRuntime = ragMcpResourcesService.buildMcpRuntime(ragMcpConfig, ragData);
         Assert.assertEquals(ragData.getQuery(), mcpRuntime.getWorkTask());
         Assert.assertEquals("DYNAMIC", mcpRuntime.getDynamic());
         Assert.assertEquals(Integer.valueOf(1000), mcpRuntime.getTimeout());
@@ -168,7 +168,7 @@ public class RagMcpServiceTest {
         McpDimension mcpDimension = McpDimension.builder().build();
         EasyMock.expect(mcpClientService.resourcesRead("WORLD1", "WORLD2", mcpRuntime, mcpDimension)).andThrow(new RuntimeException()).anyTimes();
         EasyMock.replay(mcpClientService);
-        RagMcpService ragMcpService = new RagMcpService() {
+        RagMcpResources ragMcpResourcesService = new RagMcpResources() {
             @Override
             protected McpDimension buildMcpDimension(RagMcpConfig ragMcpConfig, RagData ragData) {
                 return mcpDimension;
@@ -180,7 +180,7 @@ public class RagMcpServiceTest {
             }
         };
         ExecutorService executorService = Executors.newFixedThreadPool(1);
-        ragMcpService.setExecutorService(executorService);
+        ragMcpResourcesService.setExecutorService(executorService);
         RagConfig ragConfig = new RagConfig();
         ragConfig.setStopOnFailed(true);
         RagMcpConfig ragMcpConfig = new RagMcpConfig();
@@ -192,9 +192,9 @@ public class RagMcpServiceTest {
                 .config(new LLMConfig())
                 .prompt("HELLO")
                 .build();
-        ragMcpService.setMcpClientService(mcpClientService);
+        ragMcpResourcesService.setMcpClientService(mcpClientService);
         try {
-            ragMcpService.rag(ragConfig, ragData).run();
+            ragMcpResourcesService.rag(ragConfig, ragData).run();
         } finally {
             EasyMock.verify(mcpClientService);
             executorService.close();
@@ -210,7 +210,7 @@ public class RagMcpServiceTest {
         McpDimension mcpDimension = McpDimension.builder().build();
         EasyMock.expect(mcpClientService.resourcesRead("HELLO", "DYNAMIC", mcpRuntime, mcpDimension)).andReturn(mcpResult).anyTimes();
         EasyMock.replay(mcpClientService);
-        RagMcpService ragMcpService = new RagMcpService() {
+        RagMcpResources ragMcpResourcesService = new RagMcpResources() {
             @Override
             protected McpDimension buildMcpDimension(RagMcpConfig ragMcpConfig, RagData ragData) {
                 // WORLD应该不被使用
@@ -224,8 +224,8 @@ public class RagMcpServiceTest {
             }
         };
         ExecutorService executorService = Executors.newFixedThreadPool(1);
-        ragMcpService.setNotifierService(ObjectBuilder.buildActualNotifierManagerWithWriteBackContent("DYNAMIC"));
-        ragMcpService.setExecutorService(executorService);
+        ragMcpResourcesService.setNotifierService(ObjectBuilder.buildActualNotifierManagerWithWriteBackContent("DYNAMIC"));
+        ragMcpResourcesService.setExecutorService(executorService);
         RagConfig ragConfig = new RagConfig();
         RagMcpConfig ragMcpConfig = new RagMcpConfig();
         ragMcpConfig.setDynamic("DYNAMIC");
@@ -236,11 +236,11 @@ public class RagMcpServiceTest {
                 .config(new LLMConfig())
                 .prompt("HELLO")
                 .build();
-        ragMcpService.setMcpClientService(mcpClientService);
-        ragMcpService.setMcpTriggerService(new McpTriggerServiceImpl());
-        ragMcpService.setMcpRewriteService(new McpRewriteServiceImpl());
-        ragMcpService.setTimeout(1000);
-        ragMcpService.rag(ragConfig, ragData).run();
+        ragMcpResourcesService.setMcpClientService(mcpClientService);
+        ragMcpResourcesService.setMcpTriggerService(new McpTriggerServiceImpl());
+        ragMcpResourcesService.setMcpRewriteService(new McpRewriteServiceImpl());
+        ragMcpResourcesService.setTimeout(1000);
+        ragMcpResourcesService.rag(ragConfig, ragData).run();
         Assert.assertEquals("UNKNOWNWORLD3", ragData.getQuery().getQuery());
         EasyMock.verify(mcpClientService);
         executorService.close();
@@ -248,7 +248,7 @@ public class RagMcpServiceTest {
 
     @Test
     public void testBuildMcpDimension() throws Exception {
-        RagMcpService ragMcpService = new RagMcpService() {
+        RagMcpResources ragMcpResourcesService = new RagMcpResources() {
             protected McpDimension buildMcpDimension(McpDimension mcpDimension, RagData ragData) throws Exception {
                 mcpDimension.bind(new String[]{"A", "B"});
                 return mcpDimension;
@@ -262,7 +262,7 @@ public class RagMcpServiceTest {
                 .config(new LLMConfig())
                 .prompt("HELLO")
                 .build();
-        McpDimension mcpDimension = ragMcpService.buildMcpDimension(ragMcpConfig, ragData);
+        McpDimension mcpDimension = ragMcpResourcesService.buildMcpDimension(ragMcpConfig, ragData);
         Assert.assertEquals("UNKNOWN-UNKNOWN-UNKNOWN", mcpDimension.getDimension());
         Assert.assertEquals(ragMcpConfig, mcpDimension.getMcpConfig());
         Assert.assertEquals("UNKNOWN", mcpDimension.getDevice());
@@ -280,7 +280,7 @@ public class RagMcpServiceTest {
         McpTriggerServiceImpl triggerManager = EasyMock.createMock(McpTriggerServiceImpl.class);
         McpDimensionService mcpDimensionService = EasyMock.createMock(McpDimensionService.class);
         EasyMock.replay(mcpDimensionService, executorService, clientService, listenerManager, triggerManager);
-        RagMcpService.InitConfig service = new RagMcpService.InitConfig();
+        RagMcpResources.InitConfig service = new RagMcpResources.InitConfig();
         service.setNotifierService(notifierManager);
         service.setExecutorService(executorService);
         service.setMcpDimensionService(mcpDimensionService);
@@ -290,7 +290,7 @@ public class RagMcpServiceTest {
         service.setTimeout4Condition(10086);
         service.setTimeout(1000);
         service.setTimeout4Llm(1000);
-        RagMcpService empty = service.ragMcpService();
+        RagMcpResources empty = service.ragMcpResources();
         Assert.assertEquals(Integer.valueOf(10086), empty.getTimeout4Condition());
         Assert.assertEquals(notifierManager, empty.getNotifierService());
         Assert.assertEquals(executorService, empty.getExecutorService());
@@ -305,7 +305,7 @@ public class RagMcpServiceTest {
 
     @Test
     public void testBuildMcpDimension2() throws Exception {
-        RagMcpService ragMcpService = new RagMcpService();
+        RagMcpResources ragMcpResourcesService = new RagMcpResources();
         RagMcpConfig ragMcpConfig = new RagMcpConfig();
         ragMcpConfig.setDynamic("DYNAMIC");
         ragMcpConfig.setClient("WORLD1");
@@ -318,21 +318,21 @@ public class RagMcpServiceTest {
         McpDimensionService mcpDimensionService = EasyMock.createMock(McpDimensionService.class);
         EasyMock.expect(mcpDimensionService.buildDimension(md, ragData.getQuery())).andReturn(md).anyTimes();
         EasyMock.replay(mcpDimensionService);
-        ragMcpService.setMcpDimensionService(mcpDimensionService);
-        McpDimension mcpDimension = ragMcpService.buildMcpDimension(md, ragData);
+        ragMcpResourcesService.setMcpDimensionService(mcpDimensionService);
+        McpDimension mcpDimension = ragMcpResourcesService.buildMcpDimension(md, ragData);
         Assert.assertNotNull(mcpDimension);
         EasyMock.verify(mcpDimensionService);
     }
     @Test
     public void testAllowedNoMcp() throws Exception {
-        RagMcpService service = new RagMcpService();
+        RagMcpResources service = new RagMcpResources();
         RagConfig config = new RagConfig();
         Assert.assertFalse(service.allowed(config, null));
     }
 
     @Test(expected = Exception.class)
     public void testMcpFutureCallEmptyName() throws Exception {
-        RagMcpService service = new RagMcpService();
+        RagMcpResources service = new RagMcpResources();
         LLMQuery llmQuery = ObjectBuilder.buildLLMQuery();
         McpDimensionService mcpDimensionService = EasyMock.createMock(McpDimensionService.class);
         EasyMock.expect(mcpDimensionService.buildDimension(EasyMock.anyObject(McpDimension.class), llmQuery)).andReturn(McpDimension.builder().build()).anyTimes();
@@ -341,7 +341,7 @@ public class RagMcpServiceTest {
         RagConfig config = new RagConfig();
         config.setRagMcpConfig(new RagMcpConfig());
         RagData data = RagData.builder().query(llmQuery).build();
-        RagMcpService.McpFuture future = service.new McpFuture(config, data);
+        RagMcpResources.McpFuture future = service.new McpFuture(config, data);
         future.call();
         EasyMock.verify(mcpDimensionService);
     }

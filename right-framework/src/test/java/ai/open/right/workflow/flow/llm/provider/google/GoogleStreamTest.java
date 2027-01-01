@@ -1,6 +1,7 @@
 package ai.open.right.workflow.flow.llm.provider.google;
 
 import ai.open.right.ObjectBuilder;
+import ai.open.right.TakeoverException;
 import ai.open.right.WorkflowException;
 import ai.open.right.context.RedirectContext;
 import ai.open.right.protocol.Protocol;
@@ -48,6 +49,7 @@ import java.io.File;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class GoogleStreamTest {
 
@@ -2255,5 +2257,85 @@ public class GoogleStreamTest {
         };
         Assert.assertTrue(stream.stream(IOUtils.toString(ResourceUtils.getURL("classpath:VertexResponse_image.json").openStream(), StandardCharsets.UTF_8)));
         EasyMock.verify(s, t, c);
+    }
+
+    @Test
+    public void takeoverAndNonStopErrorStillRecordUsage() throws Exception {
+        GoogleRequest request = new GoogleRequest();
+        request.setMessage(new MessageDelegate(ObjectBuilder.buildLLMQuery()));
+        AtomicInteger statisticCount = new AtomicInteger();
+        GoogleStream stream = new GoogleStream(ProviderStreamConfig.<GoogleRequest>builder()
+                .request(request)
+                .build()) {
+            @Override
+            protected void addReason(Map<String, Object> part, Boolean finished) {
+            }
+
+            @Override
+            protected String addContent(String text, Boolean finished) {
+                return text;
+            }
+
+            @Override
+            protected void responseCheck() {
+            }
+
+            @Override
+            protected void notify(int seqid, boolean finished) {
+            }
+
+            @Override
+            protected void notifyProcess() {
+                throw TakeoverException.create();
+            }
+
+            @Override
+            protected void tokenStatistic(Map<String, Object> body) {
+                statisticCount.incrementAndGet();
+            }
+        };
+        String finishedResponse = "{\"candidates\":[{\"finishReason\":\"STOP\",\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"answer\"}]}}]}";
+
+        try {
+            stream.atonce(finishedResponse);
+            Assert.fail("at-once takeover should propagate");
+        } catch (TakeoverException expected) {
+            Assert.assertEquals(1, statisticCount.get());
+        }
+
+        try {
+            stream.stream("{\"candidates\":[{\"finishReason\":\"MAX_TOKENS\"}]}");
+            Assert.fail("non-STOP finish reason should fail");
+        } catch (WorkflowException expected) {
+            Assert.assertEquals(ProtocolCode.C914, expected.getCode());
+            Assert.assertEquals(2, statisticCount.get());
+        }
+    }
+
+    @Test
+    public void functionCallDelegationDoesNotDoubleRecordUsage() throws Exception {
+        GoogleRequest request = new GoogleRequest();
+        request.setMessage(new MessageDelegate(ObjectBuilder.buildLLMQuery()));
+        AtomicInteger statisticCount = new AtomicInteger();
+        GoogleStream stream = new GoogleStream(ProviderStreamConfig.<GoogleRequest>builder()
+                .request(request)
+                .build()) {
+            @Override
+            protected void addReason(Map<String, Object> part, Boolean finished) {
+            }
+
+            @Override
+            protected Boolean atonce(String source) {
+                statisticCount.incrementAndGet();
+                throw TakeoverException.create();
+            }
+        };
+
+        try {
+            stream.stream("{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"functionCall\":{\"name\":\"tool\",\"args\":{}}}]}}]}");
+            Assert.fail("delegated takeover should propagate");
+        } catch (TakeoverException expected) {
+            Assert.assertEquals(1, statisticCount.get());
+        }
     }
 }

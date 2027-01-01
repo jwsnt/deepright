@@ -11,7 +11,7 @@
 :root{
   --accent-rgb:255,69,0;--accent-soft-rgb:255,152,72;--contrast-rgb:18,18,18;--warm-rgb:255,152,72;
   --brand-cyan:#9af8ff;--brand-cyan-soft:#d7fdff;--brand-sky:#41d6ff;--brand-sky-strong:#24beff;--brand-blue:#1f8fff;--brand-blue-deep:#1376ff;
-  --logo-check-start:var(--accent);--logo-check-mid:var(--accent);--logo-check-end:var(--accent);--logo-check-glow:rgba(255,69,0,.26);--logo-check-glow-strong:rgba(255,69,0,.38);
+  --logo-check-start:var(--accent);--logo-check-mid:var(--accent);--logo-check-end:var(--accent);
   --logo-brand-text-1:#ffe8d7;--logo-brand-text-2:#ffc7a3;--logo-brand-text-3:#ff9a66;--logo-brand-text-4:#ff7438;--logo-brand-text-5:#ff5b24;--logo-brand-text-6:#ff7f4a;
   --logo-brand-text-glow:rgba(255,122,74,.2);--logo-brand-text-shadow:rgba(255,91,36,.18);
   --logo-brand-underline-1:rgba(255,232,215,0);--logo-brand-underline-2:rgba(255,199,163,.28);--logo-brand-underline-3:rgba(255,116,56,.42);--logo-brand-underline-4:rgba(255,91,36,.36);--logo-brand-underline-5:rgba(255,91,36,0);
@@ -83,7 +83,7 @@
 }
 [data-theme="dark"]{
   --accent-rgb:0,212,255;--accent-soft-rgb:122,241,255;--accent:#00d4ff;--accent-hover:#56e7ff;--contrast-rgb:44,44,52;--warm-rgb:255,196,112;
-  --logo-check-start:#d2fcff;--logo-check-mid:#56e1ff;--logo-check-end:#009dff;--logo-check-glow:rgba(86,225,255,.2);--logo-check-glow-strong:rgba(0,212,255,.32);
+  --logo-check-start:#d2fcff;--logo-check-mid:#56e1ff;--logo-check-end:#009dff;
   --logo-brand-text-1:#d7fdff;--logo-brand-text-2:#9af8ff;--logo-brand-text-3:#68eeff;--logo-brand-text-4:#41d6ff;--logo-brand-text-5:#24beff;--logo-brand-text-6:#1376ff;
   --logo-brand-text-glow:rgba(65,214,255,.18);--logo-brand-text-shadow:rgba(24,137,255,.18);
   --logo-brand-underline-1:rgba(215,253,255,0);--logo-brand-underline-2:rgba(154,248,255,.28);--logo-brand-underline-3:rgba(65,214,255,.4);--logo-brand-underline-4:rgba(31,143,255,.36);--logo-brand-underline-5:rgba(19,118,255,0);
@@ -200,9 +200,9 @@ a{color:var(--accent);text-decoration:none}
 .cli-get-queue-status::before{content:attr(data-tooltip);top:calc(100% + 9px);transform:translate(-50%,-3px);padding:4px 8px;border-radius:8px;background:rgba(23,30,48,.96);box-shadow:0 10px 22px rgba(7,12,24,.26);color:#f5f8ff;font-size:10px;line-height:1.2;font-weight:600;letter-spacing:.01em;white-space:nowrap;z-index:12}
 .cli-get-queue-status::after{content:'';top:calc(100% + 4px);transform:translate(-50%,-3px);border:5px solid transparent;border-bottom-color:rgba(23,30,48,.96);z-index:11}
 .cli-get-queue-status:hover::before,.cli-get-queue-status:hover::after,.cli-get-queue-status:focus-visible::before,.cli-get-queue-status:focus-visible::after{opacity:1;transform:translate(-50%,0)}
-.logo-svg{flex-shrink:0;cursor:pointer;transition:filter .24s ease,transform .24s ease,opacity .24s ease;filter:drop-shadow(0 0 8px rgba(var(--accent-rgb),.16)) drop-shadow(0 0 16px var(--logo-check-glow))}
+.logo-svg{flex-shrink:0;cursor:pointer;transition:filter .24s ease,transform .24s ease,opacity .24s ease}
 .logo-svg:focus-visible{outline:none;transform:translateY(-1px)}
-.logo-svg .logo-ring,.logo-svg .logo-check{stroke:url(#logoStateStroke);transition:opacity .24s ease,transform .24s cubic-bezier(.22,1,.36,1)}
+.logo-svg .logo-ring{stroke:url(#logoStateStroke);transition:opacity .24s ease,transform .24s cubic-bezier(.22,1,.36,1)}
 .logo-svg .report-panel-stroke,.logo-svg .report-line{stroke:url(#logoBrandStroke);transition:opacity .24s ease,transform .24s cubic-bezier(.22,1,.36,1)}
 .logo-svg .logo-state-stop-1{stop-color:var(--logo-check-start)}
 .logo-svg .logo-state-stop-2{stop-color:var(--logo-check-mid)}
@@ -217,33 +217,33 @@ a{color:var(--accent);text-decoration:none}
 .logo-svg .logo-brand-fill-stop-3{stop-color:var(--logo-brand-fill-3)}
 .logo-svg .logo-brand-fill-stop-4{stop-color:var(--logo-brand-fill-4)}
 .logo-svg .logo-ring{opacity:.96}
-.logo-svg .logo-check{opacity:.98}
-.logo-svg .logo-default-check,.logo-svg .logo-idle-report{transform-origin:50% 50%;transition:opacity .24s ease,transform .24s cubic-bezier(.22,1,.36,1)}
-.logo-svg .logo-default-check{opacity:1;transform:scale(1)}
+.logo-svg .logo-idle-report{transform-origin:50% 50%;transition:opacity .24s ease,transform .24s cubic-bezier(.22,1,.36,1)}
 .logo-svg .logo-idle-report{opacity:0;transform:scale(.86)}
 .logo-svg .logo-idle-report .report-panel-fill{fill:url(#logoBrandFill);opacity:.26;stroke:none}
 .logo-svg .logo-idle-report .report-bar{fill:url(#logoBrandFill);opacity:.98;stroke:none}
 .logo-svg .logo-idle-report .report-line{opacity:.9}
-.logo-svg.logo-mode-default{filter:drop-shadow(0 0 8px rgba(var(--accent-rgb),.16)) drop-shadow(0 0 18px var(--logo-check-glow))}
-[data-theme="light"] .logo-svg.logo-mode-default{filter:drop-shadow(0 0 8px rgba(255,69,0,.2)) drop-shadow(0 0 20px rgba(255,69,0,.24))}
 .logo-svg.logo-mode-report{filter:drop-shadow(0 0 10px var(--logo-brand-icon-glow)) drop-shadow(0 0 20px var(--logo-brand-icon-glow-strong))}
-.logo-svg.logo-mode-report .logo-default-check{opacity:0;transform:scale(.86)}
 .logo-svg.logo-mode-report .logo-idle-report{opacity:1;transform:scale(1)}
-.logo-svg.logo-mode-default .logo-default-check{opacity:1;transform:scale(1)}
-.logo-svg.logo-mode-default .logo-idle-report{opacity:0;transform:scale(.86)}
 .logo-svg.hb-ok{animation:hbSlow 3s ease-in-out infinite}
 .logo-svg.hb-fail{animation:hbFast .6s ease-in-out infinite;filter:grayscale(100%)}
-.logo-svg.logo-mode-default.hb-task{animation:hbRush .52s ease-in-out infinite;filter:drop-shadow(0 0 10px rgba(var(--accent-rgb),.2)) drop-shadow(0 0 22px var(--logo-check-glow-strong))}
 .heartbeat-alert-overlay{position:fixed;inset:0;z-index:2147483645;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(circle at 50% 50%,rgba(255,244,244,.26) 0,rgba(255,244,244,.08) 18%,rgba(190,0,0,.42) 44%,rgba(68,0,0,.92) 100%);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .22s ease,visibility .22s ease}
 .heartbeat-alert-overlay.show{opacity:1;visibility:visible;animation:heartbeatAlertBackdrop .78s ease-in-out infinite alternate}
 .heartbeat-alert-overlay::before{content:"";position:absolute;inset:-18%;background:repeating-linear-gradient(180deg,rgba(255,255,255,.16) 0,rgba(255,255,255,.16) 2px,transparent 2px,transparent 14px);opacity:.18;mix-blend-mode:screen;animation:heartbeatAlertScan 5.2s linear infinite}
 .heartbeat-alert-panel{position:relative;display:flex;flex-direction:column;align-items:center;gap:16px;max-width:min(92vw,900px);padding:42px 48px;border:1px solid rgba(255,224,224,.42);border-radius:28px;background:linear-gradient(180deg,rgba(76,0,0,.86),rgba(30,0,0,.96));box-shadow:0 24px 80px rgba(0,0,0,.4),0 0 0 1px rgba(255,255,255,.05) inset;text-align:center}
 .heartbeat-alert-badge{display:inline-flex;align-items:center;gap:10px;padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.1);color:#ffe5e5;font-size:12px;font-weight:700;letter-spacing:.36em;text-transform:uppercase}
 .heartbeat-alert-dot{width:11px;height:11px;border-radius:50%;background:#ff6b6b;box-shadow:0 0 18px rgba(255,107,107,.9);animation:heartbeatAlertBeacon .55s ease-in-out infinite}
-.heartbeat-alert-title{margin:0;color:#fff7f7;font-size:clamp(28px,5.5vw,68px);font-weight:800;letter-spacing:.12em;text-transform:uppercase;text-shadow:0 0 24px rgba(255,111,111,.42)}
+.heartbeat-alert-title{margin:0;color:#fff7f7;font-size:clamp(24px,4.8vw,56px);font-weight:800;letter-spacing:.12em;text-transform:uppercase;text-shadow:0 0 24px rgba(255,111,111,.42)}
+.heartbeat-memo-status{position:absolute;inset:5px;z-index:24;box-sizing:border-box;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:18px;border:1px solid rgba(255,125,125,.55);border-radius:12px;background:radial-gradient(circle at 50% 0,rgba(255,112,112,.2),transparent 58%),linear-gradient(155deg,rgba(89,18,21,.98),rgba(42,12,17,.99));color:#fff4f2;text-align:center}
+.heartbeat-memo-status[hidden]{display:none}
+#rsMemoCell.heartbeat-memo-status-active{overflow:hidden}
+#rsMemoCell.heartbeat-memo-status-active>:not(#heartbeatMemoStatus){visibility:hidden}
+.heartbeat-memo-status-card{display:flex;flex-direction:column;align-items:center;gap:8px;max-width:100%}
+.heartbeat-memo-status-badge{display:inline-flex;align-items:center;gap:7px;color:#ffd9d5;font-size:9px;font-weight:700;letter-spacing:.22em;text-transform:uppercase}
+.heartbeat-memo-status-badge::before{content:"";width:7px;height:7px;border-radius:50%;background:#ff7777;box-shadow:0 0 12px rgba(255,100,100,.8)}
+.heartbeat-memo-status-title{font-size:clamp(14px,1.8vw,20px);font-weight:800;line-height:1.35;letter-spacing:.06em;overflow-wrap:anywhere}
+.heartbeat-memo-status-hint{color:rgba(255,226,222,.76);font-size:10px;line-height:1.5}
 @keyframes hbSlow{0%,100%{opacity:1}50%{opacity:.4}}
 @keyframes hbFast{0%,100%{opacity:1}50%{opacity:.2}}
-@keyframes hbRush{0%,100%{opacity:1}50%{opacity:.3}}
 @keyframes heartbeatAlertBackdrop{0%{background-color:rgba(255,0,0,.08)}100%{background-color:rgba(255,72,72,.18)}}
 @keyframes heartbeatAlertScan{0%{transform:translateY(-8%)}100%{transform:translateY(8%)}}
 @keyframes heartbeatAlertBeacon{0%,100%{transform:scale(.86);opacity:.58}50%{transform:scale(1.18);opacity:1}}
@@ -1174,6 +1174,8 @@ animation:queuedInsertExplosion .62s ease-out both}
 .message.assistant .md-content pre code{display:block;min-width:max-content;background:none;padding:0;white-space:pre;overflow-wrap:normal;word-break:normal}
 .message.assistant .md-content strong,.message.assistant .md-content b{color:color-mix(in srgb,var(--text-primary) 94%,var(--accent) 6%)}
 .message.assistant .md-content img{max-width:100%;border-radius:var(--radius-xs)}
+.message.assistant .md-content button[data-action="send-message"],.message.assistant .md-content div[data-action="send-message"],.message.assistant .md-content img[data-action="send-message"]{cursor:pointer}
+.message.assistant .md-content div[role="button"][data-action="send-message"]:focus-visible,.message.assistant .md-content img[role="button"][data-action="send-message"]:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .message.assistant .md-content iframe{max-width:100%;border:1px solid var(--border);border-radius:var(--radius-xs)}
 .message.assistant .md-content iframe,.message.assistant .md-content video{width:100%;min-height:240px;background:rgba(6,12,24,.08)}
 .message .md-content .katex{font-size:1.04em}
@@ -5304,6 +5306,7 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
 #voxcpmTaskOverlay .whisper-task-pending-item > .danger:hover,
 #voxcpmTaskList .whisper-task-row-inline-actions .danger:hover{border-color:var(--error);background:color-mix(in srgb,var(--error) 16%,var(--bg-input));color:var(--error)}
 </style>
+<link rel="stylesheet" href="mcp-option-picker.css">
 </head>
 <body class="boot-loading">
 <div id="bootLoadingOverlay" class="boot-loading-overlay" data-state="loading" aria-live="polite" aria-atomic="true">
@@ -5318,7 +5321,7 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
 <div id="heartbeatAlertOverlay" class="heartbeat-alert-overlay" aria-hidden="true">
   <div class="heartbeat-alert-panel" role="alert" aria-live="assertive" aria-atomic="true">
     <div class="heartbeat-alert-badge"><span class="heartbeat-alert-dot" aria-hidden="true"></span><span id="heartbeatAlertBadgeText">Remote Service Alert</span></div>
-    <h1 class="heartbeat-alert-title">Heartbeat Error</h1>
+    <h1 class="heartbeat-alert-title" id="heartbeatAlertTitle">远程服务无法连接</h1>
   </div>
 </div>
 <div id="logCleanupLock" class="log-cleanup-lock" data-overlay-base data-overlay-domain="center" data-overlay-order="58" data-overlay-type="lock" aria-hidden="true" onclick="handleLogCleanupOverlayClick(event)">
@@ -5363,9 +5366,6 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
           </linearGradient>
         </defs>
         <circle class="logo-ring" cx="12" cy="12" r="10" stroke-width="2"/>
-        <g class="logo-default-check">
-          <path class="logo-check" d="M8 12l3 3 5-5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-        </g>
         <g class="logo-idle-report">
           <rect class="report-panel-fill" x="6.3" y="7.2" width="11.4" height="9.6" rx="2"/>
           <rect class="report-panel-stroke" x="6.3" y="7.2" width="11.4" height="9.6" rx="2" stroke-width="1.5"/>
@@ -5800,6 +5800,13 @@ body.boot-ready .boot-loading-overlay{opacity:0;visibility:hidden;pointer-events
           </div>
         </div>
         <div class="rs-meta-popup" id="rsMetaPopup" data-overlay-base data-overlay-domain="right" data-overlay-order="18" data-overlay-passive="1"></div>
+        <div class="heartbeat-memo-status" id="heartbeatMemoStatus" hidden aria-hidden="true" role="alert" aria-live="assertive" aria-atomic="true">
+          <div class="heartbeat-memo-status-card">
+            <div class="heartbeat-memo-status-badge" id="heartbeatMemoStatusBadge">REMOTE HOST</div>
+            <div class="heartbeat-memo-status-title" id="heartbeatMemoStatusTitle">远程服务无法连接</div>
+            <div class="heartbeat-memo-status-hint">服务恢复后，备忘录会自动恢复</div>
+          </div>
+        </div>
       </div>
       <div class="memo-agent-switch-overlay" id="memoAgentSwitchOverlay" role="status" aria-live="polite" aria-hidden="true" tabindex="-1">
         <div class="memo-agent-switch-overlay-card">
@@ -9650,7 +9657,6 @@ let installAppState = {
 };
 const PAGE_TASK_SCHEDULER_INTERVAL_SEC = 10;
 const PAGE_TASK_SCHEDULER_INTERVAL_ENERGY_SAVER_SEC = 30;
-const PAGE_TASK_HEARTBEAT_INTERVAL_SEC = 30;
 const CLI_GET_QUEUE_STATUS_ACTIVE_INTERVAL_MS = 5000;
 const CLI_GET_QUEUE_STATUS_ACTIVE_INTERVAL_ENERGY_SAVER_MS = 15000;
 const FILE_TASK_POLL_INTERVAL_MS = 1200;
@@ -9671,7 +9677,6 @@ const SCREEN_SAVER_SCENE_WIDTH = 230;
 const SCREEN_SAVER_SCENE_HEIGHT = 116;
 const LOW_POWER_RENDER_PAGE_TASK_INTERVALS = Object.freeze({
   scheduler: 30,
-  heartbeat: 120,
   installApp: 300,
   vfs: 120,
   skillsWarnings: 120,
@@ -9682,7 +9687,6 @@ const LOW_POWER_RENDER_PAGE_TASK_INTERVALS = Object.freeze({
 });
 const ENERGY_SAVER_PAGE_TASK_INTERVALS = Object.freeze({
   scheduler: PAGE_TASK_SCHEDULER_INTERVAL_ENERGY_SAVER_SEC,
-  heartbeat: 30,
   installApp: 30,
   chatAutoReload: 30,
   vfs: 30,
@@ -10119,7 +10123,6 @@ let chatStorageStatsState = {
   refreshedAt: 0,
   stats: null
 };
-let logoVisualMode = 'report';
 const DEFAULT_SKILL_EXTRACT_GOAL = '把文件中最近几轮对话和工具调用提炼成可复用的SKILL';
 const SKILL_TOUR_GOAL_INPUT_DEMO_TEXT = '把文件中最近几轮对话和工具调用提炼成可复用 生成最近1周，HTML格式财务报表 的SKILL。';
 
@@ -12068,17 +12071,11 @@ async function submitChatSessionLogQuery() {
   }
 }
 
-function setLogoVisualState(mode, heartbeatClass) {
+function setLogoHeartbeatState(heartbeatClass) {
   const svg = document.getElementById('logoSvg');
   if (!svg) return;
-  const nextMode = mode === 'default' ? 'default' : 'report';
-  logoVisualMode = nextMode;
-  svg.classList.remove('logo-mode-report', 'logo-mode-default', 'hb-ok', 'hb-fail', 'hb-task');
-  svg.classList.add(nextMode === 'report' ? 'logo-mode-report' : 'logo-mode-default');
+  svg.classList.remove('hb-ok', 'hb-fail');
   if (heartbeatClass) svg.classList.add(heartbeatClass);
-  const title = nextMode === 'report' ? '查看 Token 用量（报表图标）' : '查看 Token 用量';
-  svg.setAttribute('title', title);
-  svg.setAttribute('aria-label', title);
 }
 
 const PLUGIN_MODAL_LOG_DELAY_MS = 2000;
@@ -28288,19 +28285,23 @@ async function init() {
   // but are independent of VFS and can run alongside its request.
   const settingsPromise = loadSettings({ restore: false });
   const perfProfilePromise = detectBrowserPerfProfile();
+  const runtimeConfigPromise = readRuntimeConfig(true).catch(() => null);
   await settingsPromise;
   const perfProfile = await perfProfilePromise;
+  const startupRuntimeConfig = await runtimeConfigPromise;
+  integrationLowPowerEnabled = !!(startupRuntimeConfig && startupRuntimeConfig.low_power_enabled === true);
   state.browserPerfProfile = perfProfile;
   if (state.energySaverPreference !== null) {
     state.energySaver = !!state.energySaverPreference;
     state.energySaverSource = 'manual';
   } else {
-    state.energySaver = !!perfProfile.autoEnableEnergySaver;
+    state.energySaver = integrationLowPowerEnabled || !!perfProfile.autoEnableEnergySaver;
     state.energySaverSource = state.energySaver ? 'auto' : '';
   }
   onboardingState.eligible = !hasLocalBrowserRecords();
   applyTheme();
   applyEnergySaverMode({ restartScheduler: true });
+  startHeartbeatPolling(0);
   renderChatList();
   updateModelIndicator();
   urlQueryRuntimeReady = true;
@@ -38759,6 +38760,65 @@ async function sendAssistantShortcutReply(event) {
   return sendCenterMessage(text, { clearInputAfterSend: true, toastOnSuccess: '' });
 }
 
+async function sendMessageToCurrentChat(rawText) {
+  const text = String(rawText || '').trim();
+  const chatId = String(state.activeChat || '').trim();
+  if (!text) {
+    vfsShowUploadToast('发送内容不能为空', true);
+    return false;
+  }
+  if (!chatId || !state.chats[chatId] || isChatDeleted(chatId)) {
+    vfsShowUploadToast('当前没有可发送的会话', true);
+    return false;
+  }
+  if (countEditableInputChars(text) > EDITABLE_INPUT_MAX_CHARS) {
+    vfsShowUploadToast('输入内容最多 ' + EDITABLE_INPUT_MAX_CHARS + ' 个字符', true);
+    return false;
+  }
+
+  const sendOptions = {
+    clearInputAfterSend: false,
+    toastOnSuccess: '',
+    includePageAnnotations: false
+  };
+  if (isChatBusy(chatId) || isChatSendDispatching(chatId)) {
+    return queueCenterMessageAfterBusy(chatId, text, getChatAgentId(chatId), {}, {
+      ...sendOptions,
+      preserveComposer: true,
+      draftHtml: ''
+    });
+  }
+  return sendCenterMessage(text, { chatId, ...sendOptions });
+}
+
+const assistantHtmlSendActionPending = new WeakSet();
+function dispatchAssistantHtmlSendAction(actionEl) {
+  if (!actionEl || assistantHtmlSendActionPending.has(actionEl)) return false;
+  assistantHtmlSendActionPending.add(actionEl);
+  void sendMessageToCurrentChat(actionEl.getAttribute('data-message') || '')
+    .finally(() => assistantHtmlSendActionPending.delete(actionEl));
+  return true;
+}
+
+const assistantHtmlSendActionSelector = '#chatContainer .message-wrap.assistant button[data-action="send-message"], #chatContainer .message-wrap.assistant div[data-action="send-message"], #chatContainer .message-wrap.assistant img[data-action="send-message"]';
+document.addEventListener('click', event => {
+  const target = event.target instanceof Element ? event.target : null;
+  const actionEl = target && target.closest(assistantHtmlSendActionSelector);
+  if (!actionEl) return;
+  event.preventDefault();
+  event.stopPropagation();
+  dispatchAssistantHtmlSendAction(actionEl);
+});
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+  const target = event.target instanceof Element ? event.target : null;
+  const actionEl = target && target.closest('#chatContainer .message-wrap.assistant div[role="button"][data-action="send-message"], #chatContainer .message-wrap.assistant img[role="button"][data-action="send-message"]');
+  if (!actionEl) return;
+  event.preventDefault();
+  event.stopPropagation();
+  dispatchAssistantHtmlSendAction(actionEl);
+});
+
 function assistantExplosionBeaconHtml(message) {
   if (!shouldShowAssistantExplosionBeacon(message)) return '';
   const snapshots = getAssistantExplosionSnapshots(message);
@@ -40623,7 +40683,7 @@ function triggerCliTaskPanelFlash() {
 function looksLikeInlineHtml(text) {
   const value = String(text || '').trim();
   if (!value || value.length < 3) return false;
-  return /<(iframe|img|video|audio|table|thead|tbody|tr|td|th|div|section|article|figure|figcaption|details|summary|blockquote|ul|ol|li|p|h[1-6]|a)\b[\s\S]*?>/i.test(value);
+  return /<(iframe|img|video|audio|table|thead|tbody|tr|td|th|div|section|article|figure|figcaption|details|summary|blockquote|ul|ol|li|p|h[1-6]|a|form|label|input|button)\b[\s\S]*?>/i.test(value);
 }
 
 function normalizeHtmlUrlAttr(name, value) {
@@ -40636,6 +40696,18 @@ function normalizeHtmlUrlAttr(name, value) {
   return raw;
 }
 
+function normalizeHtmlFormActionAttr(value) {
+  const raw = normalizeHtmlUrlAttr('action', value);
+  if (!raw || typeof window === 'undefined' || !window.location) return '';
+  try {
+    const target = new URL(raw, window.location.href);
+    if (!['http:', 'https:'].includes(target.protocol) || target.origin !== window.location.origin) return '';
+    return raw;
+  } catch {
+    return '';
+  }
+}
+
 function sanitizeHtmlFragment(inputHtml) {
   const html = String(inputHtml || '');
   if (!html.trim()) return '';
@@ -40643,17 +40715,21 @@ function sanitizeHtmlFragment(inputHtml) {
   const parser = new DOMParser();
   const doc = parser.parseFromString('<body>' + html + '</body>', 'text/html');
   const allowedTags = new Set([
-    'a', 'article', 'audio', 'blockquote', 'br', 'code', 'del', 'details', 'div', 'em', 'figcaption',
-    'figure', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'iframe', 'img', 'li', 'ol', 'p', 'pre',
-    'section', 'source', 'span', 'strong', 'sub', 'summary', 'sup', 'table', 'tbody', 'td', 'th',
-    'thead', 'tr', 'u', 'ul', 'video'
+    'a', 'article', 'audio', 'blockquote', 'br', 'button', 'code', 'del', 'details', 'div', 'em',
+    'figcaption', 'figure', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'iframe', 'img', 'input',
+    'label', 'li', 'ol', 'p', 'pre', 'section', 'source', 'span', 'strong', 'sub', 'summary', 'sup',
+    'table', 'tbody', 'td', 'th', 'thead', 'tr', 'u', 'ul', 'video'
   ]);
-  const globalAttrs = new Set(['class', 'title', 'aria-label', 'aria-hidden', 'role']);
+  const globalAttrs = new Set(['class', 'title', 'aria-label', 'aria-hidden', 'role', 'tabindex']);
   const tagAttrs = {
     a: new Set(['href', 'target', 'rel']),
     audio: new Set(['src', 'controls', 'preload']),
+    button: new Set(['type', 'name', 'value', 'disabled', 'formnovalidate']),
+    form: new Set(['action', 'method', 'autocomplete', 'novalidate']),
     iframe: new Set(['src', 'loading', 'allow', 'allowfullscreen', 'referrerpolicy']),
     img: new Set(['src', 'alt', 'loading', 'width', 'height']),
+    input: new Set(['id', 'name', 'type', 'required', 'placeholder', 'value', 'checked', 'disabled', 'readonly', 'min', 'max', 'step', 'minlength', 'maxlength', 'pattern', 'autocomplete']),
+    label: new Set(['for']),
     source: new Set(['src', 'type']),
     td: new Set(['colspan', 'rowspan']),
     th: new Set(['colspan', 'rowspan', 'scope']),
@@ -40676,6 +40752,44 @@ function sanitizeHtmlFragment(inputHtml) {
       const allowed = globalAttrs.has(name) || allowTagAttrs.has(name) || allowDataAttr;
       if (!allowed || name.startsWith('on') || name === 'style' || name === 'srcdoc') {
         el.removeAttribute(attr.name);
+        return;
+      }
+      if (tag === 'form' && name === 'action') {
+        const safe = normalizeHtmlFormActionAttr(value);
+        if (!safe) {
+          el.removeAttribute(attr.name);
+          return;
+        }
+        el.setAttribute(attr.name, safe);
+        return;
+      }
+      if (tag === 'form' && name === 'method') {
+        const method = value.trim().toLowerCase();
+        if (!['get', 'post'].includes(method)) {
+          el.removeAttribute(attr.name);
+          return;
+        }
+        el.setAttribute(attr.name, method);
+        return;
+      }
+      if (name === 'tabindex') {
+        const tabIndex = Number(value);
+        if (tabIndex !== 0 && tabIndex !== -1) {
+          el.removeAttribute(attr.name);
+          return;
+        }
+        el.setAttribute(attr.name, String(tabIndex));
+        return;
+      }
+      if (tag === 'input' && name === 'type') {
+        const type = value.trim().toLowerCase();
+        const allowedInputTypes = new Set(['text', 'email', 'number', 'search', 'tel', 'url', 'date', 'time', 'checkbox', 'radio', 'submit', 'button', 'reset', 'color', 'range', 'month', 'week', 'datetime-local', 'password']);
+        el.setAttribute(attr.name, allowedInputTypes.has(type) ? type : 'text');
+        return;
+      }
+      if (tag === 'button' && name === 'type') {
+        const type = value.trim().toLowerCase();
+        el.setAttribute(attr.name, ['button', 'submit', 'reset'].includes(type) ? type : 'button');
         return;
       }
       if (name === 'href' || name === 'src' || name === 'poster') {
@@ -42753,12 +42867,70 @@ function serializeMessageTableToMarkdown(table) {
   return output.join('\n');
 }
 
+function enhanceAssistantOptionTables(scope) {
+  if (!scope || !scope.querySelectorAll) return;
+  const assistantMessage = scope.closest && (scope.closest('.message-wrap.assistant') || scope.closest('.message.assistant'));
+  if (!assistantMessage) return;
+
+  scope.querySelectorAll('table').forEach(table => {
+    const headerRow = table.querySelector('thead tr');
+    const headers = headerRow ? Array.from(headerRow.cells).map(cell => String(cell.textContent || '').replace(/\s+/g, '').trim()) : [];
+    if (headers.length !== 3 || headers[0] !== '编号' || headers[1] !== '标题' || headers[2] !== '理由') return;
+
+    const tableHost = table.closest('.table-scroll') || table;
+    const prompt = tableHost.previousElementSibling;
+    const promptText = String(prompt && prompt.textContent || '').replace(/\s+/g, '');
+    const hasChoicePrompt = /(点击|点选|选择|请选择)/.test(promptText) && /(编号|标题|理由)/.test(promptText);
+    if (!table.classList.contains('mcp-option-table') && !hasChoicePrompt) return;
+
+    table.classList.add('mcp-option-table');
+    if (prompt && prompt.tagName === 'P' && hasChoicePrompt) prompt.classList.add('mcp-option-prompt');
+    const picker = table.closest('.mcp-option-picker') || tableHost;
+    picker.classList.add('mcp-option-picker');
+
+    const rows = Array.from(table.tBodies).flatMap(body => Array.from(body.rows));
+    rows.forEach((row, rowIndex) => {
+      const cells = Array.from(row.cells);
+      if (cells.length !== 3 || row.querySelector('[data-action="send-message"]')) return;
+
+      const title = String(cells[1].textContent || '').replace(/\s+/g, ' ').trim();
+      const reason = String(cells[2].textContent || '').replace(/\s+/g, ' ').trim();
+      if (!title || !reason) return;
+
+      const optionNumber = String(rowIndex + 1);
+      const message = `我选择${title}；理由：${reason}`;
+      const columnNames = ['number', 'title', 'reason'];
+      cells.forEach((cell, columnIndex) => {
+        const column = columnNames[columnIndex];
+        const action = document.createElement('div');
+        action.className = `mcp-option-cell mcp-option-cell--${column}`;
+        action.setAttribute('role', 'button');
+        action.setAttribute('tabindex', '0');
+        action.setAttribute('data-action', 'send-message');
+        action.setAttribute('data-message', message);
+        action.setAttribute('aria-label', `选择第${optionNumber}项，${['编号', '标题', '理由'][columnIndex]}`);
+
+        if (column === 'number') {
+          const badge = document.createElement('span');
+          badge.className = 'mcp-option-number';
+          badge.textContent = optionNumber;
+          action.appendChild(badge);
+        } else {
+          while (cell.firstChild) action.appendChild(cell.firstChild);
+        }
+        cell.appendChild(action);
+      });
+    });
+  });
+}
+
 function enhanceCenterMessageCodeBlocks(root) {
   if (!root || !root.querySelectorAll) return;
   const scopes = root.classList && root.classList.contains('md-content')
     ? [root]
     : Array.from(root.querySelectorAll('.message-wrap.user .md-content, .message-wrap.assistant .md-content, .message.user .md-content, .message.assistant .md-content'));
   Array.from(new Set(scopes.filter(Boolean))).forEach(scope => {
+    enhanceAssistantOptionTables(scope);
     scope.querySelectorAll('pre').forEach(pre => {
       if (!pre) return;
       const codeEl = pre.querySelector('code');
@@ -46181,7 +46353,7 @@ async function sendCenterMessage(rawText, options) {
     setChatPendingRequest(chatId, true, requestTs);
     if (isActiveChat()) showWorking(true);
 
-    let chatCompletionsUrl = '/v1/chat/completions';
+    let chatCompletionsUrl = '/api/chat/completions';
     const query = opts.query && typeof opts.query === 'object' ? opts.query : null;
     if (query) {
       const params = new URLSearchParams();
@@ -46219,6 +46391,8 @@ async function sendCenterMessage(rawText, options) {
       saveChats();
       return false;
     }
+
+    restoreMemoUntilNextHeartbeatCheck();
 
     const reader = resp.body.getReader();
     const decoder = new TextDecoder();
@@ -68039,6 +68213,7 @@ function showVfsWarningPopover(event, warningPath) {
   }
   hideVfsRepairPopover();
   pathEl.textContent = warning.path || '';
+  pathEl.hidden = normalizeWarningPath(warning.path) === 'mcp.json';
   reasonEl.textContent = warning.reason || '未知错误';
   const anchor = event && event.currentTarget ? event.currentTarget.getBoundingClientRect() : null;
   setOverlayVisible(pop, true);
@@ -70631,19 +70806,27 @@ function startStarAnim() {
 // ===== Heartbeat Monitor =====
 const HEARTBEAT_ALERT_DURATION_MS = 10000;
 const HEARTBEAT_FAILURE_THRESHOLD_DEFAULT = 3;
-const HEARTBEAT_FAILURE_THRESHOLD_CACHE_KEY = 'deepright-heartbeat-failure-threshold-v1';
-const HEARTBEAT_FAILURE_THRESHOLD_CACHE_TTL_MS = 300 * 1000;
 const HEARTBEAT_ALERT_KIND_REMOTE = 'remote';
 const HEARTBEAT_ALERT_KIND_INTEGRATION_CLOSED = 'integration-closed';
 let heartbeatFailCount = 0;
 let heartbeatFailureKind = '';
 let heartbeatAlertHideTimer = 0;
 let heartbeatAlertActiveUntil = 0;
+let heartbeatPersistentFailureKind = '';
+let heartbeatAlertEpisodeKind = '';
+let heartbeatMemoStatusSuppressedUntilCheck = false;
+let heartbeatHealthCheckSequence = 0;
+let heartbeatMemoStatusResumeAfterCheckSequence = 0;
+let heartbeatMemoStatusRevealTimer = 0;
+let heartbeatPollingTimer = 0;
+let heartbeatHealthCheckRunning = false;
+let integrationLowPowerEnabled = false;
 
 function getHeartbeatAlertElements() {
   return {
     overlay: document.getElementById('heartbeatAlertOverlay'),
-    badgeText: document.getElementById('heartbeatAlertBadgeText')
+    badgeText: document.getElementById('heartbeatAlertBadgeText'),
+    title: document.getElementById('heartbeatAlertTitle')
   };
 }
 
@@ -70652,22 +70835,56 @@ function normalizeHeartbeatAlertKind(kind) {
 }
 
 function setHeartbeatAlertBadgeText(kind) {
-  const { badgeText } = getHeartbeatAlertElements();
-  if (!badgeText) return;
-  badgeText.textContent = normalizeHeartbeatAlertKind(kind) === HEARTBEAT_ALERT_KIND_INTEGRATION_CLOSED ? '本地应用已关闭' : 'Remote Service Alert';
+  const { badgeText, title } = getHeartbeatAlertElements();
+  const localClosed = normalizeHeartbeatAlertKind(kind) === HEARTBEAT_ALERT_KIND_INTEGRATION_CLOSED;
+  if (badgeText) badgeText.textContent = localClosed ? 'LOCAL INTEGRATION' : 'REMOTE HOST';
+  if (title) title.textContent = localClosed ? '本地服务没有启动' : '远程服务无法连接';
+}
+
+function renderHeartbeatMemoStatus() {
+  const cell = document.getElementById('rsMemoCell');
+  const status = document.getElementById('heartbeatMemoStatus');
+  const badge = document.getElementById('heartbeatMemoStatusBadge');
+  const title = document.getElementById('heartbeatMemoStatusTitle');
+  const overlay = document.getElementById('heartbeatAlertOverlay');
+  const floatingAlertBlocksMemo = !!(overlay && (overlay.classList.contains('show') || heartbeatMemoStatusRevealTimer));
+  const active = !!heartbeatPersistentFailureKind && !heartbeatMemoStatusSuppressedUntilCheck && !floatingAlertBlocksMemo;
+  const localClosed = normalizeHeartbeatAlertKind(heartbeatPersistentFailureKind) === HEARTBEAT_ALERT_KIND_INTEGRATION_CLOSED;
+  if (cell) cell.classList.toggle('heartbeat-memo-status-active', active);
+  if (status) {
+    status.hidden = !active;
+    status.setAttribute('aria-hidden', active ? 'false' : 'true');
+  }
+  if (badge) badge.textContent = localClosed ? 'LOCAL INTEGRATION' : 'REMOTE HOST';
+  if (title) title.textContent = localClosed ? '本地服务没有启动' : '远程服务无法连接';
 }
 
 function hideHeartbeatAlert() {
   const { overlay } = getHeartbeatAlertElements();
+  const wasShowing = !!(overlay && overlay.classList.contains('show'));
+  const wasRevealingMemo = !!heartbeatMemoStatusRevealTimer;
   heartbeatAlertActiveUntil = 0;
   if (heartbeatAlertHideTimer) {
     clearTimeout(heartbeatAlertHideTimer);
     heartbeatAlertHideTimer = 0;
   }
-  if (!overlay) return;
-  overlay.classList.remove('show');
-  overlay.setAttribute('aria-hidden', 'true');
-  setHeartbeatAlertBadgeText(HEARTBEAT_ALERT_KIND_REMOTE);
+  if (heartbeatMemoStatusRevealTimer) {
+    clearTimeout(heartbeatMemoStatusRevealTimer);
+    heartbeatMemoStatusRevealTimer = 0;
+  }
+  if (overlay) {
+    overlay.classList.remove('show');
+    overlay.setAttribute('aria-hidden', 'true');
+    setHeartbeatAlertBadgeText(HEARTBEAT_ALERT_KIND_REMOTE);
+  }
+  if ((wasShowing || wasRevealingMemo) && overlay && heartbeatPersistentFailureKind && !heartbeatMemoStatusSuppressedUntilCheck) {
+    heartbeatMemoStatusRevealTimer = window.setTimeout(() => {
+      heartbeatMemoStatusRevealTimer = 0;
+      renderHeartbeatMemoStatus();
+    }, 240);
+  } else {
+    renderHeartbeatMemoStatus();
+  }
 }
 
 function scheduleHeartbeatAlertHide() {
@@ -70687,23 +70904,32 @@ function scheduleHeartbeatAlertHide() {
 }
 
 function triggerHeartbeatAlert(kind) {
-  const { overlay } = getHeartbeatAlertElements();
-  if (!overlay) return;
   const alertKind = normalizeHeartbeatAlertKind(kind);
-  setHeartbeatAlertBadgeText(alertKind);
-  if (alertKind === HEARTBEAT_ALERT_KIND_INTEGRATION_CLOSED) {
-    heartbeatAlertActiveUntil = 0;
-    if (heartbeatAlertHideTimer) {
-      clearTimeout(heartbeatAlertHideTimer);
-      heartbeatAlertHideTimer = 0;
-    }
-  } else {
-    const now = Date.now();
-    heartbeatAlertActiveUntil = Math.max(heartbeatAlertActiveUntil, now) + HEARTBEAT_ALERT_DURATION_MS;
+  heartbeatPersistentFailureKind = alertKind;
+  if (heartbeatAlertEpisodeKind === alertKind) {
+    renderHeartbeatMemoStatus();
+    return;
   }
+  heartbeatAlertEpisodeKind = alertKind;
+  if (heartbeatMemoStatusSuppressedUntilCheck) {
+    renderHeartbeatMemoStatus();
+    return;
+  }
+  const { overlay } = getHeartbeatAlertElements();
+  if (!overlay) {
+    renderHeartbeatMemoStatus();
+    return;
+  }
+  if (heartbeatMemoStatusRevealTimer) {
+    clearTimeout(heartbeatMemoStatusRevealTimer);
+    heartbeatMemoStatusRevealTimer = 0;
+  }
+  setHeartbeatAlertBadgeText(alertKind);
+  heartbeatAlertActiveUntil = Date.now() + HEARTBEAT_ALERT_DURATION_MS;
   overlay.classList.add('show');
   overlay.setAttribute('aria-hidden', 'false');
-  if (alertKind === HEARTBEAT_ALERT_KIND_REMOTE) scheduleHeartbeatAlertHide();
+  renderHeartbeatMemoStatus();
+  scheduleHeartbeatAlertHide();
 }
 
 function handleHeartbeatFailureAlert() {
@@ -70716,6 +70942,39 @@ function handleIntegrationClosedAlert() {
 
 function clearHeartbeatFailureAlert() {
   hideHeartbeatAlert();
+}
+
+function clearHeartbeatFailureEpisode() {
+  heartbeatPersistentFailureKind = '';
+  heartbeatAlertEpisodeKind = '';
+  heartbeatMemoStatusSuppressedUntilCheck = false;
+  heartbeatMemoStatusResumeAfterCheckSequence = 0;
+  if (heartbeatMemoStatusRevealTimer) {
+    clearTimeout(heartbeatMemoStatusRevealTimer);
+    heartbeatMemoStatusRevealTimer = 0;
+  }
+  renderHeartbeatMemoStatus();
+  hideHeartbeatAlert();
+}
+
+function restoreMemoUntilNextHeartbeatCheck() {
+  if (!heartbeatPersistentFailureKind) return false;
+  heartbeatMemoStatusSuppressedUntilCheck = true;
+  heartbeatMemoStatusResumeAfterCheckSequence = heartbeatHealthCheckSequence + 1;
+  if (heartbeatMemoStatusRevealTimer) {
+    clearTimeout(heartbeatMemoStatusRevealTimer);
+    heartbeatMemoStatusRevealTimer = 0;
+  }
+  renderHeartbeatMemoStatus();
+  hideHeartbeatAlert();
+  return true;
+}
+
+function resumeHeartbeatMemoStatusAfterCheck(checkSequence) {
+  if (!heartbeatMemoStatusSuppressedUntilCheck || Number(checkSequence) < heartbeatMemoStatusResumeAfterCheckSequence) return;
+  heartbeatMemoStatusSuppressedUntilCheck = false;
+  heartbeatMemoStatusResumeAfterCheckSequence = 0;
+  renderHeartbeatMemoStatus();
 }
 
 function recordHeartbeatFailure(kind) {
@@ -70740,81 +70999,44 @@ function applyHeartbeatFailure(kind, threshold) {
     } else {
       handleHeartbeatFailureAlert();
     }
-    setLogoVisualState(logoVisualMode, 'hb-fail');
+    setLogoHeartbeatState('hb-fail');
   } else {
     clearHeartbeatFailureAlert();
   }
 }
 
-function normalizeHeartbeatFailureThreshold(value) {
-  const num = Number(value);
-  if (!Number.isFinite(num) || !Number.isInteger(num) || num <= 0) return null;
-  return num;
+function applyIntegrationLocalFailure() {
+  recordHeartbeatFailure(HEARTBEAT_ALERT_KIND_INTEGRATION_CLOSED);
+  handleIntegrationClosedAlert();
+  setLogoHeartbeatState('hb-fail');
 }
 
-function resolveHeartbeatFailureThreshold(config) {
+function resolveHeartbeatHealthIntervalMs(config) {
   const httpConfig = config && typeof config === 'object' && !Array.isArray(config) ? config.http : null;
-  if (!httpConfig || typeof httpConfig !== 'object' || Array.isArray(httpConfig)) return null;
-  return normalizeHeartbeatFailureThreshold(httpConfig.heartbeat);
+  const heartbeat = httpConfig && typeof httpConfig === 'object' && !Array.isArray(httpConfig) ? httpConfig.heartbeat : null;
+  const value = heartbeat && typeof heartbeat === 'object' && !Array.isArray(heartbeat) ? Number(heartbeat.health) : NaN;
+  return Number.isSafeInteger(value) && value > 0 ? value : 30000;
 }
 
-function readHeartbeatFailureThresholdCache() {
-  let raw = null;
-  try {
-    raw = localStorage.getItem(HEARTBEAT_FAILURE_THRESHOLD_CACHE_KEY);
-  } catch {
-    return { state: 'unavailable', value: null };
-  }
-  if (!raw) return { state: 'missing', value: null };
-  let cached = null;
-  try {
-    cached = JSON.parse(raw);
-  } catch {
-    return { state: 'invalid', value: null };
-  }
-  if (!cached || typeof cached !== 'object' || Array.isArray(cached)) {
-    return { state: 'invalid', value: null };
-  }
-  const value = normalizeHeartbeatFailureThreshold(cached.value);
-  const cachedAt = Number(cached.cachedAt);
-  const now = Date.now();
-  if (value == null || !Number.isFinite(cachedAt) || !Number.isInteger(cachedAt) || cachedAt <= 0 || !Number.isFinite(now) || now < cachedAt) {
-    return { state: 'invalid', value: null };
-  }
-  if (now - cachedAt >= HEARTBEAT_FAILURE_THRESHOLD_CACHE_TTL_MS) {
-    return { state: 'expired', value: null };
-  }
-  return { state: 'fresh', value };
-}
-
-function cacheHeartbeatFailureThreshold(value) {
-  const normalized = normalizeHeartbeatFailureThreshold(value);
-  const cachedAt = Date.now();
-  if (normalized == null || !Number.isFinite(cachedAt)) return false;
-  try {
-    localStorage.setItem(HEARTBEAT_FAILURE_THRESHOLD_CACHE_KEY, JSON.stringify({ value: normalized, cachedAt }));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function readHeartbeatFailureThreshold() {
-  const cached = readHeartbeatFailureThresholdCache();
-  if (cached.state === 'fresh') return cached.value;
-  if (cached.state !== 'missing' && cached.state !== 'expired') {
-    return HEARTBEAT_FAILURE_THRESHOLD_DEFAULT;
-  }
-  try {
-    const config = await readRuntimeConfig(true);
-    const threshold = resolveHeartbeatFailureThreshold(config);
-    if (threshold == null || !cacheHeartbeatFailureThreshold(threshold)) {
-      return HEARTBEAT_FAILURE_THRESHOLD_DEFAULT;
+function scheduleHeartbeatPolling(delayMs) {
+  if (heartbeatPollingTimer) window.clearTimeout(heartbeatPollingTimer);
+  heartbeatPollingTimer = window.setTimeout(async () => {
+    heartbeatPollingTimer = 0;
+    if (document.visibilityState === 'visible' && !heartbeatHealthCheckRunning) {
+      heartbeatHealthCheckRunning = true;
+      try {
+        await checkHeartbeat();
+      } finally {
+        heartbeatHealthCheckRunning = false;
+      }
     }
-    return threshold;
-  } catch {
-    return HEARTBEAT_FAILURE_THRESHOLD_DEFAULT;
-  }
+    const interval = resolveHeartbeatHealthIntervalMs(runtimeConfigCache);
+    scheduleHeartbeatPolling(interval);
+  }, Math.max(0, Number(delayMs) || 0));
+}
+
+function startHeartbeatPolling(delayMs = 0) {
+  scheduleHeartbeatPolling(delayMs);
 }
 
 function getCliGetQueueStatusElement() {
@@ -70894,39 +71116,39 @@ function syncCliGetQueueStatusPolling(options) {
 async function checkHeartbeat() {
   const svg = document.getElementById('logoSvg');
   if (!svg) return;
-  const heartbeatFailureThreshold = await readHeartbeatFailureThreshold();
+  const checkSequence = ++heartbeatHealthCheckSequence;
   let resp = null;
   try {
-    resp = await fetchExecApi('/api/heartbeat', { cache: 'no-store' });
+    resp = await fetchExecApi('/api/health', { cache: 'no-store' });
   } catch {
-    applyHeartbeatFailure(HEARTBEAT_ALERT_KIND_INTEGRATION_CLOSED, heartbeatFailureThreshold);
+    resumeHeartbeatMemoStatusAfterCheck(checkSequence);
+    applyIntegrationLocalFailure();
     return;
   }
   if (!resp.ok) {
-    applyHeartbeatFailure(HEARTBEAT_ALERT_KIND_REMOTE, heartbeatFailureThreshold);
+    resumeHeartbeatMemoStatusAfterCheck(checkSequence);
+    applyIntegrationLocalFailure();
     return;
   }
   let data = null;
   try {
     data = await resp.json();
   } catch {
-    applyHeartbeatFailure(HEARTBEAT_ALERT_KIND_REMOTE, heartbeatFailureThreshold);
+    resumeHeartbeatMemoStatusAfterCheck(checkSequence);
+    applyIntegrationLocalFailure();
     return;
   }
-  if (data.lastTimestamp === 0) {
-    resetHeartbeatFailures();
-    clearHeartbeatFailureAlert();
-    setLogoVisualState('report', 'hb-ok');
-    return;
+  resumeHeartbeatMemoStatusAfterCheck(checkSequence);
+  if (heartbeatPersistentFailureKind === HEARTBEAT_ALERT_KIND_INTEGRATION_CLOSED) {
+    clearHeartbeatFailureEpisode();
   }
-  if (data.status === 1) {
-    applyHeartbeatFailure(HEARTBEAT_ALERT_KIND_REMOTE, heartbeatFailureThreshold);
+  if (!data || data.remoteHealthy !== true) {
+    applyHeartbeatFailure(HEARTBEAT_ALERT_KIND_REMOTE, HEARTBEAT_FAILURE_THRESHOLD_DEFAULT);
     return;
   }
   resetHeartbeatFailures();
-  clearHeartbeatFailureAlert();
-  if (data.status === 2) setLogoVisualState('default', 'hb-task');
-  else setLogoVisualState('report', 'hb-ok');
+  clearHeartbeatFailureEpisode();
+  setLogoHeartbeatState('hb-ok');
 }
 
 function runPageTask(taskName, runner) {
@@ -70960,10 +71182,6 @@ function pageTaskSchedulerStep() {
   pageTaskSchedulerTick += schedulerInterval;
   const visible = document.visibilityState === 'visible';
   const lowPowerBusy = isLowPowerRenderingEnabled() && !!(state.activeChat && isChatBusy(state.activeChat));
-
-  if (visible && shouldRunPageTask(getPageTaskIntervalSec('heartbeat', PAGE_TASK_HEARTBEAT_INTERVAL_SEC))) {
-    runPageTask('heartbeat', checkHeartbeat);
-  }
 
   if (!lowPowerBusy && visible && Date.now() >= Number(installAppState.nextScanAt || 0)) {
     runPageTask('installApp', refreshInstallAppIndicator);
@@ -71024,7 +71242,6 @@ function pageTaskSchedulerStep() {
 function startPageTaskScheduler() {
   if (pageTaskSchedulerTimer) clearInterval(pageTaskSchedulerTimer);
   pageTaskSchedulerTick = 0;
-  runPageTask('heartbeat', checkHeartbeat);
   syncCliGetQueueStatusPolling({ refreshNow: false });
   const schedulerInterval = getPageTaskIntervalSec('scheduler', PAGE_TASK_SCHEDULER_INTERVAL_SEC);
   pageTaskSchedulerTimer = window.setInterval(pageTaskSchedulerStep, schedulerInterval * 1000);
@@ -71032,6 +71249,7 @@ function startPageTaskScheduler() {
 
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
+    startHeartbeatPolling(0);
     refreshInstallAppIndicator();
     scheduleRefreshCronViews(0);
     syncCliGetQueueStatusPolling();
@@ -72311,6 +72529,7 @@ async function rsSubmitNote(options = {}) {
     });
     const data = await resp.json();
     if (data.status === 0) {
+      restoreMemoUntilNextHeartbeatCheck();
       const queuedRecurringTour = maybeQueueMemoRecurringTour(payload, data);
       memoQueryClearCache({ render: false });
       if (options.showToast !== false) vfsShowUploadToast('备忘录已保存', false);
@@ -73183,6 +73402,7 @@ async function memoPreviewRunSubmit() {
       throw new Error((data && data.content) || '创建任务失败');
     }
     if (memoPreviewRunState.requestToken !== requestToken) return;
+    restoreMemoUntilNextHeartbeatCheck();
     memoQueryClearCache({ render: false });
     scheduleRefreshCronViews(0);
     vfsShowUploadToast('已创建，等待执行', false);

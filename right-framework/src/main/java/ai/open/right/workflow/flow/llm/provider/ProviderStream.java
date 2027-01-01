@@ -239,21 +239,42 @@ abstract public class ProviderStream<T extends ProviderRequest> implements Signa
                 if (this.request.isTakeover(providerFunRequest.getName())) {
                     // TakeOver Fun Call必须是当前Fun Call唯一的调用，否则会出现流程混乱
                     Assert.isTrue(syncWorkflowTasks.size() == 1, "The takeOver fun call must be the exclusive invocation of the current fun call");
-                    throw TakeoverException.SIGNAL;
+                    throw TakeoverException.create();
                 } else {
                     // 正常返回
                     response = FunCallResponse.builder().data(providerFunResponse.get()).type(FunCallResponse.SUCCESS).build();
                 }
-            } catch (TakeoverException e) {
-                throw e;
             } catch (Exception e) {
-                // 异常返回
-                WorkflowException.dolog(e);
-                response = FunCallResponse.builder().data(WorkflowException.create(e).getMessage()).type(FunCallResponse.FAILED).build();
+                if (TakeoverException.isTakeover(e)) {
+                    // 记录FunCall Track(Request/Response)
+                    // 仅记录一次，防止不断抛出
+                    if (TakeoverException.shouldProcess(e) && !StringUtils.isEmpty(TakeoverException.process(e).getMessage())) {
+                        // 记录MCP直接响应并直接退出
+                        ProviderFunCallResponse providerFunCallResponse = ProviderFunCallResponse.builder()
+                                .response(this.getFunResponse(providerFunRequest, e.getMessage()))
+                                .name(providerFunRequest.getName()).id(providerFunRequest.getId())
+                                .code(WorkflowException.code(e))
+                                .build();
+                        this.trackFunCall(providerFunRequest, providerFunResponse, e.getMessage());
+                        // 存储Fun Call
+                        this.storeFunCallData(providerFunRequest, providerFunCallResponse);
+                    }
+                    throw e;
+                } else {
+                    // 异常返回
+                    WorkflowException.dolog(e);
+                    response = FunCallResponse.builder()
+                            .data(WorkflowException.create(e).getMessage())
+                            .type(FunCallResponse.FAILED)
+                            .build();
+                }
             }
-            ProviderFunCallResponse providerFunCallResponse = ProviderFunCallResponse.builder().response(this.getFunResponse(providerFunRequest, response.getData())).name(providerFunRequest.getName()).id(providerFunRequest.getId()).build();
+            ProviderFunCallResponse providerFunCallResponse = ProviderFunCallResponse.builder()
+                    .response(this.getFunResponse(providerFunRequest, response.getData()))
+                    .name(providerFunRequest.getName()).id(providerFunRequest.getId())
+                    .build();
             providerFunCall.addFunCall(providerFunRequest, providerFunCallResponse);
-            // 仅存储成功
+            // 仅存储成功 或 916响应且不为空（McpAssistant）
             if (FunCallResponse.SUCCESS.equals(response.getType())) {
                 // 记录FunCall Track(Request/Response)
                 this.trackFunCall(providerFunRequest, providerFunResponse);
@@ -323,19 +344,29 @@ abstract public class ProviderStream<T extends ProviderRequest> implements Signa
     }
 
     // 记录FunCall Track(Request/Response)
-    protected void trackFunCall(ProviderFunCallRequest request, SyncWorkflowTask response) throws Exception {
+    protected void trackFunCall(ProviderFunCallRequest request, SyncWorkflowTask response, String body) throws Exception {
         if (response.containFunCallTrack()) {
             try {
                 TrackFunCall trackFunCall = new TrackFunCall();
                 // Dimension + Track ID
                 trackFunCall.setTrackDimension(new TrackDimension(response.getWorkTask(), response.getFunCallTrack()));
-                trackFunCall.setResponse(response.get());
                 trackFunCall.setRequest(request);
+                trackFunCall.setResponse(body);
                 Assert.notNull(this.trackFunCallService, "The track funcall can not be empty, please config `track.enable`");
                 this.trackFunCallService.store(trackFunCall);
             } catch (Exception e) {
+                //  this.trackFunCallService.store(trackFunCall);
                 WorkflowException.dolog(e);
             }
+        }
+    }
+
+    protected void trackFunCall(ProviderFunCallRequest request, SyncWorkflowTask response) throws Exception {
+        try {
+            this.trackFunCall(request, response, response.get());
+        } catch (Exception e) {
+            // response.get()
+            WorkflowException.dolog(e);
         }
     }
 
@@ -361,11 +392,10 @@ abstract public class ProviderStream<T extends ProviderRequest> implements Signa
             }
             // 信号量，记忆，通知
             this.notifySegment();
-        } catch (TakeoverException e) {
-            if (log.isDebugEnabled()) {
+        } catch (Exception e) {
+            if (TakeoverException.isTakeover(e) && log.isDebugEnabled()) {
                 log.debug("Takeover FunCall, terminate the process");
             }
-        } catch (Exception e) {
             throw e;
         }
     }

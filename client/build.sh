@@ -1006,6 +1006,7 @@ build_target_release() {
 
   echo "-> copying site assets ($target_dir_name/$target_name)"
   cp "$SITE_DIR/index.html" "$target_site_dir/index.html"
+  cp "$SITE_DIR/mcp-option-picker.css" "$target_site_dir/mcp-option-picker.css"
   cp "$SITE_DIR/icon.png" "$target_site_dir/icon.png"
   cp "$SITE_DIR/sw.js" "$target_site_dir/sw.js"
 
@@ -1113,7 +1114,7 @@ package_windows_wsl2_launcher() {
   copy_release_asset "$MODULE_DIR/build/install.ps1" "$target_release_dir/install.ps1"
   copy_release_asset "$MODULE_DIR/build/uninstall.bat" "$target_release_dir/uninstall.bat"
   copy_release_asset "$MODULE_DIR/build/uninstall.ps1" "$target_release_dir/uninstall.ps1"
-  copy_release_asset "$MODULE_DIR/build/USER_GUIDE.txt" "$target_release_dir/USER_GUIDE.txt"
+  copy_release_asset "$MODULE_DIR/build/WINDOWS_GUIDE.md" "$target_release_dir/WINDOWS_GUIDE.md"
   build_windows_app_icon "$SITE_DIR/icon_white_bg.png" "$target_release_dir/DeepRight.ico"
   rm -f "$target_release_dir/install-wsl2.ps1" "$target_release_dir/install-wsl2.cmd"
   sed -i.bak \

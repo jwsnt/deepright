@@ -1,18 +1,23 @@
 package ai.open.right.workflow.flow.impl;
 
 import ai.open.right.ObjectBuilder;
+import ai.open.right.TakeoverException;
 import ai.open.right.WorkflowException;
 import ai.open.right.netty.chat.distribute.NettyRequest;
+import ai.open.right.protocol.ProtocolCode;
 import ai.open.right.workflow.flow.WorkflowTask;
 import ai.open.right.workflow.flow.assistant.Assistant;
 import ai.open.right.workflow.flow.block.BlockService;
 import ai.open.right.workflow.flow.config.WorkflowConfig;
 import ai.open.right.workflow.flow.config.WorkflowConfigService;
 import ai.open.right.workflow.flow.llm.config.LLMConfig;
+import ai.open.right.workflow.flow.llm.Segment;
 import ai.open.right.workflow.flow.llm.provider.ProviderRequestService;
 import ai.open.right.workflow.flow.trigger.WorkflowTriggerService;
 import ai.open.right.workflow.flow.trigger.impl.WorkflowTriggerServiceImpl;
 import ai.open.right.workflow.notify.impl.NotifierServiceImpl;
+import ai.open.right.workflow.notify.Notifier;
+import ai.open.right.workflow.notify.NotifierService;
 import ai.open.right.workflow.ratelimit.RateLimitService;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -29,8 +34,111 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import org.easymock.Capture;
 
 public class WorkflowImplTest {
+
+    @Test
+    public void syncTakeoverNotifiesEndpointEvenWhenFailedMessagesAreDisabled() throws Exception {
+        WorkflowTask task = ObjectBuilder.buildWorkflowTask();
+        WorkflowConfigService configService = EasyMock.createMock(WorkflowConfigService.class);
+        EasyMock.expect(configService.config(task)).andThrow(new TakeoverException("recommended memory")).once();
+        Capture<Segment> segmentCapture = EasyMock.newCapture();
+        NotifierService notifierService = EasyMock.createMock(NotifierService.class);
+        notifierService.notify(EasyMock.capture(segmentCapture), EasyMock.same(task), EasyMock.same(task));
+        EasyMock.expectLastCall().once();
+        EasyMock.replay(configService, notifierService);
+
+        WorkflowImpl workflow = new WorkflowImpl();
+        workflow.setWorkflowConfigService(configService);
+        workflow.setNotifierService(notifierService);
+        workflow.setMessageOnFailed(false);
+
+        workflow.sync(task);
+
+        Segment segment = segmentCapture.getValue();
+        Assert.assertEquals(ProtocolCode.I001, segment.getCode());
+        Assert.assertEquals("recommended memory", segment.getContent());
+        Assert.assertEquals(Notifier.ENDPOINT, segment.getNotifier());
+        Assert.assertFalse(segment.getSilent());
+        EasyMock.verify(configService, notifierService);
+    }
+
+    @Test
+    public void syncAlreadyProcessedTakeoverNotifiesEndpointWithEmptyContent() throws Exception {
+        WorkflowTask task = ObjectBuilder.buildWorkflowTask();
+        WorkflowConfigService configService = EasyMock.createMock(WorkflowConfigService.class);
+        EasyMock.expect(configService.config(task)).andThrow(new WorkflowException("old memory", ProtocolCode.I002)).once();
+        Capture<Segment> segmentCapture = EasyMock.newCapture();
+        NotifierService notifierService = EasyMock.createMock(NotifierService.class);
+        notifierService.notify(EasyMock.capture(segmentCapture), EasyMock.same(task), EasyMock.same(task));
+        EasyMock.expectLastCall().once();
+        EasyMock.replay(configService, notifierService);
+
+        WorkflowImpl workflow = new WorkflowImpl();
+        workflow.setWorkflowConfigService(configService);
+        workflow.setNotifierService(notifierService);
+        workflow.setMessageOnFailed(false);
+
+        workflow.sync(task);
+
+        Segment segment = segmentCapture.getValue();
+        Assert.assertEquals(ProtocolCode.I002, segment.getCode());
+        Assert.assertEquals("", segment.getContent());
+        Assert.assertEquals(Notifier.ENDPOINT, segment.getNotifier());
+        Assert.assertFalse(segment.getSilent());
+        EasyMock.verify(configService, notifierService);
+    }
+
+    @Test
+    public void syncNonPositiveFailureNotifiesSourceWhenFailureMessagesAreEnabled() throws Exception {
+        WorkflowTask task = ObjectBuilder.buildWorkflowTask();
+        WorkflowConfigService configService = EasyMock.createMock(WorkflowConfigService.class);
+        EasyMock.expect(configService.config(task)).andThrow(new WorkflowException("closed", ProtocolCode.CN1)).once();
+        Capture<Segment> segmentCapture = EasyMock.newCapture();
+        NotifierService notifierService = EasyMock.createMock(NotifierService.class);
+        notifierService.notify(EasyMock.capture(segmentCapture), EasyMock.same(task), EasyMock.same(task));
+        EasyMock.expectLastCall().once();
+        EasyMock.replay(configService, notifierService);
+
+        WorkflowImpl workflow = new WorkflowImpl();
+        workflow.setWorkflowConfigService(configService);
+        workflow.setNotifierService(notifierService);
+        workflow.setMessageOnFailed(true);
+
+        workflow.sync(task);
+
+        Segment segment = segmentCapture.getValue();
+        Assert.assertEquals(ProtocolCode.CN1, segment.getCode());
+        Assert.assertEquals("closed", segment.getContent());
+        Assert.assertEquals(Notifier.SOURCE, segment.getNotifier());
+        EasyMock.verify(configService, notifierService);
+    }
+
+    @Test
+    public void syncPositiveFailureUsesTaskNotifierWhenFailureMessagesAreEnabled() throws Exception {
+        WorkflowTask task = ObjectBuilder.buildWorkflowTask();
+        WorkflowConfigService configService = EasyMock.createMock(WorkflowConfigService.class);
+        EasyMock.expect(configService.config(task)).andThrow(new WorkflowException("failed", ProtocolCode.C500)).once();
+        Capture<Segment> segmentCapture = EasyMock.newCapture();
+        NotifierService notifierService = EasyMock.createMock(NotifierService.class);
+        notifierService.notify(EasyMock.capture(segmentCapture), EasyMock.same(task), EasyMock.same(task));
+        EasyMock.expectLastCall().once();
+        EasyMock.replay(configService, notifierService);
+
+        WorkflowImpl workflow = new WorkflowImpl();
+        workflow.setWorkflowConfigService(configService);
+        workflow.setNotifierService(notifierService);
+        workflow.setMessageOnFailed(true);
+
+        workflow.sync(task);
+
+        Segment segment = segmentCapture.getValue();
+        Assert.assertEquals(ProtocolCode.C500, segment.getCode());
+        Assert.assertEquals("failed", segment.getContent());
+        Assert.assertEquals(task.getNotifier(), segment.getNotifier());
+        EasyMock.verify(configService, notifierService);
+    }
 
     @Test
     public void testRateLimit() throws Exception {

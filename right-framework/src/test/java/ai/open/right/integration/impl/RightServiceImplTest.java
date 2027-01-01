@@ -3,6 +3,7 @@ package ai.open.right.integration.impl;
 import ai.open.right.ObjectBuilder;
 import ai.open.right.context.UserContext;
 import ai.open.right.integration.RightConfig;
+import ai.open.right.protocol.Protocol;
 import ai.open.right.trace.TraceService;
 import ai.open.right.workflow.flow.Workflow;
 import ai.open.right.workflow.flow.WorkflowTask;
@@ -253,6 +254,36 @@ public class RightServiceImplTest {
         RightConfig config = buildValidConfig();
         RightServiceImpl.RightTask future = service.buildWorkTask(config);
         org.junit.jupiter.api.Assertions.assertNotNull(future);
+    }
+
+    @org.junit.jupiter.api.Test
+    public void testRightTaskDefaultsEmptyProtocolToChat() throws Exception {
+        RightConfig missingProtocol = buildValidConfig();
+        RightServiceImpl.RightTask missingProtocolTask = new RightServiceImpl.RightTask(missingProtocol, 1000);
+        Assertions.assertEquals(Protocol.CHAT, missingProtocolTask.getProtocol());
+
+        RightConfig emptyProtocol = buildValidConfig();
+        emptyProtocol.setProtocol("");
+        RightServiceImpl.RightTask emptyProtocolTask = new RightServiceImpl.RightTask(emptyProtocol, 1000);
+        Assertions.assertEquals(Protocol.CHAT, emptyProtocolTask.getProtocol());
+    }
+
+    @org.junit.jupiter.api.Test
+    public void testRightTaskPreservesConfiguredProtocol() throws Exception {
+        RightConfig config = buildValidConfig();
+        config.setProtocol("custom-protocol");
+
+        RightServiceImpl.RightTask task = new RightServiceImpl.RightTask(config, 1000);
+
+        Assertions.assertEquals("custom-protocol", task.getProtocol());
+    }
+
+    @org.junit.jupiter.api.Test
+    public void testRightTaskGetConsuming() throws Exception {
+        RightServiceImpl.RightTask task = new RightServiceImpl.RightTask(buildValidConfig(), 1000);
+
+        Assertions.assertNotNull(task.getConsuming());
+        Assertions.assertTrue(task.getConsuming() >= 0L);
     }
 
     private RightConfig buildValidConfig() {

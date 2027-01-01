@@ -66,7 +66,7 @@ public class NotifierWriteBaseTest {
         TestNotifierWriteBase task = new TestNotifierWriteBase();
         task.setClosedForTest(true);
         WorkflowException exception = assertThrows(WorkflowException.class, () -> task.checkClosed());
-        Assert.assertEquals(ProtocolCode.CN1, exception.getCode());
+        Assert.assertEquals(ProtocolCode.C915, exception.getCode());
         Assert.assertTrue(exception.getSilent());
     }
 

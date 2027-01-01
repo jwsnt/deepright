@@ -5,6 +5,7 @@ import ai.open.right.WorkflowException;
 import ai.open.right.context.RedirectContext;
 import ai.open.right.context.UserContext;
 import ai.open.right.integration.RightConfig;
+import ai.open.right.protocol.ProtocolCode;
 import ai.open.right.protocol.Protocol;
 import ai.open.right.workflow.flow.llm.Segment;
 import ai.open.right.workflow.flow.llm.provider.ProviderRequestService;
@@ -195,6 +196,20 @@ class RightTaskBehaviorTest {
         a2aConfig.setNotifierWriteBack(writeBack);
         RightServiceImpl.RightTask a2aTask = new RightServiceImpl.RightTask(a2aConfig, 3000);
         a2aTask.writeSource(forwarded);
+        EasyMock.verify(writeBack);
+    }
+
+    @Test
+    void sourceSuppressesTakeoverCodesForInternalTasks() throws Exception {
+        NotifierWriteBack writeBack = EasyMock.createMock(NotifierWriteBack.class);
+        EasyMock.replay(writeBack);
+        RightConfig config = config();
+        config.setNotifierWriteBack(writeBack);
+        RightServiceImpl.RightTask task = new RightServiceImpl.RightTask(config, 3000);
+        Segment takeover = ObjectBuilder.buildSegment(Segment.SegmentConfig.builder().code(ProtocolCode.I001).build());
+
+        assertDoesNotThrow(() -> task.writeSource(takeover));
+
         EasyMock.verify(writeBack);
     }
 

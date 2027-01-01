@@ -43,18 +43,18 @@ public class McpStdioClientTest {
         assumeFastMcpAvailable();
         String command = McpStdioClientTest.PYTHON + File.separator + "python3";
         try (McpStdioClient stdClient = new McpStdioClient("SQLite Explorer", Integer.MAX_VALUE, command, "src/test/resources/mcp/sqllite_server.py")) {
-            String expect = "[{name=query_data, description=Execute SQL queries safely, inputSchema={properties={sql={type=string}}, required=[sql], type=object}, outputSchema={properties={result={type=string}}, required=[result], type=object, x-fastmcp-wrap-result=true}, _meta={_fastmcp={tags=[]}}}]";
+            String expect = "{tools=[{name=query_data, description=Execute SQL queries safely, inputSchema={properties={sql={type=string}}, required=[sql], type=object}, outputSchema={properties={result={type=string}}, required=[result], type=object, x-fastmcp-wrap-result=true}, _meta={_fastmcp={tags=[]}}}]}";
             Assert.assertEquals(expect, stdClient.toolsList(ObjectBuilder.buildMcpDimensionWithMcpConfig()).toString());
             try {
                 stdClient.toolsCall("query_data", Collections.singletonMap("sql", "SELECT 1"), ObjectBuilder.buildMcpDimensionWithMcpConfig());
             } catch (WorkflowException e) {
                 Assert.assertEquals("Output validation error: {'A': 'B', 'C': {'D': 'E'}} is not of type 'string'", e.getMessage());
             }
-            String expect2 = "[{name=summarize_request, description=Generate a prompt asking for a summary., arguments=[{name=text, required=true}], _meta={_fastmcp={tags=[]}}}]";
+            String expect2 = "{prompts=[{name=summarize_request, description=Generate a prompt asking for a summary., arguments=[{name=text, required=true}], _meta={_fastmcp={tags=[]}}}]}";
             Assert.assertEquals(expect2, stdClient.promptList(ObjectBuilder.buildMcpDimensionWithMcpConfig()).toString());
-            String expect3 = "[{name=get_schema, uri=schema://main, description=Provide the database schema as a resource, mimeType=text/plain, _meta={_fastmcp={tags=[]}}}]";
+            String expect3 = "{resources=[{name=get_schema, uri=schema://main, description=Provide the database schema as a resource, mimeType=text/plain, _meta={_fastmcp={tags=[]}}}]}";
             Assert.assertEquals(expect3, stdClient.resourcesList(ObjectBuilder.buildMcpDimensionWithMcpConfig()).toString());
-            Assert.assertEquals("[{uri=schema://main, mimeType=text/plain, text=A\n" + "B}]", stdClient.resourcesRead("schema://main", ObjectBuilder.buildMcpDimensionWithMcpConfig()).toString());
+            Assert.assertEquals("{contents=[{uri=schema://main, mimeType=text/plain, text=A\n" + "B}]}", stdClient.resourcesRead("schema://main", ObjectBuilder.buildMcpDimensionWithMcpConfig()).toString());
         }
         new File("sqlite3_database.db").deleteOnExit();
     }
@@ -73,7 +73,7 @@ public class McpStdioClientTest {
         assumeFastMcpAvailable();
         String command = McpStdioClientTest.PYTHON + File.separator + "python3";
         try (McpStdioClient stdClient = new McpStdioClient("SQLite Explorer", Integer.MAX_VALUE, command, "src/test/resources/mcp/sqllite_server.py")) {
-            String expect = "[{name=summarize_request, description=Generate a prompt asking for a summary., arguments=[{name=text, required=true}], _meta={_fastmcp={tags=[]}}}]";
+            String expect = "{prompts=[{name=summarize_request, description=Generate a prompt asking for a summary., arguments=[{name=text, required=true}], _meta={_fastmcp={tags=[]}}}]}";
             Assert.assertEquals(expect, stdClient.promptList(ObjectBuilder.buildMcpDimensionWithMcpConfig()).toString());
             Assert.assertEquals("{description=Generate a prompt asking for a summary., messages=[{role=user, content={type=text, text=Please summarize the following text:\n" + "\n" + "MyTable}}]}", stdClient.promptGet("summarize_request", Collections.singletonMap("text", "MyTable"), ObjectBuilder.buildMcpDimensionWithMcpConfig()).toString());
         }
@@ -84,7 +84,7 @@ public class McpStdioClientTest {
         assumeFastMcpAvailable();
         String command = McpStdioClientTest.PYTHON + File.separator + "python3";
         try (McpStdioClient stdClient = new McpStdioClient("SQLite Explorer", Integer.MAX_VALUE, command, "src/test/resources/mcp/sqllite_server.py")) {
-            String expect = "[{name=summarize_request, description=Generate a prompt asking for a summary., arguments=[{name=text, required=true}], _meta={_fastmcp={tags=[]}}}]";
+            String expect = "{prompts=[{name=summarize_request, description=Generate a prompt asking for a summary., arguments=[{name=text, required=true}], _meta={_fastmcp={tags=[]}}}]}";
             Assert.assertEquals(expect, stdClient.promptList(ObjectBuilder.buildMcpDimensionWithMcpConfig()).toString());
             Assert.assertEquals("{description=Generate a prompt asking for a summary., messages=[{role=user, content={type=text, text=Please summarize the following text:\n" + "\n" + "MyTable}}]}", stdClient.promptGet("summarize_request", Collections.singletonMap("text", "MyTable"), ObjectBuilder.buildMcpDimensionWithMcpConfig()).toString());
         }
@@ -105,18 +105,18 @@ public class McpStdioClientTest {
         assumeFastMcpAvailable();
         String command = McpStdioClientTest.PYTHON + File.separator + "python3";
         try (McpStdioClient stdClient = new McpStdioClient("SQLite Explorer", Collections.singletonMap("HELLO", "WORLD"), Integer.MAX_VALUE, command, "src/test/resources/mcp/sqllite_server.py")) {
-            String expect = "[{name=query_data, description=Execute SQL queries safely, inputSchema={properties={sql={type=string}}, required=[sql], type=object}, outputSchema={properties={result={type=string}}, required=[result], type=object, x-fastmcp-wrap-result=true}, _meta={_fastmcp={tags=[]}}}]";
+            String expect = "{tools=[{name=query_data, description=Execute SQL queries safely, inputSchema={properties={sql={type=string}}, required=[sql], type=object}, outputSchema={properties={result={type=string}}, required=[result], type=object, x-fastmcp-wrap-result=true}, _meta={_fastmcp={tags=[]}}}]}";
             Assert.assertEquals(expect, stdClient.toolsList(ObjectBuilder.buildMcpDimensionWithMcpConfig()).toString());
             try {
                 stdClient.toolsCall("query_data", Collections.singletonMap("sql", "SELECT 1"), ObjectBuilder.buildMcpDimensionWithMcpConfig());
             } catch (WorkflowException e) {
                 Assert.assertEquals("Output validation error: {'A': 'B', 'C': {'D': 'E'}} is not of type 'string'", e.getMessage());
             }
-            String expect2 = "[{name=summarize_request, description=Generate a prompt asking for a summary., arguments=[{name=text, required=true}], _meta={_fastmcp={tags=[]}}}]";
+            String expect2 = "{prompts=[{name=summarize_request, description=Generate a prompt asking for a summary., arguments=[{name=text, required=true}], _meta={_fastmcp={tags=[]}}}]}";
             Assert.assertEquals(expect2, stdClient.promptList(ObjectBuilder.buildMcpDimensionWithMcpConfig()).toString());
-            String expect3 = "[{name=get_schema, uri=schema://main, description=Provide the database schema as a resource, mimeType=text/plain, _meta={_fastmcp={tags=[]}}}]";
+            String expect3 = "{resources=[{name=get_schema, uri=schema://main, description=Provide the database schema as a resource, mimeType=text/plain, _meta={_fastmcp={tags=[]}}}]}";
             Assert.assertEquals(expect3, stdClient.resourcesList(ObjectBuilder.buildMcpDimensionWithMcpConfig()).toString());
-            Assert.assertEquals("[{uri=schema://main, mimeType=text/plain, text=A\n" + "B}]", stdClient.resourcesRead("schema://main", ObjectBuilder.buildMcpDimensionWithMcpConfig()).toString());
+            Assert.assertEquals("{contents=[{uri=schema://main, mimeType=text/plain, text=A\n" + "B}]}", stdClient.resourcesRead("schema://main", ObjectBuilder.buildMcpDimensionWithMcpConfig()).toString());
         }
         new File("sqlite3_database.db").deleteOnExit();
     }
@@ -146,7 +146,7 @@ public class McpStdioClientTest {
         assumeFastMcpAvailable();
         String command = McpStdioClientTest.PYTHON + File.separator + "python3";
         try (McpStdioClient stdClient = new McpStdioClient("dynamic_resource", Integer.MAX_VALUE, command, "src/test/resources/mcp/dynamic_resource.py")) {
-            Assert.assertEquals("[]", stdClient.toolsList(ObjectBuilder.buildMcpDimensionWithMcpConfig()).toString());
+            Assert.assertEquals("{tools=[]}", stdClient.toolsList(ObjectBuilder.buildMcpDimensionWithMcpConfig()).toString());
         }
     }
 
@@ -173,7 +173,7 @@ public class McpStdioClientTest {
         assumeFastMcpAvailable();
         String command = McpStdioClientTest.PYTHON + File.separator + "python3";
         try (McpStdioClient stdClient = new McpStdioClient("multi_roles_prompt", Integer.MAX_VALUE, command, "src/test/resources/mcp/multi_roles_prompt_script.py")) {
-            Assert.assertEquals("[]", stdClient.resourcesTemplatesList(ObjectBuilder.buildMcpDimensionWithMcpConfig()).toString());
+            Assert.assertEquals("{resourceTemplates=[]}", stdClient.resourcesTemplatesList(ObjectBuilder.buildMcpDimensionWithMcpConfig()).toString());
         }
     }
 
@@ -199,7 +199,7 @@ public class McpStdioClientTest {
         assumeFastMcpAvailable();
         String command = McpStdioClientTest.PYTHON + File.separator + "python3";
         try (McpStdioClient stdClient = new McpStdioClient("multi_roles_prompt", Integer.MAX_VALUE, command, "src/test/resources/mcp/multi_roles_prompt_script.py")) {
-            Assert.assertEquals("[]", stdClient.resourcesList(ObjectBuilder.buildMcpDimensionWithMcpConfig()).toString());
+            Assert.assertEquals("{resources=[]}", stdClient.resourcesList(ObjectBuilder.buildMcpDimensionWithMcpConfig()).toString());
         }
     }
 
@@ -224,9 +224,25 @@ public class McpStdioClientTest {
     public void testSingleCommand() throws Exception {
         assumeFastMcpAvailable();
         String command = "wikipedia-mcp";
+        assumeCommandAvailable(command);
         try (McpStdioClient stdClient = new McpStdioClient("Wiki", Integer.MAX_VALUE, command)) {
             Assert.assertFalse(stdClient.toolsList(ObjectBuilder.buildMcpDimensionWithMcpConfig()).isEmpty());
         }
+    }
+
+    private void assumeCommandAvailable(String command) {
+        String path = System.getenv("PATH");
+        boolean available = false;
+        if (StringUtils.hasText(path)) {
+            for (String directory : path.split(java.util.regex.Pattern.quote(File.pathSeparator))) {
+                File executable = new File(directory, command);
+                if (executable.isFile() && (System.getProperty("os.name").startsWith("Windows") || executable.canExecute())) {
+                    available = true;
+                    break;
+                }
+            }
+        }
+        Assume.assumeTrue("Optional MCP executable is unavailable: " + command, available);
     }
 
     private void assumeFastMcpAvailable() {

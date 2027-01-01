@@ -1,6 +1,7 @@
 package ai.open.right.workflow.flow.llm.provider;
 
 import ai.open.right.ObjectBuilder;
+import ai.open.right.TakeoverException;
 import ai.open.right.WorkflowException;
 import ai.open.right.protocol.ProtocolCode;
 import ai.open.right.workflow.flow.WorkflowTask;
@@ -36,7 +37,7 @@ public class ProviderReaderCallbackTest {
         ProviderReaderCallback providerReaderCallback = new ProviderReaderCallback(
                 readerConfig(ObjectBuilder.buildActualNotifierManagerWithWriteBackDirect(), llmCallback, req, 0, 1000), queue, req, wfTask);
         Assert.assertEquals(queue, providerReaderCallback.getMessageQueue());
-        Assert.assertEquals(llmCallback, providerReaderCallback.getLlmCallback());
+        Assert.assertEquals(llmCallback, providerReaderCallback.getCallback());
         Assert.assertEquals(wfTask, providerReaderCallback.getWorkTask());
         Assert.assertEquals(Integer.valueOf(1000), providerReaderCallback.getTimeout());
         Assert.assertEquals(Integer.valueOf(0), providerReaderCallback.getDiscard());
@@ -107,7 +108,7 @@ public class ProviderReaderCallbackTest {
 
         callback.failed(new IllegalArgumentException("client validation message"));
 
-        Assert.assertTrue(callback.getFailed());
+        Assert.assertTrue(callback.getFailed().get());
         Assert.assertTrue(callback.getReleased());
         Assert.assertNotNull(notifiedException.get());
         Assert.assertEquals(ProtocolCode.C400, notifiedException.get().getCode());
@@ -174,7 +175,93 @@ public class ProviderReaderCallbackTest {
             }
         };
         providerReaderCallback.cancelled();
+        providerReaderCallback.cancelled();
         Assert.assertEquals(1, atomicInteger.get());
+    }
+
+    @Test
+    public void takeoverAndReaderFailureNotifyOnlyTheFirstFailure() {
+        BlockingQueue<Object> queue = new ArrayBlockingQueue<>(1);
+        LLMCallback llmCallback = EasyMock.createMock(LLMCallback.class);
+        WorkflowTask workTask = ObjectBuilder.buildWorkflowTask();
+        OpenAiRequest request = new OpenAiRequest() {
+            @Override
+            public void autoDump(WorkflowException exception) {
+                // Not relevant to notification de-duplication.
+            }
+        };
+        AtomicReference<WorkflowException> notifiedException = new AtomicReference<>();
+        AtomicInteger notificationCount = new AtomicInteger();
+        ProviderReaderCallback callback = new ProviderReaderCallback(
+                readerConfig(ObjectBuilder.buildActualNotifierManagerWithWriteBackDirect(), llmCallback, request, 0, 1000), queue, request, workTask) {
+            @Override
+            protected void notifyException(WorkflowException exception) {
+                notifiedException.set(exception);
+                notificationCount.incrementAndGet();
+            }
+        };
+
+        callback.failed(new TakeoverException("recommended memory"));
+        callback.failed(new WorkflowException("reader failed", ProtocolCode.C503));
+
+        Assert.assertEquals(1, notificationCount.get());
+        Assert.assertNotNull(notifiedException.get());
+        Assert.assertEquals(ProtocolCode.I001, notifiedException.get().getCode());
+        Assert.assertEquals("recommended memory", notifiedException.get().getMessage());
+        Assert.assertTrue(callback.getReleased());
+    }
+
+    @Test
+    public void readerFailureThenTakeoverDoesNotNotifyWaiterTwice() {
+        BlockingQueue<Object> queue = new ArrayBlockingQueue<>(1);
+        LLMCallback llmCallback = EasyMock.createMock(LLMCallback.class);
+        WorkflowTask workTask = ObjectBuilder.buildWorkflowTask();
+        OpenAiRequest request = new OpenAiRequest() {
+            @Override
+            public void autoDump(WorkflowException exception) {
+                // Not relevant to notification de-duplication.
+            }
+        };
+        AtomicReference<WorkflowException> notifiedException = new AtomicReference<>();
+        AtomicInteger notificationCount = new AtomicInteger();
+        ProviderReaderCallback callback = new ProviderReaderCallback(
+                readerConfig(ObjectBuilder.buildActualNotifierManagerWithWriteBackDirect(), llmCallback, request, 0, 1000), queue, request, workTask) {
+            @Override
+            protected void notifyException(WorkflowException exception) {
+                notifiedException.set(exception);
+                notificationCount.incrementAndGet();
+            }
+        };
+
+        callback.failed(new WorkflowException("reader failed", ProtocolCode.C503));
+        callback.failed(new TakeoverException("recommended memory"));
+
+        Assert.assertEquals(1, notificationCount.get());
+        Assert.assertEquals(ProtocolCode.C503, notifiedException.get().getCode());
+        Assert.assertTrue(callback.getReleased());
+    }
+
+    @Test
+    public void alreadyProcessedTakeoverNotifiesWithEmptyMessage() {
+        BlockingQueue<Object> queue = new ArrayBlockingQueue<>(1);
+        LLMCallback llmCallback = EasyMock.createMock(LLMCallback.class);
+        WorkflowTask workTask = ObjectBuilder.buildWorkflowTask();
+        OpenAiRequest request = new OpenAiRequest();
+        AtomicReference<WorkflowException> notifiedException = new AtomicReference<>();
+        ProviderReaderCallback callback = new ProviderReaderCallback(
+                readerConfig(ObjectBuilder.buildActualNotifierManagerWithWriteBackDirect(), llmCallback, request, 0, 1000), queue, request, workTask) {
+            @Override
+            protected void notifyException(WorkflowException exception) {
+                notifiedException.set(exception);
+            }
+        };
+
+        callback.failed(new WorkflowException("old memory", ProtocolCode.I002));
+
+        Assert.assertNotNull(notifiedException.get());
+        Assert.assertEquals(ProtocolCode.I002, notifiedException.get().getCode());
+        Assert.assertEquals("", notifiedException.get().getMessage());
+        Assert.assertTrue(callback.getReleased());
     }
 
     @Test

@@ -9,9 +9,9 @@ public enum ComplexityMode {
 
     DEEP_THINKING("DEEP_THINKING", 0.65D),
 
-    TASK_PLANNING("TASK_PLANNING", 0.45D),
+    TASK_PLANNING("TASK_PLANNING", 0.55D),
 
-    FAST_REPLY("FAST_REPLY", 0.35D);
+    FAST_REPLY("FAST_REPLY", 0.45D);
 
     private final String code;
 

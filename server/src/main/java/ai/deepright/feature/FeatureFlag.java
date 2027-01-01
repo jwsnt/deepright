@@ -1,5 +1,6 @@
 package ai.deepright.feature;
 
+import ai.deepright.cli.function.CliSubFunction;
 import ai.open.right.workflow.flow.WorkflowTask;
 import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.collections.MapUtils;
@@ -152,6 +153,11 @@ public class FeatureFlag {
 
     public static Boolean isWsl(String sys) throws Exception {
         return StringUtils.containsIgnoreCase(sys, FeatureField.KEY_WSL);
+    }
+
+    // 是否有文件修改
+    public static Boolean isChanged(WorkflowTask workTask) throws Exception {
+        return MapUtils.getBoolean(workTask.getUserContext().getMetadata(), CliSubFunction.WRITE, false);
     }
 
     // 是否为后台线程

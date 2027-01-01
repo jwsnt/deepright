@@ -1,5 +1,6 @@
 package ai.open.right.netty.chat.distribute;
 
+import ai.open.right.TakeoverException;
 import ai.open.right.WorkflowException;
 import ai.open.right.context.RedirectContext;
 import ai.open.right.context.UserContext;
@@ -29,6 +30,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.util.Assert;
 
 import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Setter
 @Getter
@@ -38,7 +40,9 @@ public class NettyRequest implements WorkflowTask {
 
     public static final String UNKNOWN = "UNKNOWN";
 
-    private final WorkflowWatcher watcher = WorkflowWatcher.builder().build();
+    protected final WorkflowWatcher watcher = WorkflowWatcher.builder().build();
+
+    protected final AtomicBoolean C0 = new AtomicBoolean(false);
 
     @JsonIgnore
     private Long created = System.currentTimeMillis();
@@ -72,10 +76,10 @@ public class NettyRequest implements WorkflowTask {
     // 当True时回调NettyTrack
     protected Boolean chatTrack = false;
 
-    protected String markQuery;
-
     // 思考链（Workflow）深度
-    protected Integer deepness;
+    protected Integer deepness = RedirectContext.DEEPNESS;
+
+    protected String markQuery;
 
     // 通知方式（Endpoint/Localhost/Source）
     protected String notifier;
@@ -323,6 +327,13 @@ public class NettyRequest implements WorkflowTask {
 
     @Override
     public void writeSource(Segment segment) throws Exception {
+        if (TakeoverException.isTakeover(segment.getCode())) {
+            // Takeover阻断
+            if (log.isDebugEnabled()) {
+                log.debug("The takeover response will be ignored");
+            }
+            return;
+        }
         if (NettyWriter.isWsService(this.channel) || (segment.isFinished() && segment.getIndex() == 1)) {
             // 写入Track和通道
             this.track(segment);
@@ -335,6 +346,10 @@ public class NettyRequest implements WorkflowTask {
     }
 
     public void writeHttp(Segment segment) throws Exception {
+        // 边界条件, C0，但已经设置失败则跳过
+        if (ProtocolCode.C0 >= segment.getCode() && !this.C0.compareAndSet(false, true)) {
+            throw WorkflowException.create("The response will be ignored: " + segment.getContent(), ProtocolCode.C915).needSilent();
+        }
         // Http Stream
         if (NettyWriter.isStream(this.channel)) {
             // 写入Track和通道
@@ -386,7 +401,7 @@ public class NettyRequest implements WorkflowTask {
     public void checkClosed() throws Exception {
         if (!this.getIgnoreClosed() && this.isClosed()) {
             // 静默的异常，标记被动关闭
-            throw new WorkflowException("The task (netty) was closed (" + SplitUtils.join(this.getWorkflow(), this.getBiz()) + ")", ProtocolCode.CN1).needSilent();
+            throw new WorkflowException("The task (netty) was closed (" + SplitUtils.join(this.getWorkflow(), this.getBiz()) + ")", ProtocolCode.C915).needSilent();
         }
     }
 

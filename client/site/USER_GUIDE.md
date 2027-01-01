@@ -6,7 +6,7 @@ Site 是 DeepRight 的单页聊天界面，提供类似 Gemini 的对话体验�
 
 ## 部署
 
-将 `index.html` 放入 Proxy 的静态站点目录（默认 `./site`），启动 Proxy 后访问：
+将站点文件（包括 `index.html` 和 `mcp-option-picker.css`）放入 Proxy 的静态站点目录（默认 `./site`），保持文件之间的相对路径不变。启动 Proxy 后访问：
 
 ```
 http://127.0.0.1:9876/site/

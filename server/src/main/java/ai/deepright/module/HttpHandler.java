@@ -49,9 +49,11 @@ public class HttpHandler extends NettyHttpHandler {
 
     protected SysStore sysStore;
 
-    protected Integer idleTimes;
+    protected Boolean healthClose;
 
-    protected String health;
+    protected String healthPath;
+
+    protected Integer idleTimes;
 
     protected String icon;
 
@@ -162,8 +164,8 @@ public class HttpHandler extends NettyHttpHandler {
 
     protected void doFileCopy(ChannelHandlerContext ctx, RandomAccessFile random) throws Exception {
         HttpResponse response = new DefaultHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.OK);
-        HttpUtil.setContentLength(response, random.length());
         response.headers().set(HttpHeaderNames.CONTENT_TYPE, "application/octet-stream");
+        response.headers().set(HttpHeaderNames.CONTENT_LENGTH, random.length());
         ctx.write(response);
         // 由Netty.DefaultFileRegion在传输结束并释放时关闭RandomAccessFile，不能同步Try关闭
         ctx.write(new DefaultFileRegion(random.getChannel(), 0, random.length()), ctx.newProgressivePromise());
@@ -190,7 +192,12 @@ public class HttpHandler extends NettyHttpHandler {
             log.debug("The http server health check url={}", query.uri());
         }
         DefaultFullHttpResponse response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.OK, Unpooled.copiedBuffer("OK", CharsetUtil.UTF_8));
-        ctx.writeAndFlush(response).addListener(ChannelFutureListener.CLOSE);
+        response.headers().set(HttpHeaderNames.CONTENT_LENGTH, response.content().readableBytes());
+        response.headers().set(HttpHeaderNames.CONNECTION, HttpHeaderValues.KEEP_ALIVE);
+        response.headers().set(HttpHeaderNames.CONTENT_TYPE, "text/plain");
+        response.headers().set(HttpHeaderNames.CACHE_CONTROL, "no-cache");
+        // 如果不为healthClose，仅在发送失败时关闭
+        ctx.writeAndFlush(response).addListener(this.healthClose ? ChannelFutureListener.CLOSE:ChannelFutureListener.CLOSE_ON_FAILURE);
     }
 
     @Override
@@ -213,7 +220,7 @@ public class HttpHandler extends NettyHttpHandler {
     }
 
     protected Boolean isHealth(String url) throws Exception {
-        return StringUtils.equalsIgnoreCase(this.health, url);
+        return StringUtils.equalsIgnoreCase(this.healthPath, url);
     }
 
     protected Boolean isIcon(String url) throws Exception {
@@ -232,12 +239,15 @@ public class HttpHandler extends NettyHttpHandler {
         @Autowired
         protected SysStore sysStore;
 
+        @Value("${chat.http.health.closed:false}")
+        protected Boolean healthClose;
+
+        @Value("${chat.http.health.path:/health}")
+        protected String healthPath;
+
         // 单通道IDLE的最大次数
         @Value("${chat.http.idleTime:1500}")
         protected Integer idleTimes;
-
-        @Value("${chat.http.health:/health}")
-        protected String health;
 
         @Value("${chat.http.icon:/favicon.ico}")
         protected String icon;

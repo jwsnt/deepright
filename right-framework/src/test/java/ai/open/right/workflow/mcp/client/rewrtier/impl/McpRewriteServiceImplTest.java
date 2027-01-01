@@ -66,6 +66,43 @@ public class McpRewriteServiceImplTest {
     }
 
     @Test
+    public void testListenerWithInstructions() throws Exception {
+        McpRewriteServiceImpl mcpRewriteService = new McpRewriteServiceImpl();
+        McpConfig mcpConfig = new McpConfig();
+        mcpConfig.setRewriter("HELLO");
+        McpDimension dimension = McpDimension.builder().mcpConfig(mcpConfig).build();
+        WorkflowTask workTask = ObjectBuilder.buildWorkflowTask();
+        Map<String, String> values = Collections.singletonMap("server", "instructions");
+        McpResult<Map<String, String>> result = McpResult.<Map<String, String>>builder().result(values).build();
+        mcpRewriteService.setRewriter(Collections.singletonMap("HELLO", new BaseRewriter() {
+            @Override
+            public McpResult<Map<String, String>> instructions(McpContext<Map<String, String>> context) {
+                Assert.assertSame(mcpConfig, context.getMcpConfig());
+                Assert.assertSame(dimension, context.getDimension());
+                Assert.assertSame(workTask, context.getWorkTask());
+                Assert.assertSame(result, context.getResult());
+                return context.getResult();
+            }
+        }));
+
+        Assert.assertSame(result, mcpRewriteService.instructions(dimension, workTask, result));
+    }
+
+    @Test
+    public void testBaseRewriterPassesThroughInstructionsResult() throws Exception {
+        McpRewriteServiceImpl mcpRewriteService = new McpRewriteServiceImpl();
+        McpConfig mcpConfig = new McpConfig();
+        mcpConfig.setRewriter("HELLO");
+        McpDimension dimension = McpDimension.builder().mcpConfig(mcpConfig).build();
+        McpResult<Map<String, String>> result = McpResult.<Map<String, String>>builder()
+                .result(Collections.singletonMap("server", "instructions"))
+                .build();
+        mcpRewriteService.setRewriter(Collections.singletonMap("HELLO", new BaseRewriter()));
+
+        Assert.assertSame(result, mcpRewriteService.instructions(dimension, ObjectBuilder.buildWorkflowTask(), result));
+    }
+
+    @Test
     public void testListener2() throws Exception {
         McpConfig _mcpConfig = new McpConfig();
         _mcpConfig.setRewriter("HELLO");
@@ -268,6 +305,7 @@ public class McpRewriteServiceImplTest {
         mcpToolsResult.setName("NAME");
         AtomicInteger integer = new AtomicInteger();
         McpResult result = new McpResult<>();
+        McpResult<Map<String, String>> instructionsResult = new McpResult<>();
         mcpRewriteService.setGlobal(new McpRewriter() {
             @Override
             public McpResult<List<Map<String, Object>>> toolsCall(McpContext<List<Map<String, Object>>> context) throws Exception {
@@ -301,10 +339,22 @@ public class McpRewriteServiceImplTest {
                 Assert.assertEquals(context.getResult(), mcpToolsResult);
                 return result;
             }
+
+            @Override
+            public McpResult<Map<String, String>> instructions(McpContext<Map<String, String>> context) {
+                integer.incrementAndGet();
+                Assert.assertSame(context.getWorkTask(), workflowTask);
+                Assert.assertSame(context.getDimension(), _mcpDimension);
+                Assert.assertSame(context.getMcpConfig(), mcpConfig);
+                Assert.assertSame(context.getResult(), instructionsResult);
+                return instructionsResult;
+            }
         });
         Assert.assertEquals(result, mcpRewriteService.toolsCall(_mcpDimension, arg, workflowTask, mcpToolsResult));
         Assert.assertEquals(result, mcpRewriteService.promptGet(_mcpDimension, arg, workflowTask, mcpToolsResult));
         Assert.assertEquals(result, mcpRewriteService.resourcesRead(_mcpDimension, "URI", workflowTask, mcpToolsResult));
+        Assert.assertSame(instructionsResult, mcpRewriteService.instructions(_mcpDimension, workflowTask, instructionsResult));
+        Assert.assertEquals(4, integer.get());
     }
 
     @Test

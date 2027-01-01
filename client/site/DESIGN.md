@@ -223,7 +223,7 @@ Quick Plugin 一旦处于运行中状态，会把 plugin key 列表附加到 `me
 
 `site` 没有使用 `EventSource`，而是通过：
 
-- `fetch('/v1/chat/completions', ...)`
+- `fetch('/api/chat/completions', ...)` to the local Integration service; Integration forwards upstream to `/v1/chat/completions`.
 - `resp.body.getReader()`
 - `TextDecoder`
 

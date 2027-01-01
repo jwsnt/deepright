@@ -55,31 +55,36 @@ public class OpenAiStream extends ProviderStream<OpenAiRequest> {
         // 使用NotNull而不是Empty
         Assert.notNull(choices, "Choices can not be empty");
         boolean totalFinish = false;
-        for (Map<String, Object> choice : choices) {
-            Object finishReason = choice.get("finish_reason");
-            boolean finish = finishReason != null && ("stop".equalsIgnoreCase(finishReason.toString()) || "tool_calls".equalsIgnoreCase(finishReason.toString()));
-            Map<String, Object> delta = MapUtils.getMap(choice, "delta");
-            if (!MapUtils.isEmpty(delta)) {
-                // Markdown格式中，content可能为有意义的空字符
-                this.addContent(MapUtils.getString(delta, "content", ""), finish);
-                // 用于子类覆盖
-                this.addReason(delta, false);
-                this.addMetadata(delta);
-                // 处理Fun Call
-                this.addFunRequest(delta, List.class.cast(delta.get("tool_calls")));
+        try {
+            for (Map<String, Object> choice : choices) {
+                Object finishReason = choice.get("finish_reason");
+                boolean finish = finishReason != null && ("stop".equalsIgnoreCase(finishReason.toString()) || "tool_calls".equalsIgnoreCase(finishReason.toString()));
+                Map<String, Object> delta = MapUtils.getMap(choice, "delta");
+                if (!MapUtils.isEmpty(delta)) {
+                    // Markdown格式中，content可能为有意义的空字符
+                    this.addContent(MapUtils.getString(delta, "content", ""), finish);
+                    // 用于子类覆盖
+                    this.addReason(delta, false);
+                    this.addMetadata(delta);
+                    // 处理Fun Call
+                    this.addFunRequest(delta, List.class.cast(delta.get("tool_calls")));
+                }
+                this.notify(this.seqid++, false);
+                totalFinish = (totalFinish || finish);
+                if (totalFinish) {
+                    this.addReason(null, true);
+                    this.responseCheck();
+                    // 提交FunCall&记忆
+                    this.notifyProcess();
+                }
             }
-            this.notify(this.seqid++, false);
-            totalFinish = (totalFinish || finish);
+            return totalFinish;
+        } finally {
+            // 用量统计
             if (totalFinish) {
-                this.addReason(null, true);
-                this.responseCheck();
-                // 提交FunCall&记忆
-                this.notifyProcess();
+                this.tokenStatistic(body);
             }
         }
-        // 用量统计
-        this.tokenStatistic(body);
-        return totalFinish;
     }
 
     @Override
@@ -89,25 +94,28 @@ public class OpenAiStream extends ProviderStream<OpenAiRequest> {
         Assert.notNull(body.get("id"), "Body id can not be empty");
         List<Map<String, String>> messages = List.class.cast(body.get("choices"));
         Assert.notEmpty(messages, "Choices can not be empty");
-        for (Map<String, String> each : messages) {
-            Map<String, Object> message = MapUtils.getMap(each, "message");
-            Assert.notEmpty(message, "Message can not be empty");
-            if ("assistant".equals(message.get("role"))) {
-                // Markdown格式中，content可能为有意义的空字符
-                this.addContent(MapUtils.getString(message, "content", ""), true);
-                // 用于子类覆盖
-                this.addReason(message, false);
-                this.addMetadata(message);
-                this.addFunRequest(message, List.class.cast(message.get("tool_calls")));
-                break;
+        try {
+            for (Map<String, String> each : messages) {
+                Map<String, Object> message = MapUtils.getMap(each, "message");
+                Assert.notEmpty(message, "Message can not be empty");
+                if ("assistant".equals(message.get("role"))) {
+                    // Markdown格式中，content可能为有意义的空字符
+                    this.addContent(MapUtils.getString(message, "content", ""), true);
+                    // 用于子类覆盖
+                    this.addReason(message, false);
+                    this.addMetadata(message);
+                    this.addFunRequest(message, List.class.cast(message.get("tool_calls")));
+                    break;
+                }
             }
+            this.addReason(null, true);
+            this.responseCheck();
+            this.notifyProcess();
+            return true;
+        } finally {
+            // 用量统计
+            this.tokenStatistic(body);
         }
-        this.addReason(null, true);
-        this.responseCheck();
-        this.notifyProcess();
-        // 用量统计
-        this.tokenStatistic(body);
-        return true;
     }
 
     protected void addFunRequest(Map<String, Object> message, List<Map<String, Object>> functionCalls) throws Exception {

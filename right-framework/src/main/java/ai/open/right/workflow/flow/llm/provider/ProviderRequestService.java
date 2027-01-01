@@ -524,7 +524,7 @@ abstract public class ProviderRequestService<T extends ProviderRequest> {
     protected void reConfigMcpFunCall(ProviderFunCall mcpCall, LLMConfig llmConfig, LLMFunCall funCall, String name) throws Exception {
         // Rewrite Description
         mcpCall.setDescription(funCall.hasDescriptions(name) ? funCall.getDescriptions().get(name) : mcpCall.getDescription());
-        mcpCall.setDescription((funCall.hasPrefix() ? funCall.getPrefix() : "") + mcpCall.getDescription() + (funCall.hasSuffix() ? funCall.getSuffix() : ""));
+        mcpCall.setDescription((funCall.hasPrefix() ? funCall.getPrefix() : mcpCall.getPrefix()) + mcpCall.getDescription() + (funCall.hasSuffix() ? funCall.getSuffix() : ""));
         // Rewrite Properties
         if (funCall.hasProperties(name)) {
             mcpCall.setProperties(Map.class.cast(funCall.getProperties().get(name)));
@@ -547,6 +547,7 @@ abstract public class ProviderRequestService<T extends ProviderRequest> {
             Assert.notNull(this.mcpTriggerService, "The mcp trigger can not be empty, please config `mcp.enable`");
             this.mcpTriggerService.beforePromptGet(mcpDimension, arguments, request.getMessage());
             Assert.notNull(this.mcpClientService, "The mcp client can not be empty, please config `mcp enable`");
+            // 不处理code和memory
             McpResult<List<History>> result = this.mcpClientService.promptGet(mcpDimension.getClient(), mcpDimension.getName(), arguments, this.buildMcpRuntime(request, llmConfig, llmMcpCall), mcpDimension);
             // MCP Listener Rewrite
             Assert.notNull(this.mcpRewriteService, "The mcp rewrite can not be empty, please config `mcp.enable`");

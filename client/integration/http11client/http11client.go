@@ -5,6 +5,8 @@ import (
 	"crypto/tls"
 	"net"
 	"net/http"
+	"strings"
+	"sync"
 	"time"
 )
 
@@ -14,10 +16,14 @@ type Options struct {
 	KeepAlive             time.Duration
 	MaxIdleConns          int
 	MaxIdleConnsPerHost   int
+	MaxConnsPerHost       int
 	IdleConnTimeout       time.Duration
 	ResponseHeaderTimeout time.Duration
 	TLSHandshakeTimeout   time.Duration
 	TLSClientConfig       *tls.Config
+	DisableKeepAlives     bool
+	OnConnectionOpen      func(string)
+	OnConnectionClose     func(string)
 }
 
 func NewClient(opts Options) *http.Client {
@@ -28,6 +34,10 @@ func NewClient(opts Options) *http.Client {
 }
 
 func NewTransport(opts Options) *http.Transport {
+	connectTimeout := opts.ConnectTimeout
+	if connectTimeout <= 0 {
+		connectTimeout = 5 * time.Second
+	}
 	keepAlive := opts.KeepAlive
 	if keepAlive <= 0 {
 		keepAlive = 60 * time.Second
@@ -50,31 +60,95 @@ func NewTransport(opts Options) *http.Transport {
 	}
 
 	dialer := &net.Dialer{
-		Timeout:   opts.ConnectTimeout,
+		Timeout:   connectTimeout,
 		KeepAlive: keepAlive,
 	}
+	trackConnection := func(conn net.Conn, addr string) net.Conn {
+		if opts.OnConnectionOpen != nil {
+			opts.OnConnectionOpen(addr)
+		}
+		return &trackedConn{
+			Conn: conn,
+			onClose: func() {
+				if opts.OnConnectionClose != nil {
+					opts.OnConnectionClose(addr)
+				}
+			},
+		}
+	}
+	dialContext := func(ctx context.Context, network, addr string) (net.Conn, error) {
+		conn, err := dialer.DialContext(ctx, network, addr)
+		if err != nil {
+			return nil, err
+		}
+		if tc, ok := conn.(*net.TCPConn); ok {
+			_ = tc.SetNoDelay(true)
+		}
+		return trackConnection(conn, addr), nil
+	}
+	tlsConfig := func(addr string) *tls.Config {
+		var config *tls.Config
+		if opts.TLSClientConfig != nil {
+			config = opts.TLSClientConfig.Clone()
+		} else {
+			config = &tls.Config{}
+		}
+		if config.ServerName == "" {
+			host, _, err := net.SplitHostPort(addr)
+			if err == nil {
+				config.ServerName = strings.Trim(host, "[]")
+			}
+		}
+		return config
+	}
 	transport := &http.Transport{
-		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			conn, err := dialer.DialContext(ctx, network, addr)
+		DialContext: dialContext,
+		DialTLSContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			// Use one deadline for DNS/TCP establishment and the TLS handshake,
+			// so connect_timeout bounds the complete connection setup.
+			connectCtx, cancel := context.WithTimeout(ctx, connectTimeout)
+			defer cancel()
+			conn, err := dialer.DialContext(connectCtx, network, addr)
 			if err != nil {
 				return nil, err
 			}
 			if tc, ok := conn.(*net.TCPConn); ok {
 				_ = tc.SetNoDelay(true)
 			}
-			return conn, nil
+			conn = trackConnection(conn, addr)
+			tlsConn := tls.Client(conn, tlsConfig(addr))
+			if err := tlsConn.HandshakeContext(connectCtx); err != nil {
+				_ = conn.Close()
+				return nil, err
+			}
+			return tlsConn, nil
 		},
 		MaxIdleConns:          maxIdleConns,
 		MaxIdleConnsPerHost:   maxIdleConnsPerHost,
+		MaxConnsPerHost:       opts.MaxConnsPerHost,
 		IdleConnTimeout:       idleConnTimeout,
 		ResponseHeaderTimeout: opts.ResponseHeaderTimeout,
 		TLSHandshakeTimeout:   tlsHandshakeTimeout,
+		DisableKeepAlives:     opts.DisableKeepAlives,
 		ForceAttemptHTTP2:     false,
 		// Keep ALPN from upgrading the client to HTTP/2.
 		TLSNextProto: map[string]func(string, *tls.Conn) http.RoundTripper{},
 	}
-	if opts.TLSClientConfig != nil {
-		transport.TLSClientConfig = opts.TLSClientConfig.Clone()
-	}
 	return transport
+}
+
+type trackedConn struct {
+	net.Conn
+	onClose func()
+	once    sync.Once
+}
+
+func (c *trackedConn) Close() error {
+	err := c.Conn.Close()
+	c.once.Do(func() {
+		if c.onClose != nil {
+			c.onClose()
+		}
+	})
+	return err
 }

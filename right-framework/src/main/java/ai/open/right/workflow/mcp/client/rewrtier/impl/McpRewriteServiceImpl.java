@@ -32,6 +32,7 @@ public class McpRewriteServiceImpl implements McpRewriteService {
 
     protected McpRewriter global;
 
+    @Override
     public McpResult<List<Map<String, Object>>> toolsCall(McpDimension dimension, Map<String, Object> arguments, WorkflowTask workTask, McpResult<List<Map<String, Object>>> result) throws Exception {
         if (dimension.hasListener()) {
             String key = dimension.getMcpConfig().getRewriter();
@@ -51,6 +52,7 @@ public class McpRewriteServiceImpl implements McpRewriteService {
         return result;
     }
 
+    @Override
     public McpResult<List<History>> promptGet(McpDimension dimension, Map<String, Object> arguments, WorkflowTask workTask, McpResult<List<History>> result) throws Exception {
         if (dimension.hasListener()) {
             String key = dimension.getMcpConfig().getRewriter();
@@ -70,6 +72,27 @@ public class McpRewriteServiceImpl implements McpRewriteService {
         return result;
     }
 
+    @Override
+    public McpResult<Map<String, String>> instructions(McpDimension dimension, WorkflowTask workTask, McpResult<Map<String, String>> result) throws Exception {
+        if (dimension.hasListener()) {
+            String key = dimension.getMcpConfig().getRewriter();
+            McpRewriter rewriter = this.rewriter.get(key);
+            if (log.isDebugEnabled()) {
+                log.debug("Mcp instructions: key={},rewriter={}", key, rewriter);
+            }
+            Assert.notNull(rewriter, "Mcp instructions listener can not be empty: " + key);
+            return rewriter.instructions(this.<Map<String, String>>buildMcpContext(dimension, workTask, result));
+        }
+        if (this.global != null) {
+            if (log.isDebugEnabled()) {
+                log.debug("Mcp instructions global rewriter=global");
+            }
+            return this.global.instructions(this.<Map<String, String>>buildMcpContext(dimension, workTask, result));
+        }
+        return result;
+    }
+
+    @Override
     public McpResult<String> resourcesRead(McpDimension dimension, String uri, WorkflowTask workTask, McpResult<String> result) throws Exception {
         if (dimension.hasListener()) {
             String key = dimension.getMcpConfig().getRewriter();
@@ -106,6 +129,15 @@ public class McpRewriteServiceImpl implements McpRewriteService {
         context.setWorkTask(workTask);
         context.setResult(result);
         context.setUri(uri);
+        return context;
+    }
+
+    protected <T> McpContext<T> buildMcpContext(McpDimension dimension, WorkflowTask workTask, McpResult<T> result) throws Exception {
+        McpContext<T> context = new McpContext<T>();
+        context.setMcpConfig(dimension.getMcpConfig());
+        context.setDimension(dimension);
+        context.setWorkTask(workTask);
+        context.setResult(result);
         return context;
     }
 

@@ -47,7 +47,7 @@ public class GeminiRouterTest {
         router.setQueueTimeout(1024);
         router.setCapacity(1024);
         GoogleReader googleReader = router.reader(request, new LLMConfig(), callback);
-        Assertions.assertEquals(googleReader.getProviderReaderCallback().getLlmCallback(), callback);
+        Assertions.assertEquals(googleReader.getProviderReaderCallback().getCallback(), callback);
         Assertions.assertEquals(googleReader.getRequest(), request);
         EasyMock.verify(request);
     }

@@ -45,7 +45,7 @@ public class VertexRouterTest {
         router.setQueueTimeout(1024);
         router.setCapacity(1024);
         GoogleReader reader = router.reader(request, new LLMConfig(), callback);
-        Assertions.assertEquals(reader.getProviderReaderCallback().getLlmCallback(), callback);
+        Assertions.assertEquals(reader.getProviderReaderCallback().getCallback(), callback);
         Assertions.assertEquals(reader.getRequest(), request);
     }
 

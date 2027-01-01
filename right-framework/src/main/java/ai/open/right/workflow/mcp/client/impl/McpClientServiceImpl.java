@@ -21,7 +21,10 @@ import ai.open.right.workflow.notify.NotifierService;
 import ai.open.right.workflow.sync.SyncConfig;
 import ai.open.right.workflow.sync.SyncWorkflowTask;
 import com.fasterxml.jackson.core.JsonParseException;
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
 import com.google.common.collect.ImmutableMap;
+import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import lombok.Builder;
 import lombok.Getter;
@@ -50,7 +53,11 @@ import org.springframework.util.Assert;
 import org.springframework.util.CollectionUtils;
 
 import java.util.*;
-import java.util.concurrent.*;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Setter
@@ -65,7 +72,9 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
 
     public static final String TYPE_STDIO = "stdio";
 
-    protected Map<String, McpConfig> clients = new ConcurrentHashMap<String, McpConfig>();
+    protected final Map<String, McpConfig> clients = new HashMap<String, McpConfig>();
+
+    protected Cache<String, Map<String, String>> instructions;
 
     protected PlaceholderResolver placeholderResolver;
 
@@ -84,11 +93,18 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
     // MCP的线程池数量
     protected Integer processor;
 
+    protected Integer expired;
+
     // MCP的执行超时
     protected Integer timeout;
 
     // MCP的获取超时
     protected Integer borrow;
+
+    @PostConstruct
+    public void init() {
+        this.instructions = CacheBuilder.newBuilder().expireAfterWrite(this.expired, TimeUnit.MILLISECONDS).maximumSize(Integer.MAX_VALUE).build();
+    }
 
     @Override
     public void init(Map<String, Object> config) throws Exception {
@@ -110,7 +126,7 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
             this.processor = this.processor != null ? this.processor : Runtime.getRuntime().availableProcessors();
             for (String key : servers.keySet()) {
                 // 获取配个服务的配置
-                Map<String, Object> server = Map.class.cast(servers.get(key));
+                Map<String, Object> server = MapUtils.getMap(servers, key);
                 if (log.isDebugEnabled()) {
                     log.debug("Mcp server{},config={}", key, server);
                 }
@@ -153,10 +169,13 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
             log.debug("Mcp tools call {}/{} took {} milliseconds to get config", client, name, watcher.getConsuming());
         }
         Assert.notNull(mcpConfig, "Mcp client config can not be empty");
-        Future<Object> future = null;
+        Future<Object> objFuture = null;
+        McpFuture mcpFuture = null;
         try {
-            McpResult<List<Map<String, Object>>> result = new McpResult<List<Map<String, Object>>>();
-            result.setResult(List.class.cast((future = this.executorService.submit(new McpFuture(mcpConfig.getClient(), this.borrow, "toolsCall", new Object[]{name, !CollectionUtils.isEmpty(arguments) ? arguments : new HashMap<String, Object>(), mcpDimension}))).get(mcpConfig.getTimeout(), TimeUnit.MILLISECONDS)));
+            Map<String, Object> response = Map.class.cast((objFuture = this.executorService.submit(mcpFuture = new McpFuture(mcpConfig.getClient(), this.borrow, "toolsCall", new Object[]{name, !CollectionUtils.isEmpty(arguments) ? arguments : new HashMap<String, Object>(), mcpDimension}))).get(mcpConfig.getTimeout(), TimeUnit.MILLISECONDS));
+            McpResult<List<Map<String, Object>>> result = new McpResult<List<Map<String, Object>>>(response);
+            // content: List<Map<String, Object>>
+            result.setResult(List.class.cast(MapUtils.getObject(response, "content")));
             result.setClient(client);
             result.setName(name);
             if (log.isDebugEnabled()) {
@@ -166,8 +185,13 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
                 this.eventListener.listen(new McpEvent(mcpDimension, result, client, name));
             }
             return result;
-        } catch (TimeoutException e) {
-            future.cancel(true);
+        } catch (Exception e) {
+            if (objFuture != null) {
+                objFuture.cancel(true);
+            }
+            if (mcpFuture != null) {
+                mcpFuture.close();
+            }
             throw e;
         }
     }
@@ -188,9 +212,12 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
             log.debug("Mcp tools list {} took {} milliseconds to get config", client, watcher.getConsuming());
         }
         Assert.notNull(mcpConfig, "Mcp client config can not be empty");
-        Future<Object> future = null;
+        Future<Object> objFuture = null;
+        McpFuture mcpFuture = null;
         try {
-            List<Map<String, Object>> response = List.class.cast((future = this.executorService.submit(new McpFuture(mcpConfig.getClient(), this.borrow, "toolsList", new Object[]{mcpDimension}))).get(mcpConfig.getTimeout(), TimeUnit.MILLISECONDS));
+            // tools: List<Map<String, Object>
+            // tools list不处理code和memory
+            List<Map<String, Object>> response = List.class.cast(MapUtils.getObject(Map.class.cast((objFuture = this.executorService.submit(mcpFuture = new McpFuture(mcpConfig.getClient(), this.borrow, "toolsList", new Object[]{mcpDimension}))).get(mcpConfig.getTimeout(), TimeUnit.MILLISECONDS)), "tools"));
             if (CollectionUtils.isEmpty(response)) {
                 if (log.isDebugEnabled()) {
                     log.debug("Mcp tools list {} took {} milliseconds to get empty result", client, watcher.getConsuming());
@@ -206,16 +233,18 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
             for (Map<String, Object> data : response) {
                 try {
                     LLMFunCall funCall = new LLMFunCall();
-                    String name = String.class.cast(data.get("name"));
+                    String name = MapUtils.getString(data, "name");
                     Assert.hasText(name, "Mcp tools name can not be empty");
                     // 对名称进行编码
                     funCall.setName(this.namesService.encode(NamesService.PREFIX_TOOLS, client, name));
-                    funCall.setDescription(String.class.cast(data.get("description")));
-                    Map<String, Object> inputSchema = Map.class.cast(data.get("inputSchema"));
+                    String prefix = MapUtils.getString(data, "prefix", client);
+                    funCall.setPrefix(!StringUtils.isEmpty(prefix) ? "[" + prefix + "]" : null);
+                    funCall.setDescription(MapUtils.getString(data, "description"));
+                    Map<String, Object> inputSchema = MapUtils.getMap(data, "inputSchema");
                     if (!CollectionUtils.isEmpty(inputSchema)) {
                         // 过滤无法用于FunCall的Properties
-                        funCall.setProperties(McpToolsUtils.filter(Map.class.cast(inputSchema.get("properties"))));
-                        funCall.setRequired(List.class.cast(inputSchema.get("required")));
+                        funCall.setProperties(McpToolsUtils.filter(MapUtils.getMap(inputSchema, "properties")));
+                        funCall.setRequired(List.class.cast(MapUtils.getObject(inputSchema, "required")));
                     }
                     funCalls.add(funCall);
                 } catch (Exception e) {
@@ -230,8 +259,13 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
                 this.eventListener.listen(new McpEvent(mcpDimension, funCalls, client));
             }
             return funCalls;
-        } catch (TimeoutException e) {
-            future.cancel(true);
+        } catch (Exception e) {
+            if (objFuture != null) {
+                objFuture.cancel(true);
+            }
+            if (mcpFuture != null) {
+                mcpFuture.close();
+            }
             throw e;
         }
     }
@@ -245,13 +279,14 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
         }
         Assert.notNull(mcpConfig, "Mcp client config can not be empty: " + client);
         if (!StringUtils.isEmpty(name)) {
-            Future<Object> future = null;
+            Future<Object> objFuture = null;
+            McpFuture mcpFuture = null;
             try {
                 // 指定Name的调用
-                Map<String, Object> response = Map.class.cast((future = this.executorService.submit(new McpFuture(mcpConfig.getClient(), this.borrow, "promptGet", new Object[]{name, !CollectionUtils.isEmpty(arguments) ? arguments : new HashMap<String, Object>(), mcpDimension}))).get(mcpConfig.getTimeout(), TimeUnit.MILLISECONDS));
+                Map<String, Object> response = Map.class.cast((objFuture = this.executorService.submit(mcpFuture = new McpFuture(mcpConfig.getClient(), this.borrow, "promptGet", new Object[]{name, !CollectionUtils.isEmpty(arguments) ? arguments : new HashMap<String, Object>(), mcpDimension}))).get(mcpConfig.getTimeout(), TimeUnit.MILLISECONDS));
                 if (CollectionUtils.isEmpty(response)) {
                     // 没有结果
-                    McpResult<List<History>> result = new McpResult<List<History>>();
+                    McpResult<List<History>> result = new McpResult<List<History>>(response);
                     result.setResult(McpClientServiceImpl.EMPTY_HISTORY);
                     result.setClient(client);
                     result.setName(name);
@@ -264,9 +299,9 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
                     }
                     return result;
                 }
-                List<Map<String, Object>> messages = List.class.cast(response.get("messages"));
+                List<Map<String, Object>> messages = List.class.cast(MapUtils.getObject(response, "messages"));
                 Assert.notEmpty(messages, "Mcp prompt message can not be empty");
-                McpResult<List<History>> result = new McpResult<List<History>>();
+                McpResult<List<History>> result = new McpResult<List<History>>(response);
                 // 构建为记忆
                 result.setResult(this.buildHistories(messages));
                 result.setClient(client);
@@ -279,8 +314,13 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
                     this.eventListener.listen(new McpEvent(mcpDimension, result, client, name));
                 }
                 return result;
-            } catch (TimeoutException e) {
-                future.cancel(true);
+            } catch (Exception e) {
+                if (objFuture != null) {
+                    objFuture.cancel(true);
+                }
+                if (mcpFuture != null) {
+                    mcpFuture.close();
+                }
                 throw e;
             }
         } else {
@@ -374,9 +414,12 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
             log.debug("Mcp prompt list {} took {} milliseconds to get config", client, watcher.getConsuming());
         }
         Assert.notNull(mcpConfig, "Mcp client config can not be empty: " + client);
-        Future<Object> future = null;
+        Future<Object> objFuture = null;
+        McpFuture mcpFuture = null;
         try {
-            List<Map<String, Object>> response = List.class.cast((future = this.executorService.submit(new McpFuture(mcpConfig.getClient(), this.borrow, "promptList", new Object[]{mcpDimension}))).get(mcpConfig.getTimeout(), TimeUnit.MILLISECONDS));
+            // prompts: List<Map<String, Object>>\
+            // prompt list不处理code和memory
+            List<Map<String, Object>> response = List.class.cast(MapUtils.getObject(Map.class.cast((objFuture = this.executorService.submit(mcpFuture = new McpFuture(mcpConfig.getClient(), this.borrow, "promptList", new Object[]{mcpDimension}))).get(mcpConfig.getTimeout(), TimeUnit.MILLISECONDS)), "prompts"));
             if (CollectionUtils.isEmpty(response)) {
                 if (log.isDebugEnabled()) {
                     log.debug("Mcp prompt list {} took {} milliseconds to get empty result", client, watcher.getConsuming());
@@ -392,18 +435,18 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
             for (Map<String, Object> data : response) {
                 try {
                     LLMFunCall funCall = new LLMFunCall();
-                    String name = String.class.cast(data.get("name"));
+                    String name = MapUtils.getString(data, "name");
                     Assert.hasText(name, "Mcp prompt name can not be empty");
                     // Name encode
                     funCall.setName(this.namesService.encode(NamesService.PREFIX_PROMPT, client, name));
-                    funCall.setDescription(String.class.cast(data.get("description")));
-                    List<Map<String, Object>> arguments = List.class.cast(data.get("arguments"));
+                    funCall.setDescription(MapUtils.getString(data, "description"));
+                    List<Map<String, Object>> arguments = List.class.cast(MapUtils.getObject(data, "arguments"));
                     Map<String, Object> properties = new HashMap<String, Object>();
                     List<String> required = new ArrayList<String>();
                     for (Map<String, Object> argument : arguments) {
-                        String argumentDesc = String.class.cast(argument.get("description"));
-                        String argumentName = String.class.cast(argument.get("name"));
-                        if (BooleanUtils.isTrue(Boolean.class.cast(argument.get("required")))) {
+                        String argumentDesc = MapUtils.getString(argument, "description");
+                        String argumentName = MapUtils.getString(argument, "name");
+                        if (BooleanUtils.isTrue(MapUtils.getBoolean(argument, "required"))) {
                             required.add(argumentName);
                         }
                         properties.put(argumentName, ImmutableMap.<String, String>builder().put("description", StringUtils.defaultString(argumentDesc, "")).put("type", "string").build());
@@ -423,8 +466,13 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
                 this.eventListener.listen(new McpEvent(mcpDimension, funCalls, client));
             }
             return funCalls;
-        } catch (TimeoutException e) {
-            future.cancel(true);
+        } catch (Exception e) {
+            if (objFuture != null) {
+                objFuture.cancel(true);
+            }
+            if (mcpFuture != null) {
+                mcpFuture.close();
+            }
             throw e;
         }
     }
@@ -437,10 +485,13 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
             log.debug("Mcp resources templates list {} took {} milliseconds to get config", client, watcher.getConsuming());
         }
         Assert.notNull(mcpConfig, "Mcp client config can not be empty");
-        Future<Object> future = null;
+        Future<Object> objFuture = null;
+        McpFuture mcpFuture = null;
         try {
-            List<Map<String, Object>> result = List.class.cast((future = this.executorService.submit(new McpFuture(mcpConfig.getClient(), this.borrow, "resourcesTemplatesList", new Object[]{mcpDimension}))).get(mcpConfig.getTimeout(), TimeUnit.MILLISECONDS));
-            if (CollectionUtils.isEmpty(result)) {
+            // resourceTemplates: List<Map<String, Object>>
+            // resourceTemplates list不处理code和memory
+            List<Map<String, Object>> response = List.class.cast(MapUtils.getObject(Map.class.cast((objFuture = this.executorService.submit(mcpFuture = new McpFuture(mcpConfig.getClient(), this.borrow, "resourcesTemplatesList", new Object[]{mcpDimension}))).get(mcpConfig.getTimeout(), TimeUnit.MILLISECONDS)), "resourceTemplates"));
+            if (CollectionUtils.isEmpty(response)) {
                 if (log.isDebugEnabled()) {
                     log.debug("Mcp resources templates list {} took {} milliseconds to get empty result", client, watcher.getConsuming());
                 }
@@ -452,12 +503,12 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
             }
             // 构建Fun Call
             List<ProviderFunCall> funCalls = new ArrayList<ProviderFunCall>();
-            for (Map<String, Object> resource : result) {
+            for (Map<String, Object> resource : response) {
                 try {
                     LLMFunCall each = new LLMFunCall();
-                    String description = String.class.cast(resource.get("description"));
-                    String uri = String.class.cast(resource.get("uriTemplate"));
-                    String name = String.class.cast(resource.get("name"));
+                    String description = MapUtils.getString(resource, "description");
+                    String uri = MapUtils.getString(resource, "uriTemplate");
+                    String name = MapUtils.getString(resource, "name");
                     Assert.hasText(name, "Mcp resources templates list name can not be empty");
                     Assert.hasText(uri, "Mcp resources templates list  uri can not be empty");
                     // Optional description
@@ -481,8 +532,13 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
                 this.eventListener.listen(new McpEvent(mcpDimension, funCalls, client));
             }
             return funCalls;
-        } catch (TimeoutException e) {
-            future.cancel(true);
+        } catch (Exception e) {
+            if (objFuture != null) {
+                objFuture.cancel(true);
+            }
+            if (mcpFuture != null) {
+                mcpFuture.close();
+            }
             throw e;
         }
     }
@@ -495,10 +551,13 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
             log.debug("Mcp resources list {} took {} milliseconds to get config", client, watcher.getConsuming());
         }
         Assert.notNull(mcpConfig, "Mcp client config can not be empty");
-        Future<Object> future = null;
+        Future<Object> objFuture = null;
+        McpFuture mcpFuture = null;
         try {
-            List<Map<String, Object>> result = List.class.cast((future = this.executorService.submit(new McpFuture(mcpConfig.getClient(), this.borrow, "resourcesList", new Object[]{mcpDimension}))).get(mcpConfig.getTimeout(), TimeUnit.MILLISECONDS));
-            if (CollectionUtils.isEmpty(result)) {
+            // resources: List<Map<String, Object>>
+            // resources list不处理code和memory
+            List<Map<String, Object>> response = List.class.cast(MapUtils.getObject(Map.class.cast((objFuture = this.executorService.submit(mcpFuture = new McpFuture(mcpConfig.getClient(), this.borrow, "resourcesList", new Object[]{mcpDimension}))).get(mcpConfig.getTimeout(), TimeUnit.MILLISECONDS)), "resources"));
+            if (CollectionUtils.isEmpty(response)) {
                 if (log.isDebugEnabled()) {
                     log.debug("Mcp resources list {} took {} milliseconds to get empty result", client, watcher.getConsuming());
                 }
@@ -510,12 +569,12 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
             }
             // 构建Fun Call
             List<ProviderFunCall> funCalls = new ArrayList<ProviderFunCall>();
-            for (Map<String, Object> resource : result) {
+            for (Map<String, Object> resource : response) {
                 try {
                     LLMFunCall each = new LLMFunCall();
-                    String description = String.class.cast(resource.get("description"));
-                    String name = String.class.cast(resource.get("name"));
-                    String uri = String.class.cast(resource.get("uri"));
+                    String description = MapUtils.getString(resource, "description");
+                    String name = MapUtils.getString(resource, "name");
+                    String uri = MapUtils.getString(resource, "uri");
                     Assert.hasText(name, "Mcp resources list name can not be empty");
                     Assert.hasText(uri, "Mcp resources list uri can not be empty");
                     // Optional description
@@ -539,8 +598,13 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
                 this.eventListener.listen(new McpEvent(mcpDimension, funCalls, client));
             }
             return funCalls;
-        } catch (TimeoutException e) {
-            future.cancel(true);
+        } catch (Exception e) {
+            if (objFuture != null) {
+                objFuture.cancel(true);
+            }
+            if (mcpFuture != null) {
+                mcpFuture.close();
+            }
             throw e;
         }
     }
@@ -554,12 +618,13 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
         }
         Assert.notNull(mcpConfig, "Mcp client config can not be empty: " + client);
         if (!StringUtils.isEmpty(uri)) {
-            Future<Object> future = null;
+            Future<Object> objFuture = null;
+            McpFuture mcpFuture = null;
             try {
                 // 指定URI
-                List<Map<String, Object>> response = List.class.cast((future = this.executorService.submit(new McpFuture(mcpConfig.getClient(), this.borrow, "resourcesRead", new Object[]{uri, mcpDimension}))).get(mcpConfig.getTimeout(), TimeUnit.MILLISECONDS));
+                Map<String, Object> response = Map.class.cast((objFuture = this.executorService.submit(mcpFuture = new McpFuture(mcpConfig.getClient(), this.borrow, "resourcesRead", new Object[]{uri, mcpDimension}))).get(mcpConfig.getTimeout(), TimeUnit.MILLISECONDS));
                 if (CollectionUtils.isEmpty(response)) {
-                    McpResult<String> empty = new McpResult<String>();
+                    McpResult<String> empty = new McpResult<String>(response);
                     empty.setClient(client);
                     empty.setResult("");
                     empty.setName(uri);
@@ -573,15 +638,16 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
                     return empty;
                 }
                 StringBuffer content = new StringBuffer();
-                for (Map<String, Object> resource : response) {
-                    String type = String.class.cast(resource.get("mimeType"));
+                // contents: List<Map<String, Object>>
+                for (Map<String, Object> resource : (List<Map<String, Object>>) (MapUtils.getObject(response, "contents"))) {
+                    String type = MapUtils.getString(resource, "mimeType");
                     Assert.hasText(type, "Mcp resource mime type can not be empty");
                     String text = McpContentUtils.resource(type, resource);
                     // Not null
                     Assert.notNull(text, "Mcp resources text can not be empty");
                     content.append(text).append(System.lineSeparator());
                 }
-                McpResult<String> result = new McpResult<String>();
+                McpResult<String> result = new McpResult<String>(response);
                 result.setResult(content.toString());
                 result.setClient(client);
                 result.setName(uri);
@@ -593,8 +659,13 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
                     this.eventListener.listen(new McpEvent(mcpDimension, result, client, uri));
                 }
                 return result;
-            } catch (TimeoutException e) {
-                future.cancel(true);
+            } catch (Exception e) {
+                if (objFuture != null) {
+                    objFuture.cancel(true);
+                }
+                if (mcpFuture != null) {
+                    mcpFuture.close();
+                }
                 throw e;
             }
         } else {
@@ -621,6 +692,7 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
                 log.debug("Mcp resources read (fun call) original response={}-{}", uri, response);
             }
             McpResult<String> result = new McpResult<String>();
+            // contents: List<Map<String, Object>>
             result.setResult(response);
             result.setClient(client);
             result.setName(uri);
@@ -643,16 +715,53 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
         return this.resourcesRead(pair[0], uri, null, mcpDimension);
     }
 
+    @Override
+    public String instructions(String client, McpRuntime mcpRuntime, McpDimension mcpDimension) throws Exception {
+        Assert.hasText(client, "Mcp client name can not be empty");
+        WorkflowWatcher watcher = WorkflowWatcher.builder().build();
+        McpConfig mcpConfig = this.clients.get(client);
+        if (log.isDebugEnabled()) {
+            log.debug("Mcp instructions {} took {} milliseconds to get config", client, watcher.getConsuming());
+        }
+        Assert.notNull(mcpConfig, "Mcp client config can not be empty: " + client);
+        Future<Object> objFuture = null;
+        McpFuture mcpFuture = null;
+        try {
+            String response = String.class.cast((objFuture = this.executorService.submit(mcpFuture = new McpFuture(mcpConfig.getClient(), this.borrow, "instructions", new Object[]{mcpDimension}))).get(mcpConfig.getTimeout(), TimeUnit.MILLISECONDS));
+            if (log.isDebugEnabled()) {
+                log.debug("Mcp instructions {} took {} milliseconds to ge result", client, watcher.getConsuming());
+            }
+            if (this.eventListener != null) {
+                // 内部事件监听并返回
+                this.eventListener.listen(new McpEvent(mcpDimension, response, client, null));
+            }
+            return response;
+        } catch (Exception e) {
+            if (objFuture != null) {
+                objFuture.cancel(true);
+            }
+            if (mcpFuture != null) {
+                mcpFuture.close();
+            }
+            throw e;
+        }
+    }
+
+    @Override
+    public Map<String, String> instructions(McpRuntime mcpRuntime, McpDimension mcpDimension) throws Exception {
+        return this.instructions.get(McpClientServiceImpl.class.getName(), new ClientInstructionsCallable(this, mcpRuntime, mcpDimension, this.clients.keySet()));
+    }
+
     // 将PromptGet结果构建为记忆
     protected List<History> buildHistories(List<Map<String, Object>> messages) {
         List<History> histories = new ArrayList<History>();
         for (Map<String, Object> message : messages) {
             try {
-                Map<String, Object> content = Map.class.cast(message.get("content"));
-                String role = String.class.cast(message.get("role"));
+                Map<String, Object> content = MapUtils.getMap(message, "content");
+                String role = MapUtils.getString(message, "role");
                 Assert.notEmpty(content, "Mcp prompt content can not be empty");
                 Assert.hasText(role, "Mcp prompt role can not be empty");
-                String type = String.class.cast(content.get("type"));
+                String type = MapUtils.getString(content, "type");
                 Assert.hasText(type, "Mcp prompt type can not be empty");
                 String text = McpContentUtils.resource(type, content);
                 Assert.hasText(text, "Mcp prompt text can not be empty");
@@ -671,6 +780,41 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
             }
         }
         return histories;
+    }
+
+    protected static class ClientInstructionsCallable implements Callable<Map<String, String>> {
+
+        protected McpClientService mcpClientService;
+
+        protected McpDimension mcpDimension;
+
+        protected McpRuntime mcpRuntime;
+
+        protected Set<String> client;
+
+        public ClientInstructionsCallable(McpClientService mcpClientService, McpRuntime mcpRuntime, McpDimension mcpDimension, Set<String> client) {
+            this.mcpClientService = mcpClientService;
+            this.mcpDimension = mcpDimension;
+            this.mcpRuntime = mcpRuntime;
+            this.client = client;
+        }
+
+        @Override
+        public Map<String, String> call() throws Exception {
+            // 需要有序
+            Map<String, String> instructions = new LinkedHashMap<String, String>();
+            for (String each : this.client.stream().sorted().collect(Collectors.toCollection(LinkedHashSet::new))) {
+                try {
+                    String instruction = this.mcpClientService.instructions(each, this.mcpRuntime, this.mcpDimension);
+                    if (!StringUtils.isEmpty(instruction)) {
+                        instructions.put(each, instruction);
+                    }
+                } catch (Exception e) {
+                    WorkflowException.dolog(e);
+                }
+            }
+            return instructions;
+        }
     }
 
     public static class McpClientFactory extends BasePooledObjectFactory<McpClient> {
@@ -759,7 +903,7 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
 
     public static class McpFuture implements Callable<Object> {
 
-        protected final GenericObjectPool<McpClient> client;
+        protected final GenericObjectPool<McpClient> clientPool;
 
         protected final Integer borrow;
 
@@ -767,8 +911,10 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
 
         protected final Object[] args;
 
-        public McpFuture(GenericObjectPool<McpClient> client, Integer borrow, String method, Object[] args) {
-            this.client = client;
+        volatile protected McpClient mcpClient;
+
+        public McpFuture(GenericObjectPool<McpClient> clientPool, Integer borrow, String method, Object[] args) {
+            this.clientPool = clientPool;
             this.borrow = borrow;
             this.method = method;
             this.args = args;
@@ -776,17 +922,22 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
 
         @Override
         public Object call() throws Exception {
-            McpClient mcpClient = null;
             try {
-                mcpClient = this.client.borrowObject(this.borrow);
-                Object result = MethodUtils.invokeMethod(mcpClient, this.method, this.args);
-                this.client.returnObject(mcpClient);
+                this.mcpClient = this.clientPool.borrowObject(this.borrow);
+                Object result = MethodUtils.invokeMethod(this.mcpClient.check(), this.method, this.args);
+                this.clientPool.returnObject(this.mcpClient);
                 return result;
             } catch (Exception e) {
-                if (mcpClient != null) {
-                    this.client.invalidateObject(mcpClient);
+                if (this.mcpClient != null) {
+                    this.clientPool.invalidateObject(this.mcpClient);
                 }
                 throw e;
+            }
+        }
+
+        public void close() throws Exception {
+            if (this.mcpClient != null) {
+                this.mcpClient.close();
             }
         }
     }
@@ -827,6 +978,9 @@ public class McpClientServiceImpl implements McpConfigInit, McpClientService {
         @Value("${mcp.timeout:1800000}")
         // MCP的执行超时
         protected Integer timeout;
+
+        @Value("${mcp.expired:1800000}")
+        protected Integer expired;
 
         @Value("${mcp.borrow:60000}")
         // MCP的获取超时

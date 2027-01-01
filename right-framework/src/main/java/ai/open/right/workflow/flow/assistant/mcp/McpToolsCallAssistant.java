@@ -12,6 +12,9 @@ import ai.open.right.workflow.mcp.client.trigger.McpTriggerService;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.collections.CollectionUtils;
+import org.apache.commons.collections.MapUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -44,8 +47,9 @@ public class McpToolsCallAssistant extends McpAssistant {
         Map<String, Object> mcpContent = workTask.getObjectQuery(Map.class);
         McpConfig mcpConfig = workflowConfig.getMcpConfig();
         McpResult<List<Map<String, Object>>> result = null;
+        McpDimension mcpDimension = null;
         if (mcpConfig != null) {
-            McpDimension mcpDimension = this.buildMcpDimension(workTask.getWorkflow(), mcpConfig, workTask);
+            mcpDimension = this.buildMcpDimension(workTask.getWorkflow(), mcpConfig, workTask);
             // MCP触发监听（请求前）
             this.mcpTriggerService.beforeToolsCall(mcpDimension, mcpContent, workTask);
             result = this.mcpClientService.toolsCall(mcpDimension.getClient(), mcpDimension.getName(), mcpContent, mcpDimension);
@@ -54,18 +58,30 @@ public class McpToolsCallAssistant extends McpAssistant {
         } else {
             // 使用上游（Upstream）获取McpConfig并创建McpDimension
             mcpConfig = this.workflowConfigService.config(workTask, workTask.getUpstream()).getMcpConfig();
-            McpDimension mcpDimension = this.buildMcpDimension(workTask.getUpstream(), mcpConfig, workTask);
+            mcpDimension = this.buildMcpDimension(workTask.getUpstream(), mcpConfig, workTask);
             // MCP触发监听（请求前）
             this.mcpTriggerService.beforeToolsCall(mcpDimension, mcpContent, workTask);
             result = this.mcpClientService.toolsCall(mcpDimension.getClient(), mcpDimension.getName(), mcpContent, mcpDimension);
             // MCP响应重写（请求后）
             result = this.mcpRewriteService.toolsCall(mcpDimension, mcpContent, workTask, result);
         }
-        Assert.notNull(result.getResult(), "Mcp tools call result can not be empty: " + result);
-        this.chainOr2Endpoint(workflowConfig, workTask, JsonUtils.write(this.result(result)));
+        Assert.notEmpty(result.getResult(), "Mcp tools call result can not be empty: " + result);
+        super.redirectResponse(mcpDimension, mcpConfig, result, workTask);
+        this.chainOr2Endpoint(workflowConfig, workTask, JsonUtils.write(this.result(workflowConfig, workTask, result)));
     }
 
-    protected Object result(McpResult<List<Map<String, Object>>> result) {
+    @Override
+    protected String buildResultContent(McpDimension mcpDimension, McpConfig mcpConfig, McpResult<?> result, WorkflowTask workTask) throws Exception {
+        List<Map<String, Object>> content = List.class.cast(result.getResult());
+        // 仅一个元素且类型为Text是提取内容
+        if (CollectionUtils.size(content) == 1 && StringUtils.equalsIgnoreCase(MapUtils.getString(content.getFirst(), "type"), "text")) {
+            return MapUtils.getString(content.getFirst(), "text");
+        } else {
+            return JsonUtils.write(content);
+        }
+    }
+
+    protected Object result(WorkflowConfig workflowConfig, WorkflowTask workTask, McpResult<List<Map<String, Object>>> result) throws Exception {
         return result.getResult();
     }
 

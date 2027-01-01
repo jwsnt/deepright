@@ -1,7 +1,5 @@
 package ai.open.right.netty.chat.distribute;
 
-import java.util.*;
-
 import ai.open.right.ObjectBuilder;
 import ai.open.right.WorkflowException;
 import ai.open.right.context.RedirectContext;
@@ -33,6 +31,7 @@ import org.junit.Test;
 import org.springframework.beans.BeanUtils;
 
 import java.net.SocketAddress;
+import java.util.*;
 
 public class NettyRequestTest {
 
@@ -226,7 +225,7 @@ public class NettyRequestTest {
 
     @Test
     public void testWriteHttpWithStream() throws Exception {
-        Segment segment = Segment.build(ObjectBuilder.buildLLMQuery(), Segment.SegmentConfig.builder().build());
+        Segment segment = Segment.build(ObjectBuilder.buildLLMQuery(), Segment.SegmentConfig.builder().code(ProtocolCode.C0).build());
         NettyRequest request = new NettyRequest();
         ChannelHandlerContext context = EasyMock.createMock(ChannelHandlerContext.class);
         Attribute<Byte> attributeService = EasyMock.createMock(Attribute.class);
@@ -240,7 +239,7 @@ public class NettyRequestTest {
         EasyMock.expect(context.attr(NettyAttributes.CONNECTION_TYPE)).andReturn(attributeHttp).anyTimes();
         ChannelFuture closeFuture = EasyMock.createMock(ChannelFuture.class);
         ChannelFuture returnFuture = EasyMock.createMock(ChannelFuture.class);
-        EasyMock.expect(closeFuture.addListener(NettyAlarm.INSTANCE)).andReturn(returnFuture).anyTimes();
+        EasyMock.expect(closeFuture.addListener(EasyMock.anyObject(NettyCloser.class))).andReturn(returnFuture).anyTimes();
         EasyMock.expect(context.writeAndFlush(EasyMock.anyObject(ByteBuf.class))).andReturn(closeFuture).anyTimes();
         EasyMock.expect(context.close()).andReturn(closeFuture).anyTimes();
         Channel channel = EasyMock.createMock(Channel.class);
@@ -252,12 +251,13 @@ public class NettyRequestTest {
         EasyMock.replay(channel, socketAddress, context, closeFuture, returnFuture, attributeHttp, attributeService, attributeSSe);
         request.setChannel(context);
         request.writeHttp(segment);
+        Assert.assertTrue(request.C0.get());
         EasyMock.verify(channel, socketAddress, context, closeFuture, returnFuture, attributeHttp, attributeService, attributeSSe);
     }
 
     @Test
     public void testWriteHttpWithOnce() throws Exception {
-        Segment segment = Segment.build(ObjectBuilder.buildLLMQuery(), Segment.SegmentConfig.builder().build());
+        Segment segment = Segment.build(ObjectBuilder.buildLLMQuery(), Segment.SegmentConfig.builder().code(ProtocolCode.C200).build());
         NettyRequest request = new NettyRequest();
         ChannelHandlerContext context = EasyMock.createMock(ChannelHandlerContext.class);
         Attribute<Byte> attributeService = EasyMock.createMock(Attribute.class);
@@ -288,7 +288,39 @@ public class NettyRequestTest {
         EasyMock.replay(channel, socketAddress, attributeCors, context, closeFuture, returnFuture, attributeHttp, attributeService, attributeSSe);
         request.setChannel(context);
         request.writeHttp(segment);
+        Assert.assertFalse(request.C0.get());
         EasyMock.verify(channel, socketAddress, attributeCors, context, closeFuture, returnFuture, attributeHttp, attributeService, attributeSSe);
+    }
+
+    @Test
+    public void writeSourceIgnoresTakeoverWithoutAccessingClientChannel() throws Exception {
+        NettyRequest request = new NettyRequest();
+        Segment takeover = Segment.build(ObjectBuilder.buildWorkflowTask(), Segment.SegmentConfig.builder()
+                .code(ProtocolCode.I001)
+                .content(new StringBuffer("memory"))
+                .build());
+
+        request.writeSource(takeover);
+    }
+
+    @Test
+    public void writeHttpRejectsRepeatedNonPositiveResponsesSilently() throws Exception {
+        for (Integer code : Arrays.asList(ProtocolCode.C0, ProtocolCode.CN1)) {
+            NettyRequest request = new NettyRequest();
+            request.C0.set(true);
+            Segment duplicate = Segment.build(ObjectBuilder.buildWorkflowTask(), Segment.SegmentConfig.builder()
+                    .code(code)
+                    .content(new StringBuffer("duplicate"))
+                    .build());
+
+            WorkflowException expected = org.junit.jupiter.api.Assertions.assertThrows(
+                    WorkflowException.class, () -> request.writeHttp(duplicate));
+
+            Assert.assertEquals(Integer.valueOf(ProtocolCode.C915), expected.getCode());
+            Assert.assertTrue(expected.getMessage().contains("duplicate"));
+            Assert.assertTrue("duplicate close responses must be silent", expected.getSilent());
+            Assert.assertTrue("the first C0 marker must remain set", request.C0.get());
+        }
     }
 
     @Test
@@ -552,7 +584,7 @@ public class NettyRequestTest {
     }
 
     @Test
-    public void checkClosed_channelInactive_throwsSilentCn1() throws Exception {
+    public void checkClosed_channelInactive_throwsSilent915() throws Exception {
         ChannelHandlerContext context = EasyMock.createMock(ChannelHandlerContext.class);
         Channel channel = EasyMock.createMock(Channel.class);
         EasyMock.expect(context.channel()).andReturn(channel).anyTimes();
@@ -563,7 +595,7 @@ public class NettyRequestTest {
         request.setBiz("BIZ");
         request.setChannel(context);
         WorkflowException exception = org.junit.jupiter.api.Assertions.assertThrows(WorkflowException.class, request::checkClosed);
-        org.junit.jupiter.api.Assertions.assertEquals(ProtocolCode.CN1, exception.getCode());
+        org.junit.jupiter.api.Assertions.assertEquals(ProtocolCode.C915, exception.getCode());
         org.junit.jupiter.api.Assertions.assertTrue(exception.getSilent());
         EasyMock.verify(context, channel);
     }
@@ -631,9 +663,9 @@ public class NettyRequestTest {
     @Test
     public void incrDeepness_whenDeepnessNull_setsToDEEPNESS() {
         NettyRequest request = new NettyRequest();
-        Assert.assertNull("deepness should be null for new request", request.getDeepness());
+        Assert.assertEquals(Integer.valueOf(RedirectContext.DEEPNESS), request.getDeepness());
         request.incrDeepness();
-        Assert.assertEquals("incrDeepness() when deepness is null should set to RedirectContext.DEEPNESS", RedirectContext.DEEPNESS, request.getDeepness());
+        Assert.assertEquals("incrDeepness() when deepness is null should set to RedirectContext.DEEPNESS", Integer.valueOf(2), request.getDeepness());
     }
 
     @Test
@@ -652,7 +684,9 @@ public class NettyRequestTest {
         Assert.assertFalse("deepness != 1 -> not entry", request.isEntry());
     }
 
-    /** markQuery 记录当前 query；resetQuery 将 query 恢复为 markQuery */
+    /**
+     * markQuery 记录当前 query；resetQuery 将 query 恢复为 markQuery
+     */
     @Test
     public void testMarkQueryAndResetQuery() {
         NettyRequest request = (NettyRequest) ObjectBuilder.buildWorkflowTask();

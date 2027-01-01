@@ -440,6 +440,7 @@ public class NettyWriterTest {
         EasyMock.replay(context, closeFuture, returnFuture, attributeHttp);
         Segment segment = ObjectBuilder.buildSegment(Segment.SegmentConfig.builder()
                 .code(0)
+                .content(new StringBuffer("ignored response"))
                 .build());
         NettyWriter.write(context, segment);
         EasyMock.verify(context, closeFuture, returnFuture, attributeHttp);

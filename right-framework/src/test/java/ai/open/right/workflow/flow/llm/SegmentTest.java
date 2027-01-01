@@ -160,6 +160,27 @@ public class SegmentTest {
     }
 
     @Test
+    public void failedTakeoverCodesForceEndpointAndRemainVisible() {
+        WorkflowTask task = ObjectBuilder.buildWorkflowTask();
+
+        Segment firstTakeover = Segment.failed(task, "memory", Notifier.SOURCE, ProtocolCode.I001);
+        assertEquals(ProtocolCode.I001, firstTakeover.getCode());
+        assertEquals("memory", firstTakeover.getContent());
+        assertEquals(Notifier.ENDPOINT, firstTakeover.getNotifier());
+        assertFalse(firstTakeover.getSilent());
+
+        Segment processedTakeover = Segment.failed(task, new WorkflowException("memory", ProtocolCode.I002), Notifier.SOURCE, ProtocolCode.I002);
+        assertEquals(ProtocolCode.I002, processedTakeover.getCode());
+        assertEquals("memory", processedTakeover.getContent());
+        assertEquals(Notifier.ENDPOINT, processedTakeover.getNotifier());
+        assertFalse(processedTakeover.getSilent());
+
+        Segment silentLogCode = Segment.failed(task, "diagnostic", Notifier.SOURCE, ProtocolCode.C915);
+        assertEquals(Notifier.SOURCE, silentLogCode.getNotifier());
+        assertFalse(silentLogCode.getSilent());
+    }
+
+    @Test
     public void testFailedWithNullMessageBuildsNullContentSegment() {
         WorkflowTask workflowTask = ObjectBuilder.buildWorkflowTask();
         workflowTask.setQuery(null);

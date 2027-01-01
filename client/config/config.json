@@ -1,9 +1,9 @@
 {
   "host": "https://www.deepright.cn",
   "version": "0.1",
+  "low_power": 0.2,
   "port": 57896,
   "thread": {
-    "low_power": 0.2,
     "worker": 10,
     "queue": 50
   },
@@ -82,10 +82,18 @@
     "timeout": 60
   },
   "http": {
-    "heartbeat": 3,
+    "heartbeat": {
+      "health": 180000,
+      "retry": 5000
+    },
     "debug": false,
     "timeout": {
-      "read": 300
+      "connect": 15000,
+      "read": 180000
+    },
+    "warmup": {
+      "keepalive": 120000,
+      "connection": 2
     }
   },
   "feishu": {

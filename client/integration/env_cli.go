@@ -85,7 +85,7 @@ func runIntegrationEnvironmentCLIFromService(args []string, stdout, stderr io.Wr
 	if err != nil || len(body) > 1024*1024 {
 		return 0, false
 	}
-	if response.StatusCode == http.StatusNotFound || (response.StatusCode == http.StatusBadRequest && (integrationEnvironmentArgsSelectTimezone(args) || integrationEnvironmentArgsSelectDeviceID(args))) {
+	if response.StatusCode == http.StatusNotFound || (response.StatusCode == http.StatusBadRequest && (integrationEnvironmentArgsSelectTimezone(args) || integrationEnvironmentArgsSelectDeviceID(args) || integrationEnvironmentArgsSelectName(args, "profile_user") || integrationEnvironmentArgsSelectName(args, "profile_soul"))) {
 		return 0, false
 	}
 	if codeValue := response.Header.Get("X-Integration-CLI-Exit-Code"); codeValue != "" {
@@ -165,17 +165,20 @@ func runIntegrationEnvironmentCLILocalWithDefaultPluginValues(args []string, std
 	fs := flag.NewFlagSet("integration env", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	agentID := fs.String("agent", "", "Agent directory name")
-	name := fs.String("name", "", "Print one value or plugin settings: workspace, origin, mcp, git, git_data, knowledge, language, region, brand, model, timezone, deviceId, email, or feishu")
+	name := fs.String("name", "", "Print one value or plugin settings: workspace, origin, mcp, git, git_data, knowledge, profile_user, profile_soul, language, region, brand, model, timezone, deviceId, email, or feishu")
 	fs.Usage = func() {
 		fmt.Fprintln(stderr, "Usage:")
 		fmt.Fprintln(stderr, "  integration env --agent NAME [--name KEY]")
 		fmt.Fprintln(stderr, "  integration env --name timezone")
 		fmt.Fprintln(stderr, "  integration env --name deviceId")
+		fmt.Fprintln(stderr, "  integration env --agent NAME --name profile_user")
+		fmt.Fprintln(stderr, "  integration env --agent NAME --name profile_soul")
 		fmt.Fprintln(stderr, "  integration env [--agent NAME] --name email")
 		fmt.Fprintln(stderr, "  integration env [--agent NAME] --name feishu")
-		fmt.Fprintln(stderr, "Print the Agent workspace, origin URL, MCP path, Git path, Git data path, knowledge path, effective system values, and device ID as key=value lines.")
+		fmt.Fprintln(stderr, "Print the Agent workspace, origin URL, MCP path, Git path, Git data path, knowledge path, profile paths, effective system values, and device ID as key=value lines.")
 		fmt.Fprintln(stderr, "When the email or feishu plugin is running, the default output also includes its non-empty settings.")
-		fmt.Fprintln(stderr, "Supported --name values: workspace, origin, mcp, git, git_data, knowledge, language, region, brand, model, timezone, deviceId, email, and feishu. A specified name prints only that value or group.")
+		fmt.Fprintln(stderr, "Supported --name values: workspace, origin, mcp, git, git_data, knowledge, profile_user, profile_soul, language, region, brand, model, timezone, deviceId, email, and feishu. A specified name prints only that value or group.")
+		fmt.Fprintln(stderr, "profile_user and profile_soul print the absolute path to the Agent's USER.md or SOUL.md file when it exists.")
 		fmt.Fprintln(stderr, "timezone prints the effective system time zone as an IANA time zone ID, such as Asia/Shanghai; --agent is not required.")
 		fmt.Fprintln(stderr, "deviceId prints the effective Integration device ID; --agent is not required.")
 		fmt.Fprintln(stderr, "email prints non-empty email_address, email_pop3, email_smtp, and email_password settings from the running email plugin.")
@@ -210,7 +213,7 @@ func runIntegrationEnvironmentCLILocalWithDefaultPluginValues(args []string, std
 		return 2
 	}
 	if selectedName != "" && !integrationEnvironmentCLIHasName(selectedName) {
-		fmt.Fprintf(stderr, "env: unsupported --name %q; choose workspace, origin, mcp, git, git_data, knowledge, language, region, brand, model, timezone, deviceId, email, or feishu\n", selectedName)
+		fmt.Fprintf(stderr, "env: unsupported --name %q; choose workspace, origin, mcp, git, git_data, knowledge, profile_user, profile_soul, language, region, brand, model, timezone, deviceId, email, or feishu\n", selectedName)
 		return 2
 	}
 
@@ -305,6 +308,16 @@ func runIntegrationEnvironmentCLILocalWithDefaultPluginValues(args []string, std
 			values["knowledge"] = details.knowledgePath
 		}
 	}
+	if selectedName == "" || selectedName == "profile_user" {
+		if path := integrationEnvironmentAgentProfilePath(workspace, "USER.md"); path != "" {
+			values["profile_user"] = path
+		}
+	}
+	if selectedName == "" || selectedName == "profile_soul" {
+		if path := integrationEnvironmentAgentProfilePath(workspace, "SOUL.md"); path != "" {
+			values["profile_soul"] = path
+		}
+	}
 	valuesForSystem := systemEnvironmentInfoValues(currentIntegrationSystemInfo())
 	for key, value := range valuesForSystem {
 		values[key] = value
@@ -321,7 +334,7 @@ func runIntegrationEnvironmentCLILocalWithDefaultPluginValues(args []string, std
 			}
 		}
 	}
-	outputNames := []string{"workspace", "origin", "mcp", "git", "git_data", "knowledge", "language", "region", "brand", "model", "timezone", "deviceId"}
+	outputNames := []string{"workspace", "origin", "mcp", "git", "git_data", "knowledge", "profile_user", "profile_soul", "language", "region", "brand", "model", "timezone", "deviceId"}
 	if selectedName == "" && includePluginValuesInDefault {
 		for _, pluginName := range []string{"email", "feishu"} {
 			outputNames = append(outputNames, integrationEnvironmentPluginOutputNames(pluginName)...)
@@ -339,6 +352,19 @@ func runIntegrationEnvironmentCLILocalWithDefaultPluginValues(args []string, std
 		}
 	}
 	return 0
+}
+
+func integrationEnvironmentAgentProfilePath(workspace, filename string) string {
+	path := filepath.Join(workspace, filename)
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return ""
+	}
+	return absolute
 }
 
 func integrationEnvironmentEffectiveDeviceID(cfg *Config) string {
@@ -434,7 +460,7 @@ func integrationEnvironmentMCPFileFingerprint(workspace, defaultPath string) str
 
 func integrationEnvironmentCLIHasName(name string) bool {
 	switch name {
-	case "workspace", "origin", "mcp", "git", "git_data", "knowledge", "language", "region", "brand", "model", "timezone", "deviceId", "email", "feishu":
+	case "workspace", "origin", "mcp", "git", "git_data", "knowledge", "profile_user", "profile_soul", "language", "region", "brand", "model", "timezone", "deviceId", "email", "feishu":
 		return true
 	default:
 		return false

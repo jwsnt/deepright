@@ -44,6 +44,13 @@ public class BaseTrigger extends ShortcutNotifier implements McpTrigger {
         }
     }
 
+    @Override
+    public void beforeInstructions(McpDimension dimension, WorkflowTask workTask) throws Exception {
+        if (log.isDebugEnabled()) {
+            log.debug("Trigger instructions");
+        }
+    }
+
     public void endpoint(McpContext<?> context, Map<String, Object> metadata, String content, Integer code) throws Exception {
         this.endpoint(context.getWorkTask(), metadata, content, code);
     }

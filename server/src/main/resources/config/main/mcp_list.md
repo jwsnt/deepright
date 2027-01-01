@@ -1,4 +1,4 @@
-+ server #name
++ server：#name
 ``` 用途
-#description
+#instructions
 ```

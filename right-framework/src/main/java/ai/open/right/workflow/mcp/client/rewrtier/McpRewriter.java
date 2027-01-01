@@ -16,4 +16,6 @@ public interface McpRewriter {
     public McpResult<List<History>> promptGet(McpContext<List<History>> context) throws Exception;
 
     public McpResult<String> resourcesRead(McpContext<String> context) throws Exception;
+
+    public McpResult<Map<String, String>> instructions(McpContext<Map<String, String>> context) throws Exception;
 }

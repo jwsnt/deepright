@@ -1,5 +1,6 @@
 package ai.open.right.workflow.flow.impl;
 
+import ai.open.right.TakeoverException;
 import ai.open.right.WorkflowException;
 import ai.open.right.protocol.ProtocolCode;
 import ai.open.right.utils.SplitUtils;
@@ -95,12 +96,14 @@ public class WorkflowImpl implements Workflow {
             }
         } catch (Exception e) {
             WorkflowException.dolog(e);
-            if (this.messageOnFailed) {
+            // Takeover异常需要写回
+            if (TakeoverException.isTakeover(e) || this.messageOnFailed) {
                 try {
                     // 是否发送失败消息
                     int code = WorkflowException.code(e);
                     // 错误码小于0，需要推端并立即关闭
-                    this.notifierService.notify(Segment.failed(workTask, e, code <= 0 ? Notifier.SOURCE : workTask.getNotifier(), code), workTask, workTask);
+                    // 如果是TaskOver则为-101或-102，如果已处理过则使用空报文，同时使用Endpoint一路向上释放
+                    this.notifierService.notify(Segment.failed(workTask, TakeoverException.shouldEmpty(e) ? "" : e.getMessage(), TakeoverException.isTakeover(e) ? Notifier.ENDPOINT : (code <= 0 ? Notifier.SOURCE : workTask.getNotifier()), code), workTask, workTask);
                 } catch (Exception re) {
                     WorkflowException.dolog(re);
                 }
@@ -183,6 +186,7 @@ public class WorkflowImpl implements Workflow {
             log.info("The workflow's workTask={} waiting time is={}, deepness={}", SplitUtils.join(workTask.getWorkflow(), workTask.getBiz()), System.currentTimeMillis() - workTask.getCreated(), workTask.getDeepness());
         }
     }
+
     @Configuration
     @Setter
     @Getter

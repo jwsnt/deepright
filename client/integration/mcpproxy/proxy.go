@@ -153,6 +153,11 @@ func ParseConfigWithEnvironment(data []byte, lookupEnv func(string) (string, boo
 		if err := json.Unmarshal(raw, &definition); err != nil {
 			return Config{}, fmt.Errorf("parse MCP server %q: %w", name, err)
 		}
+		resolvedURL, err := parseServerURLAliases(raw, definition.URL)
+		if err != nil {
+			return Config{}, fmt.Errorf("parse MCP server %q URL: %w", name, err)
+		}
+		definition.URL = resolvedURL
 		server := Server{
 			Type:         definition.Type,
 			URL:          definition.URL,
@@ -171,7 +176,8 @@ func ParseConfigWithEnvironment(data []byte, lookupEnv func(string) (string, boo
 			server.Type = serverTypeStdio
 		}
 		switch server.Type {
-		case serverTypeHTTP:
+		case serverTypeHTTP, "streamablehttp":
+			server.Type = serverTypeHTTP
 			if server.Command != "" || server.Args != nil || server.Env != nil {
 				return Config{}, fmt.Errorf("MCP server %q using type http cannot specify command, args, or env", name)
 			}
@@ -208,6 +214,51 @@ func ParseConfigWithEnvironment(data []byte, lookupEnv func(string) (string, boo
 		servers[name] = server
 	}
 	return Config{Servers: servers}, nil
+}
+
+// parseServerURLAliases accepts both url and baseUrl. Since the aliases may
+// both appear in one definition, read the object members in source order so
+// the last one wins, matching ordinary JSON duplicate-field behavior.
+func parseServerURLAliases(raw json.RawMessage, fallback string) (string, error) {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	first, err := decoder.Token()
+	if err != nil {
+		return "", err
+	}
+	if delimiter, ok := first.(json.Delim); !ok || delimiter != '{' {
+		return fallback, nil
+	}
+
+	resolved := fallback
+	found := false
+	for decoder.More() {
+		keyToken, err := decoder.Token()
+		if err != nil {
+			return "", err
+		}
+		key, ok := keyToken.(string)
+		if !ok {
+			return "", errors.New("server definition contains a non-string field name")
+		}
+		var value json.RawMessage
+		if err := decoder.Decode(&value); err != nil {
+			return "", err
+		}
+		switch strings.ToLower(key) {
+		case "url", "baseurl":
+			if err := json.Unmarshal(value, &resolved); err != nil {
+				return "", fmt.Errorf("field %q must be a string: %w", key, err)
+			}
+			found = true
+		}
+	}
+	if _, err := decoder.Token(); err != nil {
+		return "", err
+	}
+	if !found {
+		return fallback, nil
+	}
+	return resolved, nil
 }
 
 func validateTimeout(timeout Timeout) error {

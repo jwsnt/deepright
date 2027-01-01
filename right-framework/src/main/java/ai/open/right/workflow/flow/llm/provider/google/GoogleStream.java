@@ -38,63 +38,70 @@ public class GoogleStream extends ProviderStream<GoogleRequest> {
         Assert.isTrue(StringUtils.isEmpty(finishReason), "Vertex encountered an exception: " + finishReason);
         List<Map<String, Object>> candidates = List.class.cast(body.get("candidates"));
         WorkflowException.checkCondition(CollectionUtils.isEmpty(candidates), "Candidates can not be empty", ProtocolCode.C914);
-        Boolean totalFinish = false;
-        for (Map<String, Object> candidate : candidates) {
-            finishReason = MapUtils.getString(candidate, "finishReason");
-            if (StringUtils.equalsIgnoreCase(finishReason, "STOP")) {
-                // 标记STOP
-                finished = true;
-            } else if (!StringUtils.isEmpty(finishReason)) {
-                // 记录用量
-                this.tokenStatistic(body);
-                // 非STOP异常
-                throw new WorkflowException(StringUtils.defaultIfBlank(MapUtils.getString(candidate, "finishMessage"), finishReason), ProtocolCode.C914);
-            }
-            Map content = MapUtils.getMap(candidate, "content");
-            // 如果Content为空则读取finishReason + finishMessage
-            if (!CollectionUtils.isEmpty(content)) {
-                String role = MapUtils.getString(content, "role");
-                if ("model".equalsIgnoreCase(role)) {
-                    List<Map<String, Object>> parts = List.class.cast(content.get("parts"));
-                    Assert.notEmpty(parts, "Parts can not be empty");
-                    for (Map<String, Object> part : parts) {
-                        // 思考链路
-                        this.addReason(part, finished);
-                        if (!CollectionUtils.isEmpty(MapUtils.getMap(part, "functionCall"))) {
-                            // AsyncFunction call redirect to atonce(and return)
-                            this.forceNotifierProcess = true;
-                            return this.atonce(source);
+        boolean totalFinish = false;
+        boolean statistic = false;
+        try {
+            for (Map<String, Object> candidate : candidates) {
+                finishReason = MapUtils.getString(candidate, "finishReason");
+                if (StringUtils.equalsIgnoreCase(finishReason, "STOP")) {
+                    // 标记STOP
+                    finished = true;
+                } else if (!StringUtils.isEmpty(finishReason)) {
+                    // 非STOP异常
+                    totalFinish = true;
+                    throw new WorkflowException(StringUtils.defaultIfBlank(MapUtils.getString(candidate, "finishMessage"), finishReason), ProtocolCode.C914);
+                }
+                Map<String, Object> content = MapUtils.getMap(candidate, "content");
+                // 如果Content为空则读取finishReason + finishMessage
+                if (!CollectionUtils.isEmpty(content)) {
+                    String role = MapUtils.getString(content, "role");
+                    if ("model".equalsIgnoreCase(role)) {
+                        List<Map<String, Object>> parts = List.class.cast(content.get("parts"));
+                        Assert.notEmpty(parts, "Parts can not be empty");
+                        for (Map<String, Object> part : parts) {
+                            // 思考链路
+                            this.addReason(part, finished);
+                            if (!CollectionUtils.isEmpty(MapUtils.getMap(part, "functionCall"))) {
+                                // AsyncFunction call redirect to atonce(and return)
+                                this.forceNotifierProcess = true;
+                                // 由AtOnce负责统计
+                                statistic = true;
+                                return this.atonce(source);
+                            }
+                            // 二进制文件处理
+                            Map<String, Object> inline = MapUtils.getMap(part, "inlineData");
+                            if (inline != null) {
+                                this.addInlineData(inline);
+                            }
+                            // Markdown格式中，content可能为有意义的空字符
+                            this.addContent(MapUtils.getString(part, "text", ""), false);
                         }
-                        // 二进制文件处理
-                        Map<String, Object> inline = MapUtils.getMap(part, "inlineData");
-                        if (inline != null) {
-                            this.addInlineData(inline);
-                        }
-                        // Markdown格式中，content可能为有意义的空字符
-                        this.addContent(MapUtils.getString(part, "text", ""), false);
+                    }
+                }
+                // 标记流
+                this.notify(this.seqid++, false);
+                totalFinish = (totalFinish || finished);
+                if (totalFinish) {
+                    this.responseCheck();
+                    if (this.forceNotifierProcess) {
+                        this.forceNotifierProcess = false;
+                        this.notifyProcess();
+                    } else {
+                        // 结束并推送处理（如果存在FunCall将转交AtOnce）
+                        this.notifySegment();
                     }
                 }
             }
-            // 标记流
-            this.notify(this.seqid++, false);
-            totalFinish = (totalFinish || finished);
-            if (totalFinish) {
-                this.responseCheck();
-                if (this.forceNotifierProcess) {
-                    this.forceNotifierProcess = false;
-                    this.notifyProcess();
-                } else {
-                    // 结束并推送处理（如果存在FunCall将转交AtOnce）
-                    this.notifySegment();
-                }
+            if (log.isDebugEnabled()) {
+                log.debug("Google parse success, finished={}, source={}", finished, source);
+            }
+            return totalFinish;
+        } finally {
+            if (!statistic && totalFinish) {
+                // 记录用量
+                this.tokenStatistic(body);
             }
         }
-        if (log.isDebugEnabled()) {
-            log.debug("Google parse success, finished={}, source={}", finished, source);
-        }
-        // 记录用量
-        this.tokenStatistic(body);
-        return totalFinish;
     }
 
     @Override
@@ -106,63 +113,64 @@ public class GoogleStream extends ProviderStream<GoogleRequest> {
         Assert.isTrue(StringUtils.isEmpty(finishReason), "Vertex encountered an exception: " + finishReason);
         List<Map<String, Object>> candidates = List.class.cast(body.get("candidates"));
         WorkflowException.checkCondition(CollectionUtils.isEmpty(candidates), "Candidates can not be empty", ProtocolCode.C914);
-        for (Map<String, Object> candidate : candidates) {
-            finishReason = MapUtils.getString(candidate, "finishReason");
-            if (StringUtils.equalsIgnoreCase(finishReason, "STOP")) {
-                // 标记STOP
-                finished = true;
-            } else if (!StringUtils.isEmpty(finishReason)) {
-                // 记录用量
-                this.tokenStatistic(body);
-                // 非STOP异常
-                throw new WorkflowException(StringUtils.defaultIfBlank(MapUtils.getString(candidate, "finishMessage"), finishReason), ProtocolCode.C914);
-            }
-            Map content = MapUtils.getMap(candidate, "content");
-            // 如果Content为空则读取finishReason + finishMessage
-            if (!CollectionUtils.isEmpty(content)) {
-                String role = MapUtils.getString(content, "role");
-                if ("model".equalsIgnoreCase(role)) {
-                    List<Map<String, Object>> parts = List.class.cast(content.get("parts"));
-                    Assert.notEmpty(parts, "Parts can not be empty");
-                    for (Map<String, Object> part : parts) {
-                        // 思考链路
-                        this.addReason(part, finished);
-                        Map<String, Object> functionCall = MapUtils.getMap(part, "functionCall");
-                        if (!CollectionUtils.isEmpty(functionCall)) {
-                            // 处理Fun Call
-                            this.thoughtSignature = StringUtils.defaultIfEmpty(MapUtils.getString(part, "thoughtSignature"), this.thoughtSignature);
-                            part.putIfAbsent("thoughtSignature", this.thoughtSignature);
-                            this.addFunRequest(ProviderFunCallRequest.builder()
-                                    .name(MapUtils.getString(functionCall, "name"))
-                                    .args(MapUtils.getMap(functionCall, "args"))
-                                    .model(this.request.getModel())
-                                    .api(this.request.getApi())
-                                    .refer(part)
-                                    .build());
+        try {
+            for (Map<String, Object> candidate : candidates) {
+                finishReason = MapUtils.getString(candidate, "finishReason");
+                if (StringUtils.equalsIgnoreCase(finishReason, "STOP")) {
+                    // 标记STOP
+                    finished = true;
+                } else if (!StringUtils.isEmpty(finishReason)) {
+                    // 非STOP异常
+                    throw new WorkflowException(StringUtils.defaultIfBlank(MapUtils.getString(candidate, "finishMessage"), finishReason), ProtocolCode.C914);
+                }
+                Map content = MapUtils.getMap(candidate, "content");
+                // 如果Content为空则读取finishReason + finishMessage
+                if (!CollectionUtils.isEmpty(content)) {
+                    String role = MapUtils.getString(content, "role");
+                    if ("model".equalsIgnoreCase(role)) {
+                        List<Map<String, Object>> parts = List.class.cast(content.get("parts"));
+                        Assert.notEmpty(parts, "Parts can not be empty");
+                        for (Map<String, Object> part : parts) {
+                            // 思考链路
+                            this.addReason(part, finished);
+                            Map<String, Object> functionCall = MapUtils.getMap(part, "functionCall");
+                            if (!CollectionUtils.isEmpty(functionCall)) {
+                                // 处理Fun Call
+                                this.thoughtSignature = StringUtils.defaultIfEmpty(MapUtils.getString(part, "thoughtSignature"), this.thoughtSignature);
+                                part.putIfAbsent("thoughtSignature", this.thoughtSignature);
+                                this.addFunRequest(ProviderFunCallRequest.builder()
+                                        .name(MapUtils.getString(functionCall, "name"))
+                                        .args(MapUtils.getMap(functionCall, "args"))
+                                        .model(this.request.getModel())
+                                        .api(this.request.getApi())
+                                        .refer(part)
+                                        .build());
+                            }
+                            // 二进制文件处理
+                            Map<String, Object> inline = MapUtils.getMap(part, "inlineData");
+                            if (inline != null) {
+                                this.addInlineData(inline);
+                            }
+                            // Markdown格式中，content可能为有意义的空字符
+                            this.addContent(MapUtils.getString(part, "text", ""), false);
                         }
-                        // 二进制文件处理
-                        Map<String, Object> inline = MapUtils.getMap(part, "inlineData");
-                        if (inline != null) {
-                            this.addInlineData(inline);
-                        }
-                        // Markdown格式中，content可能为有意义的空字符
-                        this.addContent(MapUtils.getString(part, "text", ""), false);
                     }
                 }
             }
+            if (log.isDebugEnabled()) {
+                log.debug("Google parse success, finished={}, source={}", finished, source);
+            }
+            if (finished) {
+                // 结束并推送处理
+                this.forceNotifierProcess = false;
+                this.notifyProcess();
+            }
+            this.responseCheck();
+            return finished;
+        } finally {
+            // 记录用量
+            this.tokenStatistic(body);
         }
-        if (log.isDebugEnabled()) {
-            log.debug("Google parse success, finished={}, source={}", finished, source);
-        }
-        if (finished) {
-            // 结束并推送处理
-            this.forceNotifierProcess = false;
-            this.notifyProcess();
-        }
-        this.responseCheck();
-        // 记录用量
-        this.tokenStatistic(body);
-        return finished;
     }
 
     protected void addInlineData(Map<String, Object> data) throws Exception {

@@ -171,9 +171,13 @@ public class SyncWriteBack implements NotifierWriteBack {
                 // 异常类，特殊Segment没有Usage
                 this.usage.addUsage(usage);
             }
-            // 如果是TakeOver流量，则复制推送一份（最优）
+            // 如果是TakeOver流量，则复制推送一份
             if (!StringUtils.isEmpty(this.takeover)) {
-                this.notifierWriteBack.writeBack(segment.copy());
+                try {
+                    this.notifierWriteBack.writeBack(segment.copy());
+                } catch (Exception e) {
+                    WorkflowException.dolog(e);
+                }
             }
             // 回调线程
             this.writeCallable(segment);
@@ -205,11 +209,13 @@ public class SyncWriteBack implements NotifierWriteBack {
             this.lock.unlock();
         }
         // Change Protocol Code
-        if (!ProtocolCode.range2xx(this.segment.getCode())) {
-            WorkflowException exception = new WorkflowException(this.segment.getContent(), this.segment.getCode());
+        // 如果是Takeover则抛出 I001
+        Integer code = (!StringUtils.isEmpty(this.takeover) && ProtocolCode.range2xx(this.segment.getCode())) ? ProtocolCode.I001: this.segment.getCode();
+        if (!ProtocolCode.range2xx(code)) {
+            WorkflowException exception = new WorkflowException(this.segment.getContent(), code);
             // 如果Code小于等于0，静默异常
-            // 900静默
-            exception = (ProtocolCode.C0 >= this.segment.getCode() || ProtocolCode.rangeCode(this.segment.getCode(), ProtocolCode.C900)) ? exception.needSilent() : exception;
+            // 915静默
+            exception = (ProtocolCode.C0 >= code || ProtocolCode.C915.equals(code)) ? exception.needSilent() : exception;
             throw exception;
         }
         if (log.isDebugEnabled()) {

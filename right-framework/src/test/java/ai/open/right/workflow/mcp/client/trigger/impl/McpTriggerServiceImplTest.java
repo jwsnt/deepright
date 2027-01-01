@@ -59,6 +59,28 @@ public class McpTriggerServiceImplTest {
     }
 
     @Test
+    public void testTriggerWithInstructions() throws Exception {
+        McpTriggerServiceImpl service = new McpTriggerServiceImpl();
+        McpConfig mcpConfig = new McpConfig();
+        mcpConfig.setTrigger("HELLO");
+        McpDimension dimension = McpDimension.builder().mcpConfig(mcpConfig).build();
+        WorkflowTask workTask = ObjectBuilder.buildWorkflowTask();
+        AtomicInteger calls = new AtomicInteger();
+        service.setTriggers(Collections.singletonMap("HELLO", new BaseTrigger() {
+            @Override
+            public void beforeInstructions(McpDimension actualDimension, WorkflowTask actualWorkTask) {
+                Assert.assertSame(dimension, actualDimension);
+                Assert.assertSame(workTask, actualWorkTask);
+                calls.incrementAndGet();
+            }
+        }));
+
+        service.beforeInstructions(dimension, workTask);
+
+        Assert.assertEquals(1, calls.get());
+    }
+
+    @Test
     public void testTrigger2() throws Exception {
         McpConfig _mcpConfig = new McpConfig();
         _mcpConfig.setRewriter("HELLO");
@@ -276,11 +298,19 @@ public class McpTriggerServiceImplTest {
                 Assert.assertEquals("URI", uri);
                 Assert.assertEquals(workTask, _workflowTask);
             }
+
+            @Override
+            public void beforeInstructions(McpDimension mcpDimension, WorkflowTask workTask) {
+                integer.incrementAndGet();
+                Assert.assertSame(_mcpDimension, mcpDimension);
+                Assert.assertSame(_workflowTask, workTask);
+            }
         });
         mcpTriggerManager.beforeToolsCall(_mcpDimension, arg, _workflowTask);
         mcpTriggerManager.beforePromptGet(_mcpDimension, arg, _workflowTask);
         mcpTriggerManager.beforeResourcesRead(_mcpDimension, "URI", _workflowTask);
-        Assert.assertEquals(3, integer.get());
+        mcpTriggerManager.beforeInstructions(_mcpDimension, _workflowTask);
+        Assert.assertEquals(4, integer.get());
     }
     @Test
     public void testTriggerMcpConfigNull() throws Exception {

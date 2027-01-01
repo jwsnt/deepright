@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "string-length-modern": {
+    "direct-return-modern": {
       "type": "streamable-http",
       "url": "http://127.0.0.1:8000/mcp",
       "headers": {
@@ -8,11 +8,6 @@
         "X-Random-Header-2": "bcc268088fa2fcedc83371f6",
         "X-Random-Header-3": "e489be6422c7bc2c3d26b19d"
       },
-      "protocolEra": "modern"
-    },
-    "service-9997": {
-      "type": "streamable-http",
-      "url": "http://127.0.0.1:9997",
       "protocolEra": "modern"
     }
   }

@@ -937,6 +937,7 @@ public class ProviderRequestServiceTest {
         ProviderFunCall funCall = new LLMFunCall();
         funCall.setName(namesService.encode(NamesService.PREFIX_TOOLS, "A", "NAME"));
         funCall.setDescription("D");
+        funCall.setPrefix("A");
         funCalls.add(funCall);
         EasyMock.expect(mcpClientService.toolsList(EasyMock.anyString(), EasyMock.anyObject(McpDimension.class))).andReturn(funCalls).anyTimes();
         ProviderRequestService providerRequestService = new ProviderRequestService() {
@@ -960,7 +961,7 @@ public class ProviderRequestServiceTest {
         ProviderRequest request = EasyMock.createMock(ProviderRequest.class);
         EasyMock.expect(request.getMessage()).andReturn(new MessageDelegate(ObjectBuilder.buildLLMQuery())).anyTimes();
         EasyMock.replay(mcpClientService, request);
-        Assert.assertEquals("WORLD", LLMFunCall.class.cast(providerRequestService.recallMcpFunCalls(request, new LLMConfig(), llmFunCall).getFirst()).getDescription());
+        Assert.assertEquals("AWORLD", LLMFunCall.class.cast(providerRequestService.recallMcpFunCalls(request, new LLMConfig(), llmFunCall).getFirst()).getDescription());
         EasyMock.verify(mcpClientService, request);
     }
 
@@ -1652,6 +1653,43 @@ public class ProviderRequestServiceTest {
 
         providerRequestService.reConfigMcpFunCall(mcpCall, new LLMConfig(), funCall, "tool");
         Assert.assertEquals(props, mcpCall.getProperties());
+    }
+
+    @Test
+    public void testReConfigMcpFunCallPrefersJsonPrefixOverRemotePrefix() throws Exception {
+        ProviderRequestService providerRequestService = new ProviderRequestService() {
+            @Override
+            protected ProviderRequest build() {
+                return null;
+            }
+        };
+        LLMFunCall mcpCall = new LLMFunCall();
+        mcpCall.setPrefix("remote:");
+        mcpCall.setDescription("description");
+        LLMFunCall funCall = new LLMFunCall();
+        funCall.setPrefix("json:");
+
+        providerRequestService.reConfigMcpFunCall(mcpCall, new LLMConfig(), funCall, "tool");
+
+        Assert.assertEquals("json:description", mcpCall.getDescription());
+    }
+
+    @Test
+    public void testReConfigMcpFunCallUsesRemotePrefixWhenJsonPrefixIsMissing() throws Exception {
+        ProviderRequestService providerRequestService = new ProviderRequestService() {
+            @Override
+            protected ProviderRequest build() {
+                return null;
+            }
+        };
+        LLMFunCall mcpCall = new LLMFunCall();
+        mcpCall.setPrefix("remote:");
+        mcpCall.setDescription("description");
+        LLMFunCall funCall = new LLMFunCall();
+
+        providerRequestService.reConfigMcpFunCall(mcpCall, new LLMConfig(), funCall, "tool");
+
+        Assert.assertEquals("remote:description", mcpCall.getDescription());
     }
 
     @Test

@@ -116,8 +116,8 @@ public class McpStreamClientTest {
                 return "";
             }
         });
-        List<Map<String, Object>> result1 = streamClient.toolsList(ObjectBuilder.buildMcpDimensionWithMcpConfig());
-        List<Map<String, Object>> result2 = streamClient.toolsList(ObjectBuilder.buildMcpDimensionWithMcpConfig());
+        Map<String, Object> result1 = streamClient.toolsList(ObjectBuilder.buildMcpDimensionWithMcpConfig());
+        Map<String, Object> result2 = streamClient.toolsList(ObjectBuilder.buildMcpDimensionWithMcpConfig());
         Assert.assertEquals(result1, result2);
     }
 
@@ -161,8 +161,8 @@ public class McpStreamClientTest {
                 return "";
             }
         });
-        List<Map<String, Object>> result1 = streamClient.promptList(ObjectBuilder.buildMcpDimensionWithMcpConfig());
-        List<Map<String, Object>> result2 = streamClient.promptList(ObjectBuilder.buildMcpDimensionWithMcpConfig());
+        Map<String, Object> result1 = streamClient.promptList(ObjectBuilder.buildMcpDimensionWithMcpConfig());
+        Map<String, Object> result2 = streamClient.promptList(ObjectBuilder.buildMcpDimensionWithMcpConfig());
         Assert.assertEquals(result1, result2);
     }
 
@@ -206,8 +206,8 @@ public class McpStreamClientTest {
                 return "";
             }
         });
-        List<Map<String, Object>> result1 = streamClient.resourcesList(ObjectBuilder.buildMcpDimensionWithMcpConfig());
-        List<Map<String, Object>> result2 = streamClient.resourcesList(ObjectBuilder.buildMcpDimensionWithMcpConfig());
+        Map<String, Object> result1 = streamClient.resourcesList(ObjectBuilder.buildMcpDimensionWithMcpConfig());
+        Map<String, Object> result2 = streamClient.resourcesList(ObjectBuilder.buildMcpDimensionWithMcpConfig());
         Assert.assertEquals(result1, result2);
     }
 
@@ -252,8 +252,8 @@ public class McpStreamClientTest {
                 return "";
             }
         });
-        List<Map<String, Object>> result1 = streamClient.resourcesTemplatesList(ObjectBuilder.buildMcpDimensionWithMcpConfig());
-        List<Map<String, Object>> result2 = streamClient.resourcesTemplatesList(ObjectBuilder.buildMcpDimensionWithMcpConfig());
+        Map<String, Object> result1 = streamClient.resourcesTemplatesList(ObjectBuilder.buildMcpDimensionWithMcpConfig());
+        Map<String, Object> result2 = streamClient.resourcesTemplatesList(ObjectBuilder.buildMcpDimensionWithMcpConfig());
         Assert.assertEquals(result1, result2);
         Assert.assertNotNull(streamClient.getHandler());
         streamClient.setHandler(null);

@@ -99,7 +99,7 @@ public class NotifierWriteBase implements NotifierWriteBack {
         }
         if (this.closed) {
             // 静默的异常，标记被动关闭
-            throw new WorkflowException("The task (notifier) was closed", ProtocolCode.CN1).needSilent();
+            throw new WorkflowException("The task (notifier) was closed", ProtocolCode.C915).needSilent();
         }
     }
 

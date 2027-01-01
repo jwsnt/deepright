@@ -41,9 +41,10 @@ public class McpResourceReadAssistant extends McpAssistant {
 
     public void execute(WorkflowConfig workflowConfig, WorkflowTask workTask) throws Exception {
         McpConfig mcpConfig = workflowConfig.getMcpConfig();
+        McpDimension mcpDimension = null;
         McpResult<String> result = null;
         if (mcpConfig != null) {
-            McpDimension mcpDimension = this.buildMcpDimension(workTask.getWorkflow(), mcpConfig, workTask);
+            mcpDimension = this.buildMcpDimension(workTask.getWorkflow(), mcpConfig, workTask);
             McpRuntime mcpRuntime = this.buildMcpRuntime(mcpConfig, workTask);
             // MCP触发监听（请求前）
             this.mcpTriggerService.beforeResourcesRead(mcpDimension, mcpConfig.getName(), workTask);
@@ -53,8 +54,8 @@ public class McpResourceReadAssistant extends McpAssistant {
         } else {
             // 使用上游（Upstream）获取McpConfig并创建McpDimension
             mcpConfig = this.workflowConfigService.config(workTask, workTask.getUpstream()).getMcpConfig();
-            McpDimension mcpDimension = this.buildMcpDimension(workTask.getUpstream(), mcpConfig, workTask);
-            String uri = this.fetchUri(workTask);
+            mcpDimension = this.buildMcpDimension(workTask.getUpstream(), mcpConfig, workTask);
+            String uri = this.fetchUri(workflowConfig, workTask);
             // MCP触发监听（请求前）
             this.mcpTriggerService.beforeResourcesRead(mcpDimension, uri, workTask);
             // FetchUri从MCP Response里提取URI再次请求
@@ -62,12 +63,13 @@ public class McpResourceReadAssistant extends McpAssistant {
             // MCP响应重写（请求后）
             result = this.mcpRewriteService.resourcesRead(mcpDimension, uri, workTask, result);
         }
-        Assert.notNull(result.getResult(), "Mcp resource result can not be empty: " + result);
+        Assert.hasText(result.getResult(), "Mcp resource result can not be empty: " + result);
+        super.redirectResponse(mcpDimension, mcpConfig, result, workTask);
         this.chainOr2Endpoint(workflowConfig, workTask, result.getResult());
     }
 
     // 从MCP Resource Read获取URI
-    protected String fetchUri(WorkflowTask workTask) throws Exception {
+    protected String fetchUri(WorkflowConfig workflowConfig, WorkflowTask workTask) throws Exception {
         Map<String, String> params = workTask.getObjectQuery(Map.class);
         Assert.notEmpty(params, "MCP resource response cannot be empty");
         String uri = params.get("uri");

@@ -12,6 +12,8 @@ public interface ProviderFunCall {
 
     public void setType(String type);
 
+    public void setPrefix(String prefix);
+
     public void setDescription(String description);
 
     public void setRequired(List<String> required);
@@ -23,6 +25,8 @@ public interface ProviderFunCall {
     public List<String> getRequired();
 
     public String getDescription();
+
+    public String getPrefix();
 
     public String getName();
 

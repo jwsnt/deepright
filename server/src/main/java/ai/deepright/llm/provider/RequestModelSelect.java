@@ -157,7 +157,7 @@ public class RequestModelSelect {
     }
 
     protected static String selectFromComplexity(WorkflowTask workTask, RequestModel model, ComplexityMode complexity) throws Exception {
-        if (complexity.is(ComplexityMode.TASK_PLANNING, ComplexityMode.DEEP_THINKING)) {
+        if (complexity.is(ComplexityMode.DEEP_THINKING)) {
             return model.getThinking(workTask);
         }
         if (complexity.is(ComplexityMode.FAST_REPLY)) {

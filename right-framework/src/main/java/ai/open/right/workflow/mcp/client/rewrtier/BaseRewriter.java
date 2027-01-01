@@ -46,6 +46,14 @@ public class BaseRewriter extends ShortcutNotifier implements McpRewriter {
         return context.getResult();
     }
 
+    @Override
+    public McpResult<Map<String, String>> instructions(McpContext<Map<String, String>> context) throws Exception {
+        if (log.isDebugEnabled()) {
+            log.debug("Rewrite instructions read={}", context);
+        }
+        return context.getResult();
+    }
+
     public void endpoint(McpContext<?> context, Map<String, Object> metadata, String content, Integer code) throws Exception {
         this.endpoint(context.getWorkTask(), metadata, content, code);
     }

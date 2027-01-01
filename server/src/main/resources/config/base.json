@@ -38,6 +38,10 @@
           "key": "rag_skills"
         },
         {
+          "replace": "#tools",
+          "key": "rag_mcp_instructions"
+        },
+        {
           "replace": "#router",
           "key": "rag_router"
         },

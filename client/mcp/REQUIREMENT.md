@@ -138,7 +138,7 @@
 + CLI 支持 `--agent-dir DIR` 显式指定 Agent 根目录。未指定时按 Integration 既有规则解析：启动配置 `agent-dir`、`AGENT_DIR` 环境变量、平台默认目录。平台默认值为 macOS `~/Library/Containers/cn.deepright.integration/Data/Library/Application Support/deepright/agent`，WSL `~/deepright/agent`，原生 Linux Integration 应用目录下的 `agent`，Windows 当前工作目录下的 `agent`。
 + Agent 工作区为选定 Agent 根目录下的 `<NAME>` 子目录。`NAME` 必须是单个目录名，不能包含 `/`、`\`，也不能是 `.` 或 `..`。指定 Agent 目录不存在或不是目录时，CLI 报错且不读取全局配置。
 + Agent 目录存在时，若其 `mcp.json` 是普通文件则使用该文件；只有 `mcp.json` 不存在时才读取全局默认文件。文件为空、JSON 错误、配置无效、文件不是普通文件或读取时遇到其它 I/O 错误均不回退。
-+ Agent 元数据中的 `metadata.mcp` 指向实际选择的 Agent 或全局 `mcp.json` 绝对路径。只有文件是非空的 JSON 对象或数组时输出该字段；空对象或空数组不输出，语法无效时记录 Agent 配置警告。Agent 文件存在但为空或无效时不回退全局文件。
++ Agent 元数据中的 `metadata.mcp` 指向实际选择的 Agent 或全局 `mcp.json` 绝对路径。空文件、`{}`、`[]` 不输出该字段且不告警。JSON 语法错误或非空 JSON 标量记录 Agent 配置警告。
 + Agent 元数据路径快照在进程内按有效的正整数 `mcp.interval` 刷新，不写入远程列表缓存；该间隔与 Agent 元数据命令参数 `--agent-cache`（毫秒）相互独立。
 + 配置示例：
 ```json
@@ -156,16 +156,18 @@
 #### 远程服务文件格式
 + `mcp.json` 顶层使用 `mcpServers` 对象，每个属性名是 CLI 的远程服务名。空服务列表可写 `{}` 或 `{"mcpServers":{}}`；其它不含 `mcpServers` 的非空对象、非对象根节点或非对象 `mcpServers` 均为配置错误。
 + 每个服务项必须提供：
-  + HTTP 服务：`type` 固定为 `http`，忽略大小写后校验；必须设置绝对 `http` 或 `https` `url`，可选设置字符串映射 `headers`。
+  + HTTP 服务：`type` 可为 `http` 或 `streamableHttp`，忽略大小写后均按 HTTP 处理；必须设置绝对 `http` 或 `https` URL。`url` 和 `baseUrl` 都表示 URL；两者同时出现时，按字段在 JSON 中的出现顺序取最后一个。可选设置字符串映射 `headers`。
   + stdio 服务：按标准 `mcpServers` 格式设置 `command`，可选设置字符串数组 `args` 和字符串映射 `env`；省略 `type` 时根据 `command` 识别为 stdio，也接受 `type: "stdio"`。
   + `instructions`：可选字符串；非空时作为 `integration mcp list` 的本地 description，覆盖握手响应中的 instructions。缺失、空字符串或仅含空白时回退到握手响应。
-+ 每项可设置 `timeout.connect` 和 `timeout.read`，单位均为正整数毫秒。服务项没有提供的字段分别从应用 `config/config.json` 的 `mcp.timeout.connect` 或 `mcp.timeout.read` 读取；Agent 调用以已选中的 Agent `mcp.json` 为服务配置，Agent 文件缺失时使用全局 `mcp.json`。任一字段在服务项和全局默认中均无有效值时，该 MCP 服务不得连接或调用，错误指出服务和缺失/无效字段；其它 MCP 服务继续工作。
++ HTTP 和 stdio 每项都可设置对象 `timeout`，包含可选的 `connect` 和 `read`，值均为正整数毫秒。服务项没有提供的字段分别从应用 `config/config.json` 的 `mcp.timeout.connect` 或 `mcp.timeout.read` 读取；Agent 调用以已选中的 Agent `mcp.json` 为服务配置，Agent 文件缺失时使用全局 `mcp.json`。任一字段在服务项和全局默认中均无有效值时，该 MCP 服务不得连接或调用，错误指出服务和缺失/无效字段；其它 MCP 服务继续工作。
 + 服务名必须非空且不能有首尾空白；HTTP 服务的 `type`、`url` 必须有效；stdio 服务的 `command` 必须非空。
-+ HTTP 服务的 `headers` 中名称和值必须符合 HTTP 头格式；值不能含 CR、LF 或 NUL。大小写不同但同名的重复头视为重复配置。stdio 服务不能设置 `url` 或 `headers`；HTTP 服务不能设置 `command`、`args` 或 `env`。
++ HTTP 服务的 `headers` 中名称和值必须符合 HTTP 头格式；值不能含 CR、LF 或 NUL。大小写不同但同名的重复头视为重复配置。stdio 服务不能设置 `url`、`baseUrl` 或 `headers`；HTTP 服务不能设置 `command`、`args` 或 `env`。
 + stdio `command` 以可执行程序直接启动，不经过 shell；`args` 按数组逐项传递。子进程继承 Integration 进程的环境变量，`env` 覆盖同名变量。环境变量名称和值不能包含 NUL，名称不能含 `=`。
 + HTTP MCP 传输自行管理 `Accept`、`Connection`、`Content-Length`、`Content-Type`、`Host`、`Last-Event-ID`、`Mcp-Protocol-Version`、`Mcp-Session-Id`、`Origin`、`Transfer-Encoding`。配置文件不得覆盖这些头。
 + 每个远程 HTTP 请求都附加该服务配置的 headers，包括初始化、MCP 方法请求和会话关闭请求；自定义头不得覆盖传输管理头。stdio 不发送 HTTP headers。
 + HTTP `headers` 的 key 和 value 均支持完整字段占位符 `$NAME`；代理从系统环境变量 `NAME` 查找，存在时分别替换 key/value，不存在时保留原字符串。只处理整个字段值，不做嵌入式字符串插值；解析后再执行 header 校验。
++ Agent 工作区对选中的 `mcp.json` 检查 MCP 代理实际使用的服务字段。若配置的服务因配置结构、必需字段、URL、headers、stdio command、command 可执行文件或有效 timeout 缺失/错误而无法由代理加载，则在该 Agent 的 `mcp.json` 上显示配置告警，并且不转发该文件的 `metadata.mcp`。未知的额外字段忽略，不因额外字段本身告警。
++ 配置告警做静态可用性检查，不主动访问 HTTP 远端或启动 stdio 服务。运行时的连接或握手失败仍由 `integration mcp list` 和方法调用返回服务错误，并由常驻 MCP 管理器记录日志。
 + 示例：
 ```json
 {
@@ -195,6 +197,10 @@ stdio 配置可省略 `type`：
       "args": ["mcp"],
       "env": {
         "API_TOKEN": "YOUR_TOKEN"
+      },
+      "timeout": {
+        "connect": 1000,
+        "read": 60000
       },
       "instructions": "Optional description shown by integration mcp list."
     }

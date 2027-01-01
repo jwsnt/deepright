@@ -44,6 +44,7 @@ public class SourceNotifier implements Notifier {
     public void notify(Segment segment, NotifierWriteBack notifierWriteBack) throws Exception {
         this.notify(segment, RedirectContext.EMPTY, notifierWriteBack, null);
     }
+
     @Configuration
     public static class InitConfig {
 

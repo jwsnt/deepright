@@ -2,6 +2,10 @@
 
 This directory contains Modern (`2026-07-28`) and Legacy (`2025-11-25` era) MCP Streamable HTTP test servers, plus a Modern stdio test server. All three expose the `string_length` tool, a `string_length_prompt` prompt, a server-specific static resource, and a parameterized resource template. The HTTP tools prefix `content[].text` with incoming request headers, followed by a blank line and the result (`modern: 2` or `legacy: 2`). The stdio tool has no HTTP headers and returns a result such as `stdio: 2`.
 
+Only the Modern HTTP server has the two direct-response tools used for this change. Both return the same illustrated 3×3 HTML grid and `right/code: 916`; `direct_response_with_memory` includes `right/memory`, while `direct_response_without_memory` omits it. The nine controls are `div` elements that send `今天的天气`、`今天的新闻`、`今天的赛事`、`今天的直播`、`今天的美食`、`今天的股市`、`今天的债市`、`今天的抖音`、`今天的腾讯` to the active conversation. Each grid item has an embedded SVG illustration and descriptive text, so the fixture does not depend on an external image host.
+
+The HTML source is [`direct_response.html`](direct_response.html). `server.py` reads that shared fixture for both direct-response tools, and `mcp_smoke_test.py` checks the 3×3 layout, all nine action payloads, and all nine images. The Site-side action contract and full HTML demo are documented in `site/JS_FUN.md` in the client repository.
+
 Each server's `prompts/list` shows `string_length_prompt`; call `prompts/get` with `{"name":"string_length_prompt","arguments":{"text":"你好"}}` to see a prompt marked `modern`, `legacy`, or `stdio`. Each server's `resources/list` shows its static resource URI; call `resources/read` with that URI to get the corresponding marked resource text. Resource templates are returned separately by `resources/templates/list`:
 
 | Server | Static resource URI | Static resource text | Resource URI template | Example `resources/read` URI and text |
@@ -24,15 +28,13 @@ MCP_RUNTIME_DIR="$HOME/DEV/mcp_test" scripts/mcp.sh test
 MCP_RUNTIME_DIR="$HOME/DEV/mcp_test" scripts/mcp.sh stop
 ```
 
-`start` runs Modern on `http://127.0.0.1:8000/mcp`, Legacy on `http://127.0.0.1:7999/mcp`, and opens three tokenized Inspector Web pages:
+`start` runs only Modern on `http://127.0.0.1:8000/mcp` and opens one tokenized Inspector Web page:
 
-- Modern Inspector on port `6274`; it has the Modern local HTTP service and `http://127.0.0.1:9997` configured.
-- Legacy Inspector on port `6273`; it has the Legacy local HTTP service and `http://127.0.0.1:9997` configured.
-- stdio Inspector on port `6276`; it has the stdio service configured. Inspector starts the stdio command when you connect to it. Its Python command and `stdio_server.py` argument are relative to this directory, which is set as the process working directory. The server communicates over stdin/stdout, has no HTTP endpoint, and sends no headers.
+- Modern Inspector on port `6274`; it has only `direct-return-modern` configured for the Modern local HTTP service.
 
-The HTTP service entries send three test headers. The HTTP servers report request headers in the tool's `content[].text` and echo the three test headers in their HTTP response headers. The stdio Inspector uses separate sandbox and app-origin ports `6277` and `6279`.
+The Modern Inspector uses port `6274` and has only `direct-return-modern` configured. The Modern service sends three test headers.
 
-Logs, PID files, the generated stdio Inspector config, and tokenized Inspector URLs are stored in `$MCP_RUNTIME_DIR/.run`. `stop` stops both HTTP MCP servers and all three Inspector Web instances.
+Logs, PID files, and the tokenized Modern Inspector URL are stored in `$MCP_RUNTIME_DIR/.run`. `stop` stops the Modern MCP server and Inspector Web instance.
 
 ## Python environments
 
@@ -42,11 +44,9 @@ Create the environments once if they do not exist:
 RUNTIME_DIR="$HOME/DEV/mcp_test"
 python3 -m venv "$RUNTIME_DIR/.venv"
 "$RUNTIME_DIR/.venv/bin/python" -m pip install -e .
-python3 -m venv "$RUNTIME_DIR/.venv-legacy"
-"$RUNTIME_DIR/.venv-legacy/bin/python" -m pip install -r requirements-legacy.txt
 ```
 
-The Modern environment uses the `mcp` dependency declared in `pyproject.toml`. The Legacy environment uses Prefect FastMCP, pinned in `requirements-legacy.txt`.
+The Modern environment uses the `mcp` dependency declared in `pyproject.toml`. The legacy and stdio fixtures remain available as resources, but this direct-response test script does not launch them.
 
 ## Direct HTTP header check
 

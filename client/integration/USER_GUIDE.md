@@ -126,9 +126,11 @@ cd /path/to/deepright/cli/module/integration
 }
 ```
 
-`mcp.timeout.connect` 和 `mcp.timeout.read` 是所有 MCP 服务的默认超时，单位为毫秒。服务自己的 `mcp.json` 项可分别覆盖这两个字段；缺少或为 `null` 的字段逐个从 `config/config.json` 的 `mcp.timeout` 回退，服务项显式提供的无效值会直接报错，不由默认值掩盖。`connect` 限制 HTTP/stdio 建连、stdio 子进程启动和完整 MCP 握手；`read` 限制连续无响应数据的时间，每次收到新数据后重新计时。任一字段在服务配置和应用默认配置中都没有有效正整数值时，该服务不会建立连接或执行请求，并返回指出服务及字段的错误。该规则对 HTTP 和 stdio 服务相同。
+`mcp.timeout.connect` 和 `mcp.timeout.read` 是所有 MCP 服务的默认超时，单位为毫秒。HTTP 和 stdio 服务自己的 `mcp.json` 项都可用对象 `timeout` 分别覆盖这两个字段，不能写成单个数字；缺少或为 `null` 的字段逐个从 `config/config.json` 的 `mcp.timeout` 回退，服务项显式提供的无效值会直接报错，不由默认值掩盖。`connect` 限制 HTTP/stdio 建连、stdio 子进程启动和完整 MCP 握手；`read` 限制连续无响应数据的时间，每次收到新数据后重新计时。任一字段在服务配置和应用默认配置中都没有有效正整数值时，该服务不会建立连接或执行请求，并返回指出服务及字段的错误。该规则对 HTTP 和 stdio 服务相同。
 
 用户运行目录中的 `mcp.json` 使用 `mcpServers` 对象声明 Streamable HTTP 或 stdio MCP 服务：
+
+HTTP 服务的 `type` 可使用 `http` 或 `streamableHttp`，不区分大小写；URL 可写在 `url` 或 `baseUrl` 中。两者都出现时，JSON 中后出现的字段覆盖前一个。stdio 服务不能设置 `url`、`baseUrl` 或 HTTP `headers`。
 
 ```json
 {
@@ -166,6 +168,10 @@ stdio 服务可使用标准的 `command`/`args` 格式（不需要 `type`），�
       "args": ["mcp"],
       "env": {
         "API_TOKEN": "YOUR_TOKEN"
+      },
+      "timeout": {
+        "connect": 1000,
+        "read": 60000
       }
     }
   }
@@ -218,6 +224,11 @@ Integration 未运行时，命令为本次调用建立 MCP session 并在结束�
 {
   "host": "http://www.dr.cn",
   "port": 9090,
+  "low_power": 0.2,
+  "thread": {
+    "worker": 10,
+    "queue": 50
+  },
   "agentDir": "agent",
   "default_dir": "config",
   "site": "site",
@@ -238,10 +249,19 @@ Integration 未运行时，命令为本次调用建立 MCP session 并在结束�
     "scan": 2
   },
   "http": {
-    "http_connect_timeout": 15000,
-    "http_socket_timeout": 45000,
-    "http_timeout": 45000,
-    "debug": false
+    "heartbeat": {
+      "health": 180000,
+      "retry": 15000
+    },
+    "debug": false,
+    "timeout": {
+      "connect": 5000,
+      "read": 3000
+    },
+    "warmup": {
+      "keepalive": 120000,
+      "connection": 2
+    }
   }
 }
 ```
@@ -253,7 +273,7 @@ Integration 未运行时，命令为本次调用建立 MCP session 并在结束�
 - 执行 `./integration` 且 `config/config.json` 里写了 `"host": "http://www.dr.cn"` 时，最终 `host` 为 `http://www.dr.cn`
 - 未在命令行和 `config/config.json` 中提供的参数，才会回退到手册中的默认值
 
-`config.json` 键名支持和参数名对应的多种常见写法，例如 `agent-dir`、`agent_dir`、`agentDir` 都会识别为 `--agent-dir`；`pid-file`、`log-file`、`port` 等启动参数也同理。`cli-get` 的 HTTP 相关配置只从 `config/config.json.http` 读取，不再读取旧的平铺 `http_timeout` / `http_connect_timeout` / `http_socket_timeout` / `http_debug` 写法，也不从其他运行态文件回退。
+`config.json` 键名支持和参数名对应的多种常见写法，例如 `agent-dir`、`agent_dir`、`agentDir` 都会识别为 `--agent-dir`；`pid-file`、`log-file`、`port` 等启动参数也同理。新的连接超时、SSE 读取超时、探活和预热配置从 `config/config.json.http` 读取；不再读取旧的平铺 `http_timeout` / `http_connect_timeout` / `http_socket_timeout` / `http_debug` 配置写法。
 
 `config/config.json` 只作为主应用启动配置使用；同目录下其余模板文件或目录（如 `SOUL.md`、`USER.md`、`skills/`）才会在创建新 Agent 或补齐 `DEF_AGENT` 时复制到 Agent 工作目录。新建出来的 Agent `config.json` 会固定初始化为空对象 `{}`，不会继承主应用配置内容。
 
@@ -374,6 +394,10 @@ SSE 在开始、正常完成及异常结束时都会立即重算；上游错误�
 | `--log-file` | 否 | 默认当前应用目录下的 `integration.log`；WSL 下为 `~/deepright/integration.log` | 后台启动时写入的日志文件路径 | integration 生命周期 |
 
 | `--connect_timeout` | 否 | `15000` | 上游服务连接超时（毫秒） | proxy |
+| `--read_timeout` | 否 | `300000` | SSE 连续无数据超时（毫秒）；收到数据后重新计时 | proxy + model test + cron |
+| `--warmup_keepalive` | 否 | `120000` | 预热连接在 HTTP 空闲池中的保留时间（毫秒） | proxy |
+| `--warmup_connection` | 否 | `2` | 启动时预热并维持的 HTTP 连接数 | proxy |
+| `--low_power` | 否 | 关闭 | 按顶层 `low_power` 系数缩减 cli-get 和预热连接数量；最少为 1 | cli-get + proxy |
 | `--knowledge_update_interval` | 否 | `7200000` | knowledge `lastUpdate` 透传阈值（毫秒） | proxy |
 | `--knowledge_update_lock` | 否 | `1800000` | knowledge 更新申请锁窗口（毫秒） | proxy |
 | `--reply` | 否 | `<开始执行>可通过新消息更新任务内容` | 三方插件开始执行时的推送文案 | proxy |
@@ -383,7 +407,7 @@ SSE 在开始、正常完成及异常结束时都会立即重算；上游错误�
 | `--retry_interval` | 否 | `10000` | cli-get `/cli/pub` 失败后的重试等待时间（毫秒） | cli-get |
 | `--retry_times` | 否 | `1` | cli-get `/cli/pub` 首次失败后允许额外重试的次数 | cli-get |
 | `--http_timeout` | 否 | `45000` | HTTP 总超时（毫秒） | cli-get |
-| `--http_connect_timeout` | 否 | `15000` | HTTP 连接超时（毫秒） | cli-get |
+| `--http_connect_timeout` | 否 | `15000` | `--connect_timeout` 的兼容别名 | proxy + cli-get |
 | `--http_socket_timeout` | 否 | `45000` | HTTP 读取超时（毫秒） | cli-get |
 | `--idle_timeout` | 否 | `90` | 连接池空闲超时（秒） | cli-get |
 
@@ -3786,11 +3810,13 @@ Integration 启动后会立即检查每个合法 Agent，之后每隔 `recover` 
 
 ---
 
-## 迭代 20260730-4：定时备忘录 SSE 读取超时与失败状态
+## 上游 HTTP 超时、连接预热与健康状态
 
-主应用静态 `config/config.json` 可在 `http.timeout.read` 中配置定时备忘录 SSE 的读取空闲超时，单位为秒。每次收到任意 SSE 字节都会重新计时，因此该值不是整次请求的最长执行时间；长时间正常持续输出的任务不会因此中断。
+主应用静态 `config/config.json` 使用 `http.timeout.connect` 和 `http.timeout.read` 配置 Integration 的上游连接与 SSE 读取超时，单位均为毫秒。`--connect_timeout`、`--read_timeout` 分别覆盖对应配置。`read` 是 SSE 响应的空闲超时：每次收到数据后重新计时，连续无数据达到该时长才中断，不限制正常持续输出的总时长；普通聊天、模型配置测试和定时任务统一使用该值。配置缺失时 `read` 默认 `300000` 毫秒；显式配置必须是正整数。
 
-值缺失、不是正整数、为零或超过 `time.Duration` 可表示范围时，Integration 会在日志中记录 `http.timeout.read` 配置错误，并使用 `120` 秒。该超时只用于定时备忘录的 SSE 响应正文，不改变普通对话、心跳、其它 HTTP 调用或 `/restore` 接口。
+`http.warmup.connection` 设置启动时预热并维持的连接数，`http.warmup.keepalive` 设置连接在 HTTP 空闲池中的保留时长，单位均为毫秒。Integration 启动后异步请求上游 `GET /health` 建立这些连接，并按 `http.heartbeat.retry` 的间隔（缺省 `15000` 毫秒）检查和补足；预热失败会记录日志并继续重试。聊天并发超出预热连接数量时会建立临时连接，响应结束后关闭。低功耗模式按顶层 `low_power` 系数计算连接数（向上取整，最少为 1），并将 keepalive 延长为 `(1 + low_power) × 基础值`。
+
+页面按 `http.heartbeat.health` 毫秒间隔（缺省 `30000`）请求本地 `/api/health`；Integration 再通过上游 `GET /health` 判断远端服务，不使用可能阻塞的 `/cli/get`。本地接口请求失败时立即显示“本地应用已关闭”；远端连续 3 次探活失败时显示“远程服务无法连接”。`/api/heartbeat` 继续用于显示 cli-get 队列状态。以 `--low_power` 启动时页面默认开启节能模式，用户已保存的节能偏好优先；健康轮询直接遵循 `http.heartbeat.health`，不再叠加低功耗系数。
 
 定时备忘录出现请求创建或转发失败、SSE 空闲超时、读取错误、非 2xx、业务异常，或者流结束时缺少 `data: [DONE]`，会记录异常聊天日志并将任务状态设为 `4`（失败）。失败是终态，不会被定时扫描自动重试；需要再次执行时可由用户显式创建新的运行任务。备忘录时间线、详情和查询结果都会显示“失败”，且可查看该任务已保存的会话记录。
 

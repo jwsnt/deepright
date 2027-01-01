@@ -35,9 +35,9 @@ import java.util.concurrent.ExecutorService;
 @Setter
 @Getter
 // 使用MCP Resource增强内容
-public class RagMcpService extends RagCondition implements RagService {
+public class RagMcpResources extends RagCondition implements RagService {
 
-    public static final String RAG_KEY = "rag_mcp";
+    public static final String RAG_KEY = "rag_mcp_resources";
 
     protected McpDimensionService mcpDimensionService;
 
@@ -82,7 +82,7 @@ public class RagMcpService extends RagCondition implements RagService {
     }
 
     protected McpDimension buildMcpDimension(McpDimension mcpDimension, RagData ragData) throws Exception {
-        return RagMcpService.this.mcpDimensionService.buildDimension(mcpDimension, ragData.getQuery());
+        return RagMcpResources.this.mcpDimensionService.buildDimension(mcpDimension, ragData.getQuery());
     }
 
     protected McpRuntime buildMcpRuntime(RagMcpConfig ragMcpConfig, RagData ragData) throws Exception {
@@ -115,21 +115,22 @@ public class RagMcpService extends RagCondition implements RagService {
                 if (ragMcpConfig.hasDynamic()) {
                     // 动态选择MCP
                     SyncConfig syncConfig = SyncConfig.builder()
-                            .timeout(this.ragConfig.getTimeout4Llm(RagMcpService.this.timeout4Llm))
+                            .timeout(this.ragConfig.getTimeout4Llm(RagMcpResources.this.timeout4Llm))
                             .workflow(ragMcpConfig.getDynamic())
                             .workTask(this.ragData.getQuery())
                             .build();
-                    name = SyncWorkflowTask.exeWorkflow(RagMcpService.this.getNotifierService(), syncConfig).get();
+                    name = SyncWorkflowTask.exeWorkflow(RagMcpResources.this.getNotifierService(), syncConfig).get();
                     if (log.isDebugEnabled()) {
                         log.debug("The rag mcp resource's name is determined after dynamic selection={}", name);
                     }
                 }
-                McpDimension mcpDimension = RagMcpService.this.buildMcpDimension(this.ragConfig.getRagMcpConfig(), this.ragData);
+                McpDimension mcpDimension = RagMcpResources.this.buildMcpDimension(this.ragConfig.getRagMcpConfig(), this.ragData);
                 // 触发MCP Resources Read
-                RagMcpService.this.mcpTriggerService.beforeResourcesRead(mcpDimension, name, this.ragData.getQuery());
+                RagMcpResources.this.mcpTriggerService.beforeResourcesRead(mcpDimension, name, this.ragData.getQuery());
                 // 调用MCP并使用MCP Listener rewrite
-                McpResult<String> result = RagMcpService.this.mcpClientService.resourcesRead(mcpDimension.getClient(), name, RagMcpService.this.buildMcpRuntime(ragMcpConfig, this.ragData), mcpDimension);
-                result = RagMcpService.this.mcpRewriteService.resourcesRead(mcpDimension, name, this.ragData.getQuery(), result);
+                // 不处理code和memory
+                McpResult<String> result = RagMcpResources.this.mcpClientService.resourcesRead(mcpDimension.getClient(), name, RagMcpResources.this.buildMcpRuntime(ragMcpConfig, this.ragData), mcpDimension);
+                result = RagMcpResources.this.mcpRewriteService.resourcesRead(mcpDimension, name, this.ragData.getQuery(), result);
                 String resource = result.getResult();
                 if (log.isInfoEnabled()) {
                     log.info("The rag mcp resource's result={}", resource);
@@ -179,13 +180,13 @@ public class RagMcpService extends RagCondition implements RagService {
         // Rag MCP整体超时
         protected Integer timeout;
 
-        @Bean(RagMcpService.RAG_KEY)
-        @ConditionalOnMissingBean(name = RagMcpService.RAG_KEY)
-        public RagMcpService ragMcpService() throws Exception {
-            RagMcpService ragMcpService = new RagMcpService();
-            BeanUtils.copyProperties(this, ragMcpService);
-            log.info("RagMcpService inited: timeout={},timeout4Llm={},timeout4Condition={}", ragMcpService.getTimeout(), ragMcpService.getTimeout4Llm(), ragMcpService.getTimeout4Condition());
-            return ragMcpService;
+        @Bean(RagMcpResources.RAG_KEY)
+        @ConditionalOnMissingBean(name = RagMcpResources.RAG_KEY)
+        public RagMcpResources ragMcpResources() throws Exception {
+            RagMcpResources ragMcpResources = new RagMcpResources();
+            BeanUtils.copyProperties(this, ragMcpResources);
+            log.info("RagMcpResources inited: timeout={},timeout4Llm={},timeout4Condition={}", ragMcpResources.getTimeout(), ragMcpResources.getTimeout4Llm(), ragMcpResources.getTimeout4Condition());
+            return ragMcpResources;
         }
     }
 }

@@ -47,7 +47,7 @@ public class KimiRouterTest {
         router.setQueueTimeout(1024);
         router.setCapacity(1024);
         OpenAiReader reader = OpenAiRouterReflectTestUtil.invokeReader(router, request, new LLMConfig(), callback);
-        Assert.assertEquals(reader.getProviderReaderCallback().getLlmCallback(), callback);
+        Assert.assertEquals(reader.getProviderReaderCallback().getCallback(), callback);
         Assert.assertEquals(reader.getRequest(), request);
     }
 

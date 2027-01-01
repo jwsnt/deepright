@@ -1,6 +1,7 @@
 package ai.open.right.workflow.flow.llm.provider.openai;
 
 import ai.open.right.ObjectBuilder;
+import ai.open.right.TakeoverException;
 import ai.open.right.utils.JsonUtils;
 import ai.open.right.workflow.config.impl.NamesServiceImpl;
 import ai.open.right.workflow.flow.llm.LLMQueryDelegate;
@@ -28,6 +29,7 @@ import org.springframework.util.ResourceUtils;
 
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import ai.open.right.workflow.flow.llm.provider.ProviderStreamConfig;
 public class OpenAiStreamTest {
@@ -44,6 +46,61 @@ public class OpenAiStreamTest {
                 .build());
 
         Assert.assertFalse(stream.stream("data:"));
+    }
+
+    @Test
+    public void takeoverDuringStreamAndAtOnceStillRecordsUsage() throws Exception {
+        OpenAiRequest request = new OpenAiRequest();
+        request.setMessage(new MessageDelegate(ObjectBuilder.buildLLMQuery()));
+        AtomicInteger statisticCount = new AtomicInteger();
+        OpenAiStream stream = new OpenAiStream(ProviderStreamConfig.<OpenAiRequest>builder()
+                .request(request)
+                .build()) {
+            @Override
+            protected void addReason(Map<String, Object> message, Boolean finished) {
+            }
+
+            @Override
+            protected String addContent(String text, Boolean finished) {
+                return text;
+            }
+
+            @Override
+            protected void addMetadata(Map<String, Object> message) {
+            }
+
+            @Override
+            protected void notify(int seqid, boolean finished) {
+            }
+
+            @Override
+            protected void responseCheck() {
+            }
+
+            @Override
+            protected void notifyProcess() {
+                throw TakeoverException.create();
+            }
+
+            @Override
+            protected void tokenStatistic(Map<String, Object> body) {
+                statisticCount.incrementAndGet();
+            }
+        };
+
+        try {
+            stream.stream("data:{\"id\":\"id\",\"choices\":[{\"finish_reason\":\"stop\",\"delta\":{}}]}");
+            Assert.fail("stream takeover should propagate");
+        } catch (TakeoverException expected) {
+            Assert.assertEquals(1, statisticCount.get());
+        }
+
+        try {
+            stream.atonce("{\"id\":\"id\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"answer\"}}]}");
+            Assert.fail("at-once takeover should propagate");
+        } catch (TakeoverException expected) {
+            Assert.assertEquals(2, statisticCount.get());
+        }
     }
 
     @Test

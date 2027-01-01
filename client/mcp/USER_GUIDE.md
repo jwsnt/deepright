@@ -46,7 +46,7 @@ WSL 根据 `WSL_DISTRO_NAME`、`WSL_INTEROP` 或 `/proc/version` 中的 Microsof
 }
 ```
 
-服务项也可在自己的 `mcp.json` 中写入 `timeout`。服务项的 `connect` 和 `read` 分别覆盖全局对应字段；缺少字段逐个回退到 `config.json`。服务项里显式给出的无效值会直接报错，不会被默认值掩盖。两处都无法读取有效值时，该服务的连接或调用会报错，不会执行。值必须是正整数毫秒。
+HTTP 和 stdio 服务项都可在自己的 `mcp.json` 中写入对象 `timeout`，不能写成单个数字。对象中的 `connect` 和 `read` 分别覆盖全局对应字段；缺少或为 `null` 的字段逐个回退到 `config.json`。服务项里显式给出的无效值会直接报错，不会被默认值掩盖。两处都无法读取有效值时，该服务的连接或调用会报错，不会执行。值必须是正整数毫秒。
 
 ## Agent 配置选择
 
@@ -62,9 +62,11 @@ WSL 根据 `WSL_DISTRO_NAME`、`WSL_INTEROP` 或 `/proc/version` 中的 Microsof
 
 Agent 元数据中的 `metadata.mcp` 采用相同的 Agent 优先、缺失时回退全局的路径选择规则，并输出选中文件的绝对路径。空对象、空数组或空文件不输出此字段；无效 JSON 会生成 Agent 配置警告。元数据路径快照按有效的 `mcp.interval` 在 Integration 进程内刷新。
 
+Agent 工作区会在 `mcp.json` 上提示会导致服务无法由代理加载的配置问题，例如 HTTP 类型或 URL 无效、stdio 缺少或找不到 `command`、header 配置无效，以及服务项和应用默认配置都没有有效的 `timeout.connect` 或 `timeout.read`。它只检查 MCP 代理使用的字段；未知额外字段会忽略。检查不连接 HTTP 远端，也不启动 stdio 子进程，因此网络离线、远端握手失败或服务器要求的应用级凭据缺失会在 `integration mcp list` 或方法调用时报告，不会由文件静态检查判断。
+
 ## `mcp.json` 格式
 
-文件顶层使用 `mcpServers` 对象，属性名是传给 `--server` 的名称。HTTP 服务设置 `type: "http"` 和绝对 `http` 或 `https` URL，可选设置请求头：
+文件顶层使用 `mcpServers` 对象，属性名是传给 `--server` 的名称。HTTP 服务的 `type` 可写 `http` 或 `streamableHttp`，不区分大小写；必须设置绝对 `http` 或 `https` URL，可选设置请求头：
 
 ```json
 {
@@ -85,9 +87,9 @@ Agent 元数据中的 `metadata.mcp` 采用相同的 Agent 优先、缺失时回
 }
 ```
 
-也可以用 `{}` 或 `{"mcpServers":{}}` 表示空服务列表。服务名不能有首尾空白；URL 必须包含主机且不能带 fragment。`headers` 必须是字符串映射，字段名需符合 HTTP 字段名规则，值不能包含 CR、LF 或 NUL。大小写不同但相同的 HTTP 字段名视为重复项。
+URL 可用 `url` 或 `baseUrl` 字段指定。两个字段都出现时，按它们在 JSON 中的先后顺序取最后出现的值。也可以用 `{}` 或 `{"mcpServers":{}}` 表示空服务列表。服务名不能有首尾空白；URL 必须包含主机且不能带 fragment。`headers` 必须是字符串映射，字段名需符合 HTTP 字段名规则，值不能包含 CR、LF 或 NUL。大小写不同但相同的 HTTP 字段名视为重复项。
 
-stdio 服务使用 `command`、可选的 `args` 和 `env`；省略 `type` 时会根据 `command` 识别为 stdio，也接受显式的 `"type": "stdio"`。`command` 会作为可执行程序直接启动，不经过 shell；`args` 数组逐项传递。子进程继承 Integration 进程的环境变量，`env` 覆盖同名变量。stdio 配置不能同时设置 `url` 或 HTTP `headers`。`instructions` 可用于两种传输：非空时覆盖 `mcp list` 握手说明。
+stdio 服务使用 `command`、可选的 `args` 和 `env`；省略 `type` 时会根据 `command` 识别为 stdio，也接受显式的 `"type": "stdio"`。`command` 会作为可执行程序直接启动，不经过 shell；`args` 数组逐项传递。子进程继承 Integration 进程的环境变量，`env` 覆盖同名变量。stdio 配置不能同时设置 `url`、`baseUrl` 或 HTTP `headers`。`instructions` 可用于两种传输：非空时覆盖 `mcp list` 握手说明。
 
 ```json
 {
@@ -98,13 +100,17 @@ stdio 服务使用 `command`、可选的 `args` 和 `env`；省略 `type` 时会
       "env": {
         "API_TOKEN": "YOUR_TOKEN"
       },
+      "timeout": {
+        "connect": 1000,
+        "read": 60000
+      },
       "instructions": "Optional local description."
     }
   }
 }
 ```
 
-HTTP MCP transport 管理 `Accept`、`Connection`、`Content-Length`、`Content-Type`、`Host`、`Last-Event-ID`、`Mcp-Protocol-Version`、`Mcp-Session-Id`、`Origin` 和 `Transfer-Encoding`，配置中不能设置这些字段。其它配置头会随初始化、MCP 请求和会话关闭请求发送；stdio 不使用 HTTP headers。HTTP header 的 key 和 value 都可使用完整占位符 `$NAME`：先读取 Integration 进程环境，缺失时读取当前用户配置的登录 shell 导出的环境；macOS/Linux 优先使用账户记录中的 shell，无法读取时再使用 `$SHELL`；Linux root 服务使用配置的运行用户；Windows 使用继承的进程环境。未设置时保留 `$NAME` 原文，不支持字段内部插值。`env.interval` 控制 shell 环境快照刷新周期，单位为秒，缺省为 30 秒；Bash 还会显式读取 `~/.bashrc`。检测到被 MCP 配置引用的变量改变后，Integration 会重新加载对应 MCP session。相同环境快照也用于 `cli/get`、`/api/cmd` 等 Integration 启动的外部命令：进程变量优先，shell 导出的变量补缺，用户 PATH 排在 Integration 系统路径之前。仅导入导出的变量，不包含 shell 函数和别名；依赖终端检测的启动文件可能跳过变量。Integration 还会为每个 Streamable HTTP 请求自动添加 `mcp-device`，值与网页从 `GET /api/deviceId` 取得的有效 device ID 相同；系统值覆盖 `mcp.json` 中同名配置头。HTTP header 名称不区分大小写，因此客户端或服务端显示为 `Mcp-Device` 时仍是同一字段。stdio 不发送此 HTTP header。`timeout.connect` 与 `timeout.read` 对 HTTP、stdio 均有效，服务项缺少的字段逐项从 `config/config.json` 的 `mcp.timeout` 回退。
+HTTP MCP transport 管理 `Accept`、`Connection`、`Content-Length`、`Content-Type`、`Host`、`Last-Event-ID`、`Mcp-Protocol-Version`、`Mcp-Session-Id`、`Origin` 和 `Transfer-Encoding`，配置中不能设置这些字段。其它配置头会随初始化、MCP 请求和会话关闭请求发送；stdio 不使用 HTTP headers。HTTP header 的 key 和 value 都可使用完整占位符 `$NAME`：先读取 Integration 进程环境，缺失时读取当前用户配置的登录 shell 导出的环境；macOS/Linux 优先使用账户记录中的 shell，无法读取时再使用 `$SHELL`；Linux root 服务使用配置的运行用户；Windows 使用继承的进程环境。未设置时保留 `$NAME` 原文，不支持字段内部插值。`env.interval` 控制 shell 环境快照刷新周期，单位为秒，缺省为 30 秒；Bash 还会显式读取 `~/.bashrc`。检测到被 MCP 配置引用的变量改变后，Integration 会重新加载对应 MCP session。相同环境快照也用于 `cli/get`、`/api/cmd` 等 Integration 启动的外部命令：进程变量优先，shell 导出的变量补缺，用户 PATH 排在 Integration 系统路径之前。仅导入导出的变量，不包含 shell 函数和别名；依赖终端检测的启动文件可能跳过变量。Integration 还会为每个 Streamable HTTP 请求自动添加 `mcp-device`，值与网页从 `GET /api/deviceId` 取得的有效 device ID 相同；系统值覆盖 `mcp.json` 中同名配置头。HTTP header 名称不区分大小写，因此客户端或服务端显示为 `Mcp-Device` 时仍是同一字段。stdio 不发送此 HTTP header。`timeout` 对 HTTP、stdio 均有效，格式为 `{ "connect": 毫秒, "read": 毫秒 }`。单项服务可在自己的配置项中设置这两个正整数毫秒值；缺少或为 `null` 的字段逐项从 `config/config.json` 的 `mcp.timeout` 回退。全局配置见前文，单项示例见上方 HTTP 和 stdio 配置。`connect` 限制建连/子进程启动及完整 MCP 握手；`read` 限制连续无数据时间，收到新数据后重新计时。
 
 ## CLI 用法
 

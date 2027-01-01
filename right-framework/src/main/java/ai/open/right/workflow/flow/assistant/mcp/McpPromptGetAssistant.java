@@ -46,8 +46,9 @@ public class McpPromptGetAssistant extends McpAssistant {
         Map<String, Object> mcpContent = workTask.getObjectQuery(Map.class);
         McpConfig mcpConfig = workflowConfig.getMcpConfig();
         McpResult<List<History>> result = null;
+        McpDimension mcpDimension = null;
         if (mcpConfig != null) {
-            McpDimension mcpDimension = this.buildMcpDimension(workTask.getWorkflow(), mcpConfig, workTask);
+            mcpDimension = this.buildMcpDimension(workTask.getWorkflow(), mcpConfig, workTask);
             McpRuntime mcpRuntime = this.buildMcpRuntime(mcpConfig, workTask);
             // MCP触发监听（请求前）
             this.mcpTriggerService.beforePromptGet(mcpDimension, mcpContent, workTask);
@@ -57,7 +58,7 @@ public class McpPromptGetAssistant extends McpAssistant {
         } else {
             // 使用上游（Upstream）获取McpConfig并创建McpDimension
             mcpConfig = this.workflowConfigService.config(workTask, workTask.getUpstream()).getMcpConfig();
-            McpDimension mcpDimension = this.buildMcpDimension(workTask.getUpstream(), mcpConfig, workTask);
+            mcpDimension = this.buildMcpDimension(workTask.getUpstream(), mcpConfig, workTask);
             // MCP触发监听（请求前）
             this.mcpTriggerService.beforePromptGet(mcpDimension, mcpContent, workTask);
             result = this.mcpClientService.promptGet(mcpDimension.getClient(), mcpDimension.getName(), mcpContent, mcpDimension);
@@ -65,6 +66,7 @@ public class McpPromptGetAssistant extends McpAssistant {
             result = this.mcpRewriteService.promptGet(mcpDimension, mcpContent, workTask, result);
         }
         Assert.notEmpty(result.getResult(), "Mcp prompt result can not be empty: " + workTask.getQuery() + ", " + mcpConfig);
+        super.redirectResponse(mcpDimension, mcpConfig, result, workTask);
         this.chainOr2Endpoint(workflowConfig, workTask, JsonUtils.write(result.getResult()));
     }
 

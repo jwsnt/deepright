@@ -90,6 +90,10 @@ public class WorkflowException extends RuntimeException {
         return false;
     }
 
+    public static boolean silent(Integer code) {
+        return ProtocolCode.C915.equals(code);
+    }
+
     public static boolean silent(Throwable e) {
         Throwable t = e;
         while (t != null) {
@@ -191,6 +195,9 @@ public class WorkflowException extends RuntimeException {
     }
 
     public static void dolog(Throwable e, String message) {
+        if (TakeoverException.isTakeover(e)) {
+            return;
+        }
         if (!WorkflowException.silent(e)) {
             log.error(message, e);
         } else if (log.isInfoEnabled()) {

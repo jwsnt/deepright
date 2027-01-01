@@ -1,5 +1,6 @@
 package ai.open.right.workflow.flow.llm;
 
+import ai.open.right.TakeoverException;
 import ai.open.right.context.RedirectContext;
 import ai.open.right.context.UserContext;
 import ai.open.right.netty.chat.NettySegment;
@@ -168,15 +169,23 @@ public interface Segment extends NettySegment, Dimension, RedirectContext {
             t = t.getCause();
         }
         String content = StringUtils.defaultString(t != null ? t.getMessage() : exception.getMessage(), exception.getClass().getSimpleName());
-        return Segment.failed(workTask, content, notifier, code);
+        Segment segment = Segment.failed(workTask, content, TakeoverException.isTakeover(code) ? Notifier.ENDPOINT : notifier, code);
+        if (ProtocolCode.C915.equals(code) || TakeoverException.isTakeover(code)) {
+            segment.setSilent(false);
+        }
+        return segment;
     }
 
     public static Segment failed(WorkflowTask workTask, String message, String notifier, Integer code) {
         Segment.SegmentConfig segmentConfig = SegmentConfig.builder()
-                .notifier(StringUtils.defaultIfEmpty(notifier, Notifier.ENDPOINT))
+                .notifier(TakeoverException.isTakeover(code) ? Notifier.ENDPOINT : StringUtils.defaultIfEmpty(notifier, Notifier.ENDPOINT))
                 .content(message != null ? new StringBuffer(message) : null)
                 .code(code).build();
-        return Segment.build(workTask, segmentConfig);
+        Segment segment = Segment.build(workTask, segmentConfig);
+        if (ProtocolCode.C915.equals(code) || TakeoverException.isTakeover(code)) {
+            segment.setSilent(false);
+        }
+        return segment;
     }
 
     @Getter

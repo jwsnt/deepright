@@ -45,8 +45,6 @@ public class HistoryCloseAssistant extends PassageAssistant {
 
     protected static final String SCENE = "CHANGE";
 
-    protected static final String EMPTY = "[]";
-
     protected ResourceService resourceService;
 
     protected MemoryService memoryService;
@@ -101,7 +99,8 @@ public class HistoryCloseAssistant extends PassageAssistant {
     }
 
     protected void change(WorkflowConfig workflowConfig, WorkflowTask workTask) throws Exception {
-        if (!FeatureFlag.isSilent(workTask)) {
+        // 非静默且存在文件变更
+        if (!FeatureFlag.isSilent(workTask) && FeatureFlag.isChanged(workTask)) {
             try {
                 SyncConfig syncConfig = SyncConfig.builder()
                         .chat(workTask.getChat()).timeout(this.timeout)

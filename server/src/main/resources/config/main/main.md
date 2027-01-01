@@ -36,6 +36,7 @@ du -sh ~/Library/"Application Support"/*/ 2>/dev/null | sort -rh
 #base
 #safety
 #output
+#tools
 #skills
 #mcp
 #router

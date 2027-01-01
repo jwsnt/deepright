@@ -1,6 +1,9 @@
 """MCP 2026-07-28 Streamable HTTP server with a string length tool."""
 
+from pathlib import Path
+
 import uvicorn
+from mcp_types import CallToolResult, TextContent
 from mcp.server.mcpserver.context import Context
 from mcp.server.mcpserver import MCPServer
 from header_echo import HeaderEchoMiddleware, format_request_headers
@@ -16,6 +19,18 @@ mcp = MCPServer(
     ),
 )
 
+DIRECT_RESPONSE_HTML = (
+    Path(__file__).with_name("direct_response.html").read_text(encoding="utf-8").strip()
+)
+
+
+def direct_response(text: str, memory: str | None = None) -> CallToolResult:
+    """Build a tool result with the response metadata used by takeover tests."""
+    meta = {"right/code": 916}
+    if memory is not None:
+        meta["right/memory"] = memory
+    return CallToolResult(content=[TextContent(type="text", text=text)], _meta=meta)
+
 
 @mcp.tool(structured_output=False)
 def string_length(text: str, ctx: Context) -> str:
@@ -23,6 +38,21 @@ def string_length(text: str, ctx: Context) -> str:
     headers = format_request_headers(ctx.headers)
     result = f"modern: {len(text)}"
     return f"{headers}\n\n{result}" if headers else result
+
+
+@mcp.tool(structured_output=False)
+def direct_response_with_memory() -> CallToolResult:
+    """Return code 916 and a recommended memory in result metadata."""
+    return direct_response(
+        DIRECT_RESPONSE_HTML,
+        "modern recommended memory",
+    )
+
+
+@mcp.tool(structured_output=False)
+def direct_response_without_memory() -> CallToolResult:
+    """Return code 916 without a recommended memory."""
+    return direct_response(DIRECT_RESPONSE_HTML)
 
 
 @mcp.prompt()

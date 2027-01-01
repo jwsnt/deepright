@@ -31,11 +31,11 @@ public class NothingWriteBackTest {
     }
 
     @Test
-    public void checkClosed_whenClosed_throwsSilentCn1() throws Exception {
+    public void checkClosed_whenClosed_throwsSilent915() throws Exception {
         NothingWriteBack nwb = new NothingWriteBack();
         nwb.close();
         WorkflowException exception = assertThrows(WorkflowException.class, nwb::checkClosed);
-        Assert.assertEquals(ProtocolCode.CN1, exception.getCode());
+        Assert.assertEquals(ProtocolCode.C915, exception.getCode());
         Assert.assertTrue(exception.getSilent());
     }
 
@@ -55,7 +55,9 @@ public class NothingWriteBackTest {
         Assert.assertFalse(nwb.isClosed());
         nwb.close();
         Assert.assertTrue(nwb.isClosed());
-        assertThrows(WorkflowException.class, nwb::checkClosed);
+        WorkflowException exception = assertThrows(WorkflowException.class, nwb::checkClosed);
+        Assert.assertEquals(ProtocolCode.C915, exception.getCode());
+        Assert.assertTrue(exception.getSilent());
         nwb.ignoreClosed();
         nwb.checkClosed();
         Assert.assertTrue(nwb.getIgnoreClosed());

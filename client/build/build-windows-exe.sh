@@ -138,7 +138,7 @@ $LINUX_RELEASE_DIR/$target_name/install.ps1
 $LINUX_RELEASE_DIR/$target_name/start.bat
 $LINUX_RELEASE_DIR/$target_name/uninstall.bat
 $LINUX_RELEASE_DIR/$target_name/uninstall.ps1
-$LINUX_RELEASE_DIR/$target_name/USER_GUIDE.txt
+$LINUX_RELEASE_DIR/$target_name/WINDOWS_GUIDE.md
 EOF
 }
 
@@ -204,7 +204,7 @@ stage_launcher_payload() {
     uninstaller)
       copy_release_asset "$linux_target_dir/uninstall.bat" "$payload_dir/uninstall.bat"
       copy_release_asset "$linux_target_dir/uninstall.ps1" "$payload_dir/uninstall.ps1"
-      copy_release_asset "$linux_target_dir/USER_GUIDE.txt" "$payload_dir/USER_GUIDE.txt"
+      copy_release_asset "$linux_target_dir/WINDOWS_GUIDE.md" "$payload_dir/WINDOWS_GUIDE.md"
       ;;
     *)
       echo "unknown launcher kind: $launcher_kind" >&2
@@ -240,7 +240,7 @@ EOF
       cat <<EOF
 uninstall.bat
 uninstall.ps1
-USER_GUIDE.txt
+WINDOWS_GUIDE.md
 EOF
       ;;
     *)

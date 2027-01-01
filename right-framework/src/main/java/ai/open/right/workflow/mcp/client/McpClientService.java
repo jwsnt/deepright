@@ -30,4 +30,8 @@ public interface McpClientService {
     public McpResult<String> resourcesRead(String client, String uri, McpRuntime mcpRuntime, McpDimension mcpDimension) throws Exception;
 
     public McpResult<String> resourcesRead(String client, String uri, McpDimension mcpDimension) throws Exception;
+
+    public String instructions(String client, McpRuntime mcpRuntime, McpDimension mcpDimension) throws Exception;
+
+    public Map<String, String> instructions(McpRuntime mcpRuntime, McpDimension mcpDimension) throws Exception;
 }

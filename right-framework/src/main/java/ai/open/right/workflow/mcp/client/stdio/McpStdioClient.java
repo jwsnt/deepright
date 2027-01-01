@@ -12,14 +12,13 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.springframework.util.CollectionUtils;
 
 import java.io.*;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 
 @Slf4j
 public class McpStdioClient extends McpClient {
 
-    protected final Cache<String, List<Map<String, Object>>> cache = CacheBuilder.newBuilder().maximumSize(Integer.MAX_VALUE).build();
+    protected final Cache<String, Map<String, Object>> cache = CacheBuilder.newBuilder().maximumSize(Integer.MAX_VALUE).build();
 
     protected final Process process;
 
@@ -49,21 +48,21 @@ public class McpStdioClient extends McpClient {
         this(name, null, timeout, cmd, args);
     }
 
-    public List<Map<String, Object>> resourcesTemplatesList(McpDimension dimension) throws Exception {
+    public Map<String, Object>resourcesTemplatesList(McpDimension dimension) throws Exception {
         return this.cache.get(McpMethod.KEY_RESOURCES_TEMPLATES_LIST, new ResourceTemplateListCallable());
     }
 
-    public List<Map<String, Object>> resourcesList(McpDimension dimension) throws Exception {
+    public Map<String, Object> resourcesList(McpDimension dimension) throws Exception {
         return this.cache.get(McpMethod.KEY_RESOURCES_LIST, new ResourceListCallable());
     }
 
     @Override
-    public List<Map<String, Object>> promptList(McpDimension dimension) throws Exception {
+    public Map<String, Object> promptList(McpDimension dimension) throws Exception {
         return this.cache.get(McpMethod.KEY_PROMPTS_LIST, new PromptListCallable());
     }
 
     @Override
-    public List<Map<String, Object>> toolsList(McpDimension dimension) throws Exception {
+    public Map<String, Object> toolsList(McpDimension dimension) throws Exception {
         return this.cache.get(McpMethod.KEY_TOOLS_LIST, new ToolsListCallable());
     }
 
@@ -78,38 +77,38 @@ public class McpStdioClient extends McpClient {
         super.close();
     }
 
-    private class ResourceTemplateListCallable implements Callable<List<Map<String, Object>>> {
+    protected class ResourceTemplateListCallable implements Callable<Map<String, Object>> {
 
         @Override
-        public List<Map<String, Object>> call() throws Exception {
+        public Map<String, Object> call() throws Exception {
             // 缓存，不支持传递McpDimension
             return McpStdioClient.super.resourcesTemplatesList(null);
         }
     }
 
-    private class ResourceListCallable implements Callable<List<Map<String, Object>>> {
+    protected class ResourceListCallable implements Callable<Map<String, Object>> {
 
         @Override
-        public List<Map<String, Object>> call() throws Exception {
+        public Map<String, Object> call() throws Exception {
             // 缓存，不支持传递McpDimension
             return McpStdioClient.super.resourcesList(null);
         }
     }
 
 
-    private class PromptListCallable implements Callable<List<Map<String, Object>>> {
+    protected class PromptListCallable implements Callable<Map<String, Object>> {
 
         @Override
-        public List<Map<String, Object>> call() throws Exception {
+        public Map<String, Object> call() throws Exception {
             // 缓存，不支持传递McpDimension
             return McpStdioClient.super.promptList(null);
         }
     }
 
-    private class ToolsListCallable implements Callable<List<Map<String, Object>>> {
+    protected class ToolsListCallable implements Callable<Map<String, Object>> {
 
         @Override
-        public List<Map<String, Object>> call() throws Exception {
+        public Map<String, Object> call() throws Exception {
             // 缓存，不支持传递McpDimension
             return McpStdioClient.super.toolsList(null);
         }

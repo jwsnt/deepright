@@ -82,7 +82,8 @@ public class SyncWriteBackTest {
                 SyncWriteBack syncWriteBack = syncWriteBacks.get(i);
                 String content = syncWriteBack.get();
                 Assertions.assertEquals(Integer.valueOf(1), syncWriteBack.getUsage().getCache());
-                Assertions.assertEquals(Integer.valueOf(2), syncWriteBack.getUsage().getTotal());
+                // Cache tokens are included in total_tokens, not added to it a second time.
+                Assertions.assertEquals(Integer.valueOf(1), syncWriteBack.getUsage().getTotal());
                 rest.add(content);
             } catch (Exception e) {
                 rest.add("TIMEOUT:" + i);
@@ -105,7 +106,8 @@ public class SyncWriteBackTest {
         // After Write Back
         syncWriteBack.setTakeover("TK");
         Assert.assertEquals("TK", syncWriteBack.getTakeover());
-        Assertions.assertEquals("WORLD", syncWriteBack.get(Map.class).get("HELLO"));
+        WorkflowException exception = Assertions.assertThrows(WorkflowException.class, () -> syncWriteBack.get(Map.class));
+        Assertions.assertEquals(ProtocolCode.I001, exception.getCode());
         Assertions.assertEquals(segment, syncWriteBack.getSegment());
     }
 
@@ -211,6 +213,45 @@ public class SyncWriteBackTest {
         WorkflowException exception = Assertions.assertThrows(WorkflowException.class, swb::get);
         Assertions.assertEquals(ProtocolCode.C500, exception.getCode());
         Assertions.assertFalse(exception.getSilent());
+    }
+
+    @Test
+    public void takeoverDoesNotReplaceAnExistingFailureCode() throws Exception {
+        NotifierWriteBack downstream = EasyMock.createMock(NotifierWriteBack.class);
+        downstream.writeBack(EasyMock.anyObject(Segment.class));
+        EasyMock.expectLastCall().once();
+        EasyMock.replay(downstream);
+        SyncWriteBack syncWriteBack = new SyncWriteBack(downstream, "takeover", 10, 1000, System.currentTimeMillis());
+        SegmentDelegate segment = new SegmentDelegate(ObjectBuilder.buildLLMQuery());
+        segment.setCode(ProtocolCode.C500);
+        segment.setContent("tool failed");
+        segment.setFinished(true);
+
+        syncWriteBack.writeBack(segment);
+
+        WorkflowException exception = Assertions.assertThrows(WorkflowException.class, syncWriteBack::get);
+        Assertions.assertEquals(ProtocolCode.C500, exception.getCode());
+        Assertions.assertEquals("tool failed", exception.getMessage());
+        EasyMock.verify(downstream);
+    }
+
+    @Test
+    public void takeoverCopyWriteFailureDoesNotPreventLocalWaiterFromBeingReleased() throws Exception {
+        NotifierWriteBack downstream = EasyMock.createMock(NotifierWriteBack.class);
+        downstream.writeBack(EasyMock.anyObject(Segment.class));
+        EasyMock.expectLastCall().andThrow(new WorkflowException("downstream closed"));
+        EasyMock.replay(downstream);
+        SyncWriteBack syncWriteBack = new SyncWriteBack(downstream, "takeover", 10, 1000, System.currentTimeMillis());
+        SegmentDelegate segment = new SegmentDelegate(ObjectBuilder.buildLLMQuery());
+        segment.setCode(ProtocolCode.C200);
+        segment.setContent("response");
+        segment.setFinished(true);
+
+        Assertions.assertDoesNotThrow(() -> syncWriteBack.writeBack(segment));
+
+        WorkflowException exception = Assertions.assertThrows(WorkflowException.class, syncWriteBack::get);
+        Assertions.assertEquals(ProtocolCode.I001, exception.getCode());
+        EasyMock.verify(downstream);
     }
 
     @Test

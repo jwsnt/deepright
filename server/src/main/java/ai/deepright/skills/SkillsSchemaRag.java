@@ -48,11 +48,13 @@ public class SkillsSchemaRag extends RagSkills implements SkillsChecker {
 
     protected String template4creator;
 
-    protected String template4remote;
+    protected String template4miniapp;
+
+    protected String template4options;
 
     protected String template4feishu;
 
-    protected String template4miniapp;
+    protected String template4remote;
 
     protected String template4usage;
 
@@ -65,6 +67,8 @@ public class SkillsSchemaRag extends RagSkills implements SkillsChecker {
     protected String template4init;
 
     protected String skillDeepRight;
+
+    protected String skillOptions;
 
     protected String skillMiniApp;
 
@@ -79,6 +83,7 @@ public class SkillsSchemaRag extends RagSkills implements SkillsChecker {
         this.template4browserHint = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4browserHint).openStream()), StandardCharsets.UTF_8);
         this.template4browser = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4browser).openStream()), StandardCharsets.UTF_8);
         this.template4miniapp = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4miniapp).openStream()), StandardCharsets.UTF_8);
+        this.template4options = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4options).openStream()), StandardCharsets.UTF_8);
         this.template4creator = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4creator).openStream()), StandardCharsets.UTF_8);
         this.template4remote = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4remote).openStream()), StandardCharsets.UTF_8);
         this.template4feishu = IOUtils.toString(new BufferedInputStream(this.resourceService.url(this.template4feishu).openStream()), StandardCharsets.UTF_8);
@@ -90,13 +95,14 @@ public class SkillsSchemaRag extends RagSkills implements SkillsChecker {
         // 覆盖（rewrite），不需要重入，启动检测，必要资源
         WorkflowException.checkCondition(StringUtils.isEmpty(this.template4miniapp), "The template miniapp must not be empty");
         WorkflowException.checkCondition(StringUtils.isEmpty(this.template4browser), "The template browser must not be empty");
-        WorkflowException.checkCondition(StringUtils.isEmpty(this.template4creator), "The template extract must not be empty");
+        WorkflowException.checkCondition(StringUtils.isEmpty(this.template4creator), "The template creator must not be empty");
+        WorkflowException.checkCondition(StringUtils.isEmpty(this.template4options), "The template options must not be empty");
         WorkflowException.checkCondition(StringUtils.isEmpty(this.template4remote), "The template remote must not be empty");
         WorkflowException.checkCondition(StringUtils.isEmpty(this.template4feishu), "The template feishu must not be empty");
         WorkflowException.checkCondition(StringUtils.isEmpty(this.template4email), "The template email must not be empty");
         WorkflowException.checkCondition(StringUtils.isEmpty(this.template4image), "The template image must not be empty");
         WorkflowException.checkCondition(StringUtils.isEmpty(this.template4usage), "The template usage must not be empty");
-        WorkflowException.checkCondition(StringUtils.isEmpty(this.template4site), "The template html must not be empty");
+        WorkflowException.checkCondition(StringUtils.isEmpty(this.template4site), "The template site must not be empty");
         WorkflowException.checkCondition(StringUtils.isEmpty(this.template4init), "The template init must not be empty");
         this.activePlugins.put(SkillsChecker.PLUGIN_BROWSER_SKILL, SkillsChecker.PLUGIN_BROWSER_NAME);
         this.activePlugins.put(SkillsChecker.PLUGIN_REMOTE_SKILL, SkillsChecker.PLUGIN_REMOTE_NAME);
@@ -167,6 +173,7 @@ public class SkillsSchemaRag extends RagSkills implements SkillsChecker {
         usage = usage.replace("#email", FeatureFlag.isActivePlugin(ragData.getQuery(), SkillsChecker.PLUGIN_EMAIL_NAME) ? this.template4email.replace("#deepright", this.skillDeepRight) : "");
         usage = usage.replace("#creator", this.isSkillExtract(ragConfig, ragData, skills) ? this.template4creator.replace("#creator", this.skillCreator) : "");
         usage = usage.replace("#image", RequestProviderUtils.isMultiOutputModel(ragData.getQuery()) ? this.template4image : "");
+        usage = usage.replace("#options", this.template4options.replace("#options", this.skillOptions));
         query = query.replace("#skill_usage", usage);
         if (log.isWarnEnabled() && !TemplateChecker.check(query)) {
             log.warn("The query template contains unexpected characters, please check: {}", query);
@@ -198,6 +205,9 @@ public class SkillsSchemaRag extends RagSkills implements SkillsChecker {
         @Value("${skills.schema.template.miniapp:classpath:config/skills/miniapp.md}")
         protected String template4miniapp;
 
+        @Value("${skills.schema.template.miniapp:classpath:config/skills/options.md}")
+        protected String template4options;
+
         @Value("${skills.schema.template.remote:classpath:config/skills/remote.md}")
         protected String template4remote;
 
@@ -227,6 +237,9 @@ public class SkillsSchemaRag extends RagSkills implements SkillsChecker {
 
         @Value("${skills.schema.creator:__internal_creator}")
         protected String skillCreator;
+
+        @Value("${skills.schema.creator:__internal_options}")
+        protected String skillOptions;
 
         @Value("${skills.schema.feishu:__internal_feishu}")
         protected String skillFeishu;

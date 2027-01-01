@@ -33,7 +33,7 @@ public class BigModelRouterTest {
         router.setQueue(1026);
         router.setQueueTimeout(1024);
         OpenAiReader reader = OpenAiRouterReflectTestUtil.invokeReader(router, request, new LLMConfig(), callback);
-        Assert.assertEquals(reader.getProviderReaderCallback().getLlmCallback(), callback);
+        Assert.assertEquals(reader.getProviderReaderCallback().getCallback(), callback);
         Assert.assertEquals(reader.getRequest(), request);
     }
 

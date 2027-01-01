@@ -1,0 +1,181 @@
+/* Numbered, three-column choice cards inside assistant messages. */
+.message.assistant .md-content .mcp-option-picker {
+  margin: 12px 0;
+  padding: 14px 16px 12px;
+  border: 1px solid color-mix(in srgb, var(--glass-edge-strong) 66%, var(--accent) 34%);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--glass-surface-strong) 90%, var(--bg-card) 10%);
+  box-shadow: 0 10px 26px rgba(18, 32, 68, .07), inset 0 1px 0 rgba(255, 255, 255, .42);
+}
+
+.message.assistant .md-content .mcp-option-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 8px;
+  color: var(--text-primary);
+  font-size: 16px;
+  line-height: 1.35;
+}
+
+.message.assistant .md-content .mcp-option-icon {
+  display: inline-flex;
+  flex: 0 0 27px;
+  align-items: center;
+  justify-content: center;
+  width: 27px;
+  height: 27px;
+  border: 1px solid color-mix(in srgb, var(--glass-edge-strong) 58%, var(--accent) 42%);
+  border-radius: 50%;
+  color: var(--accent);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.message.assistant .md-content .mcp-option-prompt {
+  margin: 0 0 10px;
+  color: var(--text-primary);
+  line-height: 1.5;
+}
+
+.message.assistant .md-content table.mcp-option-table {
+  width: 100%;
+  min-width: 0;
+  margin: 4px 0 0;
+  border-collapse: collapse;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+
+.message.assistant .md-content .mcp-option-table th {
+  padding: 5px 10px 7px;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--glass-edge-strong) 45%, transparent);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
+.message.assistant .md-content .mcp-option-table td {
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--glass-edge) 42%, transparent);
+  background: transparent;
+  vertical-align: middle;
+}
+
+.message.assistant .md-content .mcp-option-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.message.assistant .md-content .mcp-option-table th:first-child,
+.message.assistant .md-content .mcp-option-table td:first-child {
+  width: 52px;
+  text-align: center;
+}
+
+.message.assistant .md-content .mcp-option-table th:nth-child(2),
+.message.assistant .md-content .mcp-option-table td:nth-child(2) {
+  width: 34%;
+}
+
+.message.assistant .md-content .mcp-option-cell {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  color: var(--text-primary);
+  cursor: pointer;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  transition: background .16s ease, box-shadow .16s ease;
+}
+
+.message.assistant .md-content .mcp-option-cell:hover,
+.message.assistant .md-content .mcp-option-cell:focus-visible {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent);
+  outline: none;
+}
+
+.message.assistant .md-content .mcp-option-cell--number {
+  justify-content: center;
+  padding: 5px;
+}
+
+.message.assistant .md-content .mcp-option-number {
+  display: inline-flex;
+  box-sizing: border-box;
+  flex: 0 0 32px;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 2px solid color-mix(in srgb, var(--accent) 68%, var(--text-primary) 32%);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 13%, var(--bg-card));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 10%, transparent),
+    0 2px 6px color-mix(in srgb, var(--accent) 24%, transparent),
+    inset 0 1px 0 color-mix(in srgb, white 66%, transparent);
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.message.assistant .md-content .mcp-option-cell--title {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.message.assistant .md-content .mcp-option-cell--reason {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+@media (max-width: 560px) {
+  .message.assistant .md-content .mcp-option-picker {
+    padding: 11px 10px;
+  }
+
+  .message.assistant .md-content .mcp-option-table th {
+    padding-right: 3px;
+    padding-left: 3px;
+  }
+
+  .message.assistant .md-content .mcp-option-table td {
+    padding: 0;
+  }
+
+  .message.assistant .md-content .mcp-option-table th:first-child,
+  .message.assistant .md-content .mcp-option-table td:first-child {
+    width: 42px;
+  }
+
+  .message.assistant .md-content .mcp-option-table th:nth-child(2),
+  .message.assistant .md-content .mcp-option-table td:nth-child(2) {
+    width: 35%;
+  }
+
+  .message.assistant .md-content .mcp-option-cell {
+    padding: 6px 5px;
+  }
+
+  .message.assistant .md-content .mcp-option-number {
+    flex-basis: 28px;
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    font-size: 14px;
+  }
+
+  .message.assistant .md-content .mcp-option-cell--title,
+  .message.assistant .md-content .mcp-option-cell--reason {
+    font-size: 12px;
+  }
+}

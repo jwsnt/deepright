@@ -63,40 +63,45 @@ public class AnthropicStream extends ProviderStream<AnthropicRequest> {
         this.cacheStatistic(body);
         String type = MapUtils.getString(body, "type");
         Boolean finish = false;
-        if (StringUtils.equalsIgnoreCase(type, "content_block_delta")) {
-            Map<String, Object> delta = MapUtils.getMap(body, "delta");
-            String delta_type = MapUtils.getString(delta, "type");
-            if (StringUtils.equalsIgnoreCase(delta_type, "input_json_delta")) {
-                // Fun Call Input
-                this.addFunRequest(body, delta);
-            } else if (StringUtils.equalsIgnoreCase(delta_type, "text_delta")) {
-                // Markdown格式中，content可能为有意义的空字符
-                this.addContent(MapUtils.getString(delta, "text", ""), false);
-            } else if (StringUtils.equalsIgnoreCase(delta_type, "thinking_delta")) {
-                // 用于子类覆盖（需要在Content之后）
-                this.addReason(delta, false);
+        try {
+            if (StringUtils.equalsIgnoreCase(type, "content_block_delta")) {
+                Map<String, Object> delta = MapUtils.getMap(body, "delta");
+                String delta_type = MapUtils.getString(delta, "type");
+                if (StringUtils.equalsIgnoreCase(delta_type, "input_json_delta")) {
+                    // Fun Call Input
+                    this.addFunRequest(body, delta);
+                } else if (StringUtils.equalsIgnoreCase(delta_type, "text_delta")) {
+                    // Markdown格式中，content可能为有意义的空字符
+                    this.addContent(MapUtils.getString(delta, "text", ""), false);
+                } else if (StringUtils.equalsIgnoreCase(delta_type, "thinking_delta")) {
+                    // 用于子类覆盖（需要在Content之后）
+                    this.addReason(delta, false);
+                }
+                this.notify(this.seqid++, false);
+            } else if (StringUtils.equalsIgnoreCase(type, "content_block_start")) {
+                Map<String, Object> block = MapUtils.getMap(body, "content_block");
+                String block_type = MapUtils.getString(block, "type");
+                if (StringUtils.equalsIgnoreCase(block_type, "tool_use")) {
+                    // 处理Fun Call
+                    this.addFunRequest(body, block);
+                }
+            } else if (StringUtils.equalsIgnoreCase(type, "message_stop")) {
+                finish = true;
+                this.responseCheck();
+                this.addReason(null, true);
+                this.addContent("", true);
+                // 转换FunCall数据
+                this.settleFunRequest();
+                // 提交FunCall&记忆
+                this.notifyProcess();
             }
-            this.notify(this.seqid++, false);
-        } else if (StringUtils.equalsIgnoreCase(type, "content_block_start")) {
-            Map<String, Object> block = MapUtils.getMap(body, "content_block");
-            String block_type = MapUtils.getString(block, "type");
-            if (StringUtils.equalsIgnoreCase(block_type, "tool_use")) {
-                // 处理Fun Call
-                this.addFunRequest(body, block);
+            return finish;
+        } finally {
+            if (finish) {
+                // Anthropic流式会有多个usage累计快照，最终看最后一个即可
+                this.tokenStatistic(body);
             }
-        } else if (StringUtils.equalsIgnoreCase(type, "message_stop")) {
-            this.responseCheck();
-            this.addReason(null, true);
-            this.addContent("", true);
-            // 转换FunCall数据
-            this.settleFunRequest();
-            // 提交FunCall&记忆
-            this.notifyProcess();
-            // Anthropic流式会有多个usage累计快照，最终看最后一个即可
-            this.tokenStatistic(body);
-            finish = true;
         }
-        return finish;
     }
 
     @Override
@@ -106,25 +111,28 @@ public class AnthropicStream extends ProviderStream<AnthropicRequest> {
         Assert.notNull(body.get("id"), "Body id can not be empty");
         List<Map<String, Object>> content = List.class.cast(body.get("content"));
         Assert.notEmpty(content, "Content can not be empty");
-        for (Map<String, Object> each : content) {
-            String type = MapUtils.getString(each, "type");
-            if (StringUtils.equalsIgnoreCase(type, "text")) {
-                // Markdown格式中，content可能为有意义的空字符
-                this.addContent(MapUtils.getString(each, "text", ""), true);
-            } else if (StringUtils.equalsIgnoreCase(type, "tool_use")) {
-                // 处理Fun Call
-                this.addFunRequest(body, each);
-            }
-            // 用于子类覆盖
-            this.addReason(each, false);
-        }
-        this.addReason(null, true);
-        this.responseCheck();
-        this.notifyProcess();
         // 用量统计
         this.cacheStatistic(body);
-        this.tokenStatistic(body);
-        return true;
+        try {
+            for (Map<String, Object> each : content) {
+                String type = MapUtils.getString(each, "type");
+                if (StringUtils.equalsIgnoreCase(type, "text")) {
+                    // Markdown格式中，content可能为有意义的空字符
+                    this.addContent(MapUtils.getString(each, "text", ""), true);
+                } else if (StringUtils.equalsIgnoreCase(type, "tool_use")) {
+                    // 处理Fun Call
+                    this.addFunRequest(body, each);
+                }
+                // 用于子类覆盖
+                this.addReason(each, false);
+            }
+            this.addReason(null, true);
+            this.responseCheck();
+            this.notifyProcess();
+            return true;
+        } finally {
+            this.tokenStatistic(body);
+        }
     }
 
     protected void addFunRequest(Map<String, Object> message, Map<String, Object> funCall) throws Exception {

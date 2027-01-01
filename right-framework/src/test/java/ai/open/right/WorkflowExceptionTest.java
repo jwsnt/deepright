@@ -211,6 +211,9 @@ public class WorkflowExceptionTest {
         Assertions.assertFalse(WorkflowException.silent(code));
         Assertions.assertFalse(WorkflowException.silent(exception1));
         Assertions.assertFalse(WorkflowException.silent(exception2));
+        Assertions.assertTrue(WorkflowException.silent(ProtocolCode.C915));
+        Assertions.assertFalse(WorkflowException.silent(ProtocolCode.I001));
+        Assertions.assertFalse(WorkflowException.silent(ProtocolCode.C500));
         Assertions.assertEquals(500, WorkflowException.code(new Exception()));
         Assertions.assertEquals(500, WorkflowException.code(e));
         Assertions.assertEquals(202, WorkflowException.code(code));

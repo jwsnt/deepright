@@ -120,6 +120,8 @@ public class KimiReaderTest {
     public void testWithOnce() throws Exception {
         String content = IOUtils.toString(new BufferedReader(new InputStreamReader(new ByteArrayInputStream("data: [DONE]".getBytes()))));
         OpenAiRequest req = EasyMock.createMock(OpenAiRequest.class);
+        req.autoDump();
+        EasyMock.expectLastCall().anyTimes();
         req.appendResponse(content);
         EasyMock.expectLastCall().anyTimes();
         EasyMock.expect(req.getProviderData()).andReturn(new ProviderData()).anyTimes();

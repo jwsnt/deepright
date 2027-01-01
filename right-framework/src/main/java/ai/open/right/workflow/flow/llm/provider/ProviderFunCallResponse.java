@@ -1,5 +1,6 @@
 package ai.open.right.workflow.flow.llm.provider;
 
+import ai.open.right.protocol.ProtocolCode;
 import ai.open.right.workflow.flow.llm.LLMFunCallResponse;
 import lombok.*;
 import org.springframework.util.StringUtils;
@@ -18,7 +19,10 @@ public class ProviderFunCallResponse implements LLMFunCallResponse {
     @Builder.Default
     protected Long created = System.currentTimeMillis();
 
-    protected Map<String,Object> metadata;
+    @Builder.Default
+    protected Integer code = ProtocolCode.C200;
+
+    protected Map<String, Object> metadata;
 
     protected String response;
 
@@ -32,6 +36,10 @@ public class ProviderFunCallResponse implements LLMFunCallResponse {
     public void putMetadata(String key, Object value) {
         this.metadata = this.metadata != null ? this.metadata : new HashMap<String, Object>();
         this.metadata.put(key, value);
+    }
+
+    public Boolean isCode(Integer code) {
+        return this.code.equals(code);
     }
 
     public Boolean isValid() {
